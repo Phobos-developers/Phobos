@@ -387,5 +387,6 @@ public:
 	static void UpdateAcademy(HouseExt* pHouseExt, BuildingClass* pAcademy, bool added);
 	static void ApplyAcademy(TechnoClass* const pTechno, AbstractType const considerAs);
 	static void SetOriginVeterancy(TechnoClass* pTechno);
+	static CellStruct GetBuildingTopLeftCellFromDeployCell(BuildingTypeClass* pBuilding, const CellStruct &cell);
 };
 
