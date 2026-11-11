@@ -525,6 +525,8 @@ public:
 	Nullable<int> AI_Power;
 	Nullable<bool> AI_Power_AffectedByEnhancers;
 
+	Nullable<bool> Unsellable_Direct;
+
 	// Ares 0.2
 	Valueable<int> RadarJamRadius;
 	ValueableIdx<VocClass> VoiceIFVRepair;
@@ -961,6 +963,8 @@ public:
 
 		, AI_Power {}
 		, AI_Power_AffectedByEnhancers {}
+
+		, Unsellable_Direct { }
 
 		// Ares 0.2
 		, RadarJamRadius { 0 }
