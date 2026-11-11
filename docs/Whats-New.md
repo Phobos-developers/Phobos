@@ -2078,6 +2078,8 @@ PreserveCSFWhitespace=false      ; boolean
 - [AI script action to `10105 Reapir Building at Waypoint`](AI-Scripting-and-Mapping.md#reapir-building-at-waypoint) (by FlyStar)
 - [Refine the drawing of the health bar with pip transparency fade](New-or-Enhanced-Logics.md#extended-health-bar-drawing-logic) (by TaranDahl)
 - [Strafing weapon range check customization](New-or-Enhanced-Logics.md#strafing-aircraft-weapon-customization) (by Starkku)
+- [Selling units directly](New-or-Enhanced-Logics.md#selling-units-directly) without a repair depot via `Unsellable.Direct` (by frg2089)
+- [Custom animation when selling TechnoTypes](New-or-Enhanced-Logics.md#selling-units-directly) via `SellingAnim` in `artmd.ini` (by frg2089)
 
 #### Vanilla fixes:
 - Fixed the bug that buildings with passengers cannot unload via the Deploy hotkey or command bar button (by Noble_Fish)
