@@ -22,7 +22,14 @@ DEFINE_HOOK(0x74689B, UnitClass_Init, 0x6)
 	auto const pTypeExt = UnitTypeExt::Fetch(pType);
 
 	if (pTypeExt->MultiWeapon_ChangeTurret)
-		pThis->CurrentTurretNumber = pTypeExt->GetMultiWeaponTurretIndex(0);
+	{
+		int defaultIndex = pTypeExt->GetMultiWeaponTurretIndex(0);
+
+		if (pTypeExt->MultiWeapon_TurretResetDelay > 0)
+			pThis->CurrentTurretNumber = pTypeExt->MultiWeapon_IdleTurretIndex.Get(defaultIndex);
+		else
+			pThis->CurrentTurretNumber = defaultIndex;
+	}
 
 	return 0;
 }
