@@ -99,6 +99,8 @@ void UnitTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	if (this->MultiWeapon.Get())
 	{
 		this->MultiWeapon_ChangeTurret.Read(exINI, pSection, "MultiWeapon.ChangeTurret");
+		this->MultiWeapon_TurretResetDelay.Read(exINI, pSection, "MultiWeapon.TurretResetDelay");
+		this->MultiWeapon_IdleTurretIndex.Read(exINI, pSection, "MultiWeapon.IdleTurretIndex");
 		int const weaponCount = pThis->WeaponCount;
 		this->MultiWeapon_TurretIndices.resize(weaponCount, -1);
 
@@ -225,6 +227,8 @@ void UnitTypeExt::Serialize(T& Stm)
 		.Process(this->ExtraTurretOffsets)
 		.Process(this->BurstPerTurret)
 		.Process(this->MultiWeapon_ChangeTurret)
+		.Process(this->MultiWeapon_TurretResetDelay)
+		.Process(this->MultiWeapon_IdleTurretIndex)
 		.Process(this->MultiWeapon_TurretIndices)
 		;
 }

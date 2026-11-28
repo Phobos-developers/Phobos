@@ -81,6 +81,8 @@ public:
 	Valueable<int> BurstPerTurret;
 
 	Valueable<bool> MultiWeapon_ChangeTurret;
+	Valueable<int> MultiWeapon_TurretResetDelay;
+	Nullable<int> MultiWeapon_IdleTurretIndex;
 	std::vector<int> MultiWeapon_TurretIndices;
 
 	explicit UnitTypeExt(UnitTypeClass* const OwnerObject) : TechnoTypeExt(OwnerObject)
@@ -142,6 +144,8 @@ public:
 		, ExtraTurretOffsets { }
 		, BurstPerTurret { 0 }
 		, MultiWeapon_ChangeTurret { false }
+		, MultiWeapon_TurretResetDelay { 0 }
+		, MultiWeapon_IdleTurretIndex {}
 		, MultiWeapon_TurretIndices {}
 	{ }
 

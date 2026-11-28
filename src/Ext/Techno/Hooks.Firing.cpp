@@ -1359,7 +1359,13 @@ DEFINE_HOOK(0x736E2E, UnitClass_FiringAI_UseWeaponTurretIndex, 0x6)
 	auto const pTypeExt = UnitTypeExt::Fetch(pType);
 
 	if (pTypeExt->MultiWeapon_ChangeTurret)
+	{
 		pThis->CurrentTurretNumber = pTypeExt->GetMultiWeaponTurretIndex(weaponIndex);
+		int const delay = pTypeExt->MultiWeapon_TurretResetDelay;
+
+		if (delay > 0)
+			UnitExt::Fetch(pThis)->MultiWeaponTurretResetTimer.Start(delay);
+	}
 
 	return 0;
 }
