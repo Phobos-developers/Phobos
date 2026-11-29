@@ -1968,6 +1968,9 @@ msgstr ""
 "允许了通过 `[CombatDamage] -> Warhead.PreventScatter` 自定义 `[Warhead] -> "
 "PreventScatter` 的默认值。"
 
+msgid "Fixed a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead."
+msgstr "修复了 `Gunner` 单位使用带 `Temporal` 弹头的 `Abductor` 武器开火时因处理顺序不当导致的崩溃。"
+
 msgid "Newly added global settings"
 msgstr "新增的全局设定"
 

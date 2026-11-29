@@ -182,6 +182,110 @@ static bool __fastcall ParadropPlaneUnlimbo(AircraftClass* pThis, void* _, const
 
 #pragma endregion
 
+struct AresTechnoExt
+{
+	char _pad0[0x34];
+	TemporalClass* OriginalTemporal;
+	char _pad1[0x64];
+	bool DriverKilled;
+};
+
+static_assert(offsetof(AresTechnoExt, OriginalTemporal) == 0x34);
+static_assert(offsetof(AresTechnoExt, DriverKilled) == 0x9C);
+
+static auto GetAresTechnoExt(TechnoClass* pTechno)
+{
+	return reinterpret_cast<AresTechnoExt*>(pTechno->align_154);
+}
+
+#pragma region AresGunnerTemporalSlot
+
+static DWORD _cdecl AresUnitClass_ReceiveGunner_Temporal(REGISTERS* R)
+{
+	GET(UnitClass*, pUnit, ESI);
+	if (pUnit->TemporalImUsing)
+	{
+		auto const pExt = GetAresTechnoExt(pUnit);
+		pUnit->TemporalImUsing->LetGo();
+		auto const pParked = std::exchange(pUnit->TemporalImUsing, nullptr);
+		auto const pDisplaced = std::exchange(pExt->OriginalTemporal, pParked);
+
+		if (pDisplaced && pDisplaced != pParked && pDisplaced->Owner == pUnit)
+		{
+			if (pDisplaced->Target)
+				pDisplaced->LetGo();
+			GameDelete(pDisplaced);
+		}
+	}
+	return 0;
+}
+
+DEFINE_HOOK(0x4694B4, BulletClass_Detonate_CheckTemporalController, 0x6)
+{
+	enum { SkipTemporalFire = 0x4694C6 };
+
+	GET(BulletClass*, pBullet, ESI);
+	auto const pFirer = pBullet->Owner;
+
+	if (pFirer->TemporalImUsing)
+		return 0;
+
+	GET(TechnoClass*, pTarget, EDI);
+	if (!AresHelper::CanUseAres || !pTarget || pTarget == pFirer)
+		return SkipTemporalFire;
+
+	auto const pUnit = abstract_cast<UnitClass*>(pFirer);
+	if (!pUnit || !pUnit->Type->Gunner || pUnit->CurrentTurretNumber)
+		return SkipTemporalFire;
+
+	auto const pExt = GetAresTechnoExt(pUnit);
+	auto const pTemporal = pExt->OriginalTemporal;
+	if (!pTemporal || pTemporal->Owner != pUnit)
+		return SkipTemporalFire;
+
+	pUnit->TemporalImUsing = pTemporal;
+	return 0; // Replay the native Fire call.
+}
+
+DEFINE_HOOK(0x7464F4, UnitClass_RemoveGunner_KeepVehicleTemporal, 0x6)
+{
+	GET(UnitClass*, pUnit, EDI);
+	if (!AresHelper::CanUseAres || !pUnit->Type->Gunner)
+		return 0;
+
+	auto const pExt = GetAresTechnoExt(pUnit);
+	if (!pExt->OriginalTemporal)
+		return 0;
+
+	if (pUnit->TemporalImUsing && pUnit->TemporalImUsing != pExt->OriginalTemporal)
+		return 0; // Vanilla returns the borrowed controller to the gunner.
+
+	auto const pTemporal = std::exchange(pExt->OriginalTemporal, nullptr);
+	pUnit->TemporalImUsing = pTemporal;
+
+	// Vanilla's skipped LetGo would leave this controller attached.
+	if (pTemporal->Target)
+		pTemporal->LetGo();
+
+	return 0x746592;
+}
+
+DEFINE_HOOK(0x735780, UnitClass_DTOR_ReleaseGunnerTemporalAlias, 0x6)
+{
+	GET(UnitClass*, pUnit, ECX);
+	if (!AresHelper::CanUseAres || !pUnit->TemporalImUsing)
+		return 0;
+
+	auto const pExt = GetAresTechnoExt(pUnit);
+	// Avoid double deletion when Ares' slot aliases the active controller.
+	if (pExt->OriginalTemporal == pUnit->TemporalImUsing)
+		pExt->OriginalTemporal = nullptr;
+
+	return 0;
+}
+
+#pragma endregion
+
 DEFINE_HOOK(0x440580, BuildingClass_Unlimbo_UnitDeliveryFix, 0x5)
 {
 	if (UnitDeliveryTemp::Placing)
@@ -312,6 +416,8 @@ void Apply_Ares3_0_Patches()
 	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x4CE84, &BuildingExt::UpdateFactoryQueues);
 
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x4ADE0, GET_OFFSET(AresPreventScatter_Override));
+
+	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x4C110, GET_OFFSET(AresUnitClass_ReceiveGunner_Temporal));
 }
 
 void Apply_Ares3_0p1_Patches()
@@ -425,4 +531,6 @@ void Apply_Ares3_0p1_Patches()
 	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x4DAF4, &BuildingExt::UpdateFactoryQueues);
 
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x4BA40, GET_OFFSET(AresPreventScatter_Override));
+
+	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x4CD70, GET_OFFSET(AresUnitClass_ReceiveGunner_Temporal));
 }
