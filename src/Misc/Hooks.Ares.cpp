@@ -362,7 +362,7 @@ DEFINE_HOOK(0x4694B4, BulletClass_Detonate_CheckTemporalController, 0x6)
 		return SkipTemporalFire;
 
 	pUnit->TemporalImUsing = pTemporal;
-	return 0; // Replay the native Fire call sequence, including its EDI target.
+	return 0; // Replay the native Fire call.
 }
 
 DEFINE_HOOK(0x7464F4, UnitClass_RemoveGunner_KeepVehicleTemporal, 0x6)
