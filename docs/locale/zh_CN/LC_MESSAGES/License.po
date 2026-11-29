@@ -8,20 +8,18 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Phobos \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-02-09 02:29+0800\n"
+"POT-Creation-Date: 2026-11-29 18:56+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.16.0\n"
+"Generated-By: Babel 2.18.0\n"
 
-#: ../../License.md:1
 msgid "License"
 msgstr "许可证"
 
-#: ../../../LICENSE.md:5
 msgid ""
 "Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>  "
 "Everyone is permitted to copy and distribute verbatim copies  of this "
@@ -31,7 +29,6 @@ msgstr ""
 "Everyone is permitted to copy and distribute verbatim copies  of this "
 "license document, but changing it is not allowed."
 
-#: ../../../LICENSE.md:11
 msgid ""
 "The GNU General Public License is a free, copyleft license for software "
 "and other kinds of works."
@@ -39,7 +36,6 @@ msgstr ""
 "The GNU General Public License is a free, copyleft license for software "
 "and other kinds of works."
 
-#: ../../../LICENSE.md:14
 msgid ""
 "The licenses for most software and other practical works are designed to "
 "take away your freedom to share and change the works.  By contrast, the "
@@ -59,7 +55,6 @@ msgstr ""
 "any other work released this way by its authors.  You can apply it to "
 "your programs, too."
 
-#: ../../../LICENSE.md:23
 msgid ""
 "When we speak of free software, we are referring to freedom, not price.  "
 "Our General Public Licenses are designed to make sure that you have the "
@@ -75,7 +70,6 @@ msgstr ""
 "you can change the software or use pieces of it in new free programs, and"
 " that you know you can do these things."
 
-#: ../../../LICENSE.md:30
 msgid ""
 "To protect your rights, we need to prevent others from denying you these "
 "rights or asking you to surrender the rights.  Therefore, you have "
@@ -87,7 +81,6 @@ msgstr ""
 "certain responsibilities if you distribute copies of the software, or if "
 "you modify it: responsibilities to respect the freedom of others."
 
-#: ../../../LICENSE.md:35
 msgid ""
 "For example, if you distribute copies of such a program, whether gratis "
 "or for a fee, you must pass on to the recipients the same freedoms that "
@@ -101,7 +94,6 @@ msgstr ""
 "source code.  And you must show them these terms so they know their "
 "rights."
 
-#: ../../../LICENSE.md:41
 msgid ""
 "Developers that use the GNU GPL protect your rights with two steps: (1) "
 "assert copyright on the software, and (2) offer you this License giving "
@@ -111,7 +103,6 @@ msgstr ""
 "assert copyright on the software, and (2) offer you this License giving "
 "you legal permission to copy, distribute and/or modify it."
 
-#: ../../../LICENSE.md:45
 msgid ""
 "For the developers' and authors' protection, the GPL clearly explains "
 "that there is no warranty for this free software.  For both users' and "
@@ -125,7 +116,6 @@ msgstr ""
 "changed, so that their problems will not be attributed erroneously to "
 "authors of previous versions."
 
-#: ../../../LICENSE.md:51
 msgid ""
 "Some devices are designed to deny users access to install or run modified"
 " versions of the software inside them, although the manufacturer can do "
@@ -149,7 +139,6 @@ msgstr ""
 "this provision to those domains in future versions of the GPL, as needed "
 "to protect the freedom of users."
 
-#: ../../../LICENSE.md:62
 msgid ""
 "Finally, every program is threatened constantly by software patents. "
 "States should not allow patents to restrict development and use of "
@@ -165,7 +154,6 @@ msgstr ""
 "make it effectively proprietary.  To prevent this, the GPL assures that "
 "patents cannot be used to render the program non-free."
 
-#: ../../../LICENSE.md:69
 msgid ""
 "The precise terms and conditions for copying, distribution and "
 "modification follow."
@@ -173,15 +161,12 @@ msgstr ""
 "The precise terms and conditions for copying, distribution and "
 "modification follow."
 
-#: ../../../LICENSE.md:74
 msgid "Definitions."
 msgstr "Definitions."
 
-#: ../../../LICENSE.md:76
 msgid "\"This License\" refers to version 3 of the GNU General Public License."
 msgstr "\"This License\" refers to version 3 of the GNU General Public License."
 
-#: ../../../LICENSE.md:78
 msgid ""
 "\"Copyright\" also means copyright-like laws that apply to other kinds of"
 " works, such as semiconductor masks."
@@ -189,7 +174,6 @@ msgstr ""
 "\"Copyright\" also means copyright-like laws that apply to other kinds of"
 " works, such as semiconductor masks."
 
-#: ../../../LICENSE.md:81
 msgid ""
 "\"The Program\" refers to any copyrightable work licensed under this "
 "License.  Each licensee is addressed as \"you\".  \"Licensees\" and "
@@ -199,7 +183,6 @@ msgstr ""
 "License.  Each licensee is addressed as \"you\".  \"Licensees\" and "
 "\"recipients\" may be individuals or organizations."
 
-#: ../../../LICENSE.md:85
 msgid ""
 "To \"modify\" a work means to copy from or adapt all or part of the work "
 "in a fashion requiring copyright permission, other than the making of an "
@@ -211,7 +194,6 @@ msgstr ""
 "exact copy.  The resulting work is called a \"modified version\" of the "
 "earlier work or a work \"based on\" the earlier work."
 
-#: ../../../LICENSE.md:90
 msgid ""
 "A \"covered work\" means either the unmodified Program or a work based on"
 " the Program."
@@ -219,7 +201,6 @@ msgstr ""
 "A \"covered work\" means either the unmodified Program or a work based on"
 " the Program."
 
-#: ../../../LICENSE.md:93
 msgid ""
 "To \"propagate\" a work means to do anything with it that, without "
 "permission, would make you directly or secondarily liable for "
@@ -235,7 +216,6 @@ msgstr ""
 "distribution (with or without modification), making available to the "
 "public, and in some countries other activities as well."
 
-#: ../../../LICENSE.md:100
 msgid ""
 "To \"convey\" a work means any kind of propagation that enables other "
 "parties to make or receive copies.  Mere interaction with a user through "
@@ -245,7 +225,6 @@ msgstr ""
 "parties to make or receive copies.  Mere interaction with a user through "
 "a computer network, with no transfer of a copy, is not conveying."
 
-#: ../../../LICENSE.md:104
 msgid ""
 "An interactive user interface displays \"Appropriate Legal Notices\" to "
 "the extent that it includes a convenient and prominently visible feature "
@@ -265,11 +244,9 @@ msgstr ""
 "presents a list of user commands or options, such as a menu, a prominent "
 "item in the list meets this criterion."
 
-#: ../../../LICENSE.md:113
 msgid "Source Code."
 msgstr "Source Code."
 
-#: ../../../LICENSE.md:115
 msgid ""
 "The \"source code\" for a work means the preferred form of the work for "
 "making modifications to it.  \"Object code\" means any non-source form of"
@@ -279,7 +256,6 @@ msgstr ""
 "making modifications to it.  \"Object code\" means any non-source form of"
 " a work."
 
-#: ../../../LICENSE.md:119
 msgid ""
 "A \"Standard Interface\" means an interface that either is an official "
 "standard defined by a recognized standards body, or, in the case of "
@@ -291,7 +267,6 @@ msgstr ""
 "interfaces specified for a particular programming language, one that is "
 "widely used among developers working in that language."
 
-#: ../../../LICENSE.md:124
 msgid ""
 "The \"System Libraries\" of an executable work include anything, other "
 "than the work as a whole, that (a) is included in the normal form of "
@@ -315,7 +290,6 @@ msgstr ""
 "which the executable work runs, or a compiler used to produce the work, "
 "or an object code interpreter used to run it."
 
-#: ../../../LICENSE.md:135
 msgid ""
 "The \"Corresponding Source\" for a work in object code form means all the"
 " source code needed to generate, install, and (for an executable work) "
@@ -343,7 +317,6 @@ msgstr ""
 "data communication or control flow between those subprograms and other "
 "parts of the work."
 
-#: ../../../LICENSE.md:148
 msgid ""
 "The Corresponding Source need not include anything that users can "
 "regenerate automatically from other parts of the Corresponding Source."
@@ -351,15 +324,12 @@ msgstr ""
 "The Corresponding Source need not include anything that users can "
 "regenerate automatically from other parts of the Corresponding Source."
 
-#: ../../../LICENSE.md:152
 msgid "The Corresponding Source for a work in source code form is that same work."
 msgstr "The Corresponding Source for a work in source code form is that same work."
 
-#: ../../../LICENSE.md:155
 msgid "Basic Permissions."
 msgstr "Basic Permissions."
 
-#: ../../../LICENSE.md:157
 msgid ""
 "All rights granted under this License are granted for the term of "
 "copyright on the Program, and are irrevocable provided the stated "
@@ -377,7 +347,6 @@ msgstr ""
 "content, constitutes a covered work.  This License acknowledges your "
 "rights of fair use or other equivalent, as provided by copyright law."
 
-#: ../../../LICENSE.md:165
 msgid ""
 "You may make, run and propagate covered works that you do not convey, "
 "without conditions so long as your license otherwise remains in force.  "
@@ -401,7 +370,6 @@ msgstr ""
 "control, on terms that prohibit them from making any copies of your "
 "copyrighted material outside their relationship with you."
 
-#: ../../../LICENSE.md:176
 msgid ""
 "Conveying under any other circumstances is permitted solely under the "
 "conditions stated below.  Sublicensing is not allowed; section 10 makes "
@@ -411,11 +379,9 @@ msgstr ""
 "conditions stated below.  Sublicensing is not allowed; section 10 makes "
 "it unnecessary."
 
-#: ../../../LICENSE.md:180
 msgid "Protecting Users' Legal Rights From Anti-Circumvention Law."
 msgstr "Protecting Users' Legal Rights From Anti-Circumvention Law."
 
-#: ../../../LICENSE.md:182
 msgid ""
 "No covered work shall be deemed part of an effective technological "
 "measure under any applicable law fulfilling obligations under article 11 "
@@ -427,7 +393,6 @@ msgstr ""
 "of the WIPO copyright treaty adopted on 20 December 1996, or similar laws"
 " prohibiting or restricting circumvention of such measures."
 
-#: ../../../LICENSE.md:188
 msgid ""
 "When you convey a covered work, you waive any legal power to forbid "
 "circumvention of technological measures to the extent such circumvention "
@@ -445,11 +410,9 @@ msgstr ""
 "users, your or third parties' legal rights to forbid circumvention of "
 "technological measures."
 
-#: ../../../LICENSE.md:196
 msgid "Conveying Verbatim Copies."
 msgstr "Conveying Verbatim Copies."
 
-#: ../../../LICENSE.md:198
 msgid ""
 "You may convey verbatim copies of the Program's source code as you "
 "receive it, in any medium, provided that you conspicuously and "
@@ -467,7 +430,6 @@ msgstr ""
 "notices of the absence of any warranty; and give all recipients a copy of"
 " this License along with the Program."
 
-#: ../../../LICENSE.md:206
 msgid ""
 "You may charge any price or no price for each copy that you convey, and "
 "you may offer support or warranty protection for a fee."
@@ -475,11 +437,9 @@ msgstr ""
 "You may charge any price or no price for each copy that you convey, and "
 "you may offer support or warranty protection for a fee."
 
-#: ../../../LICENSE.md:209
 msgid "Conveying Modified Source Versions."
 msgstr "Conveying Modified Source Versions."
 
-#: ../../../LICENSE.md:211
 msgid ""
 "You may convey a work based on the Program, or the modifications to "
 "produce it from the Program, in the form of source code under the terms "
@@ -489,7 +449,6 @@ msgstr ""
 "produce it from the Program, in the form of source code under the terms "
 "of section 4, provided that you also meet all of these conditions:"
 
-#: ../../../LICENSE.md:236
 msgid ""
 "A compilation of a covered work with other separate and independent "
 "works, which are not by their nature extensions of the covered work, and "
@@ -509,11 +468,9 @@ msgstr ""
 "individual works permit.  Inclusion of a covered work in an aggregate "
 "does not cause this License to apply to the other parts of the aggregate."
 
-#: ../../../LICENSE.md:246
 msgid "Conveying Non-Source Forms."
 msgstr "Conveying Non-Source Forms."
 
-#: ../../../LICENSE.md:248
 msgid ""
 "You may convey a covered work in object code form under the terms of "
 "sections 4 and 5, provided that you also convey the machine-readable "
@@ -525,7 +482,6 @@ msgstr ""
 "Corresponding Source under the terms of this License, in one of these "
 "ways:"
 
-#: ../../../LICENSE.md:294
 msgid ""
 "A separable portion of the object code, whose source code is excluded "
 "from the Corresponding Source as a System Library, need not be included "
@@ -535,7 +491,6 @@ msgstr ""
 "from the Corresponding Source as a System Library, need not be included "
 "in conveying the object code work."
 
-#: ../../../LICENSE.md:298
 msgid ""
 "A \"User Product\" is either (1) a \"consumer product\", which means any "
 "tangible personal property which is normally used for personal, family, "
@@ -563,7 +518,6 @@ msgstr ""
 "substantial commercial, industrial or non-consumer uses, unless such uses"
 " represent the only significant mode of use of the product."
 
-#: ../../../LICENSE.md:311
 msgid ""
 "\"Installation Information\" for a User Product means any methods, "
 "procedures, authorization keys, or other information required to install "
@@ -581,7 +535,6 @@ msgstr ""
 "code is in no case prevented or interfered with solely because "
 "modification has been made."
 
-#: ../../../LICENSE.md:319
 msgid ""
 "If you convey an object code work under this section in, or with, or "
 "specifically for use in, a User Product, and the conveying occurs as part"
@@ -605,7 +558,6 @@ msgstr ""
 "code on the User Product (for example, the work has been installed in "
 "ROM)."
 
-#: ../../../LICENSE.md:330
 msgid ""
 "The requirement to provide Installation Information does not include a "
 "requirement to continue to provide support service, warranty, or updates "
@@ -623,7 +575,6 @@ msgstr ""
 "adversely affects the operation of the network or violates the rules and "
 "protocols for communication across the network."
 
-#: ../../../LICENSE.md:338
 msgid ""
 "Corresponding Source conveyed, and Installation Information provided, in "
 "accord with this section must be in a format that is publicly documented "
@@ -637,11 +588,9 @@ msgstr ""
 " and must require no special password or key for unpacking, reading or "
 "copying."
 
-#: ../../../LICENSE.md:344
 msgid "Additional Terms."
 msgstr "Additional Terms."
 
-#: ../../../LICENSE.md:346
 msgid ""
 "\"Additional permissions\" are terms that supplement the terms of this "
 "License by making exceptions from one or more of its conditions. "
@@ -661,7 +610,6 @@ msgstr ""
 " permissions, but the entire Program remains governed by this License "
 "without regard to the additional permissions."
 
-#: ../../../LICENSE.md:355
 msgid ""
 "When you convey a copy of a covered work, you may at your option remove "
 "any additional permissions from that copy, or from any part of it.  "
@@ -677,7 +625,6 @@ msgstr ""
 "permissions on material, added by you to a covered work, for which you "
 "have or can give appropriate copyright permission."
 
-#: ../../../LICENSE.md:362
 msgid ""
 "Notwithstanding any other provision of this License, for material you add"
 " to a covered work, you may (if authorized by the copyright holders of "
@@ -687,7 +634,6 @@ msgstr ""
 " to a covered work, you may (if authorized by the copyright holders of "
 "that material) supplement the terms of this License with terms:"
 
-#: ../../../LICENSE.md:389
 msgid ""
 "All other non-permissive additional terms are considered \"further "
 "restrictions\" within the meaning of section 10.  If the Program as you "
@@ -709,7 +655,6 @@ msgstr ""
 "document, provided that the further restriction does not survive such "
 "relicensing or conveying."
 
-#: ../../../LICENSE.md:399
 msgid ""
 "If you add terms to a covered work in accord with this section, you must "
 "place, in the relevant source files, a statement of the additional terms "
@@ -721,7 +666,6 @@ msgstr ""
 "that apply to those files, or a notice indicating where to find the "
 "applicable terms."
 
-#: ../../../LICENSE.md:404
 msgid ""
 "Additional terms, permissive or non-permissive, may be stated in the form"
 " of a separately written license, or stated as exceptions; the above "
@@ -731,11 +675,9 @@ msgstr ""
 " of a separately written license, or stated as exceptions; the above "
 "requirements apply either way."
 
-#: ../../../LICENSE.md:408
 msgid "Termination."
 msgstr "Termination."
 
-#: ../../../LICENSE.md:410
 msgid ""
 "You may not propagate or modify a covered work except as expressly "
 "provided under this License.  Any attempt otherwise to propagate or "
@@ -749,7 +691,6 @@ msgstr ""
 "this License (including any patent licenses granted under the third "
 "paragraph of section 11)."
 
-#: ../../../LICENSE.md:416
 msgid ""
 "However, if you cease all violation of this License, then your license "
 "from a particular copyright holder is reinstated (a) provisionally, "
@@ -765,7 +706,6 @@ msgstr ""
 "notify you of the violation by some reasonable means prior to 60 days "
 "after the cessation."
 
-#: ../../../LICENSE.md:423
 msgid ""
 "Moreover, your license from a particular copyright holder is reinstated "
 "permanently if the copyright holder notifies you of the violation by some"
@@ -779,7 +719,6 @@ msgstr ""
 "violation of this License (for any work) from that copyright holder, and "
 "you cure the violation prior to 30 days after your receipt of the notice."
 
-#: ../../../LICENSE.md:430
 msgid ""
 "Termination of your rights under this section does not terminate the "
 "licenses of parties who have received copies or rights from you under "
@@ -793,11 +732,9 @@ msgstr ""
 "reinstated, you do not qualify to receive new licenses for the same "
 "material under section 10."
 
-#: ../../../LICENSE.md:436
 msgid "Acceptance Not Required for Having Copies."
 msgstr "Acceptance Not Required for Having Copies."
 
-#: ../../../LICENSE.md:438
 msgid ""
 "You are not required to accept this License in order to receive or run a "
 "copy of the Program.  Ancillary propagation of a covered work occurring "
@@ -817,11 +754,9 @@ msgstr ""
 "License.  Therefore, by modifying or propagating a covered work, you "
 "indicate your acceptance of this License to do so."
 
-#: ../../../LICENSE.md:447
 msgid "Automatic Licensing of Downstream Recipients."
 msgstr "Automatic Licensing of Downstream Recipients."
 
-#: ../../../LICENSE.md:449
 msgid ""
 "Each time you convey a covered work, the recipient automatically receives"
 " a license from the original licensors, to run, modify and propagate that"
@@ -833,7 +768,6 @@ msgstr ""
 " work, subject to this License.  You are not responsible for enforcing "
 "compliance by third parties with this License."
 
-#: ../../../LICENSE.md:454
 msgid ""
 "An \"entity transaction\" is a transaction transferring control of an "
 "organization, or substantially all assets of one, or subdividing an "
@@ -855,7 +789,6 @@ msgstr ""
 "work from the predecessor in interest, if the predecessor has it or can "
 "get it with reasonable efforts."
 
-#: ../../../LICENSE.md:464
 msgid ""
 "You may not impose any further restrictions on the exercise of the rights"
 " granted or affirmed under this License.  For example, you may not impose"
@@ -873,11 +806,9 @@ msgstr ""
 "is infringed by making, using, selling, offering for sale, or importing "
 "the Program or any portion of it."
 
-#: ../../../LICENSE.md:472
 msgid "Patents."
 msgstr "Patents."
 
-#: ../../../LICENSE.md:474
 msgid ""
 "A \"contributor\" is a copyright holder who authorizes use under this "
 "License of the Program or a work on which the Program is based.  The work"
@@ -887,7 +818,6 @@ msgstr ""
 "License of the Program or a work on which the Program is based.  The work"
 " thus licensed is called the contributor's \"contributor version\"."
 
-#: ../../../LICENSE.md:478
 msgid ""
 "A contributor's \"essential patent claims\" are all patent claims owned "
 "or controlled by the contributor, whether already acquired or hereafter "
@@ -907,7 +837,6 @@ msgstr ""
 "definition, \"control\" includes the right to grant patent sublicenses in"
 " a manner consistent with the requirements of this License."
 
-#: ../../../LICENSE.md:488
 msgid ""
 "Each contributor grants you a non-exclusive, worldwide, royalty-free "
 "patent license under the contributor's essential patent claims, to make, "
@@ -919,7 +848,6 @@ msgstr ""
 "use, sell, offer for sale, import and otherwise run, modify and propagate"
 " the contents of its contributor version."
 
-#: ../../../LICENSE.md:493
 msgid ""
 "In the following three paragraphs, a \"patent license\" is any express "
 "agreement or commitment, however denominated, not to enforce a patent "
@@ -935,7 +863,6 @@ msgstr ""
 "party means to make such an agreement or commitment not to enforce a "
 "patent against the party."
 
-#: ../../../LICENSE.md:500
 msgid ""
 "If you convey a covered work, knowingly relying on a patent license, and "
 "the Corresponding Source of the work is not available for anyone to copy,"
@@ -965,7 +892,6 @@ msgstr ""
 " one or more identifiable patents in that country that you have reason to"
 " believe are valid."
 
-#: ../../../LICENSE.md:514
 msgid ""
 "If, pursuant to or in connection with a single transaction or "
 "arrangement, you convey, or propagate by procuring conveyance of, a "
@@ -983,7 +909,6 @@ msgstr ""
 "automatically extended to all recipients of the covered work and works "
 "based on it."
 
-#: ../../../LICENSE.md:522
 msgid ""
 "A patent license is \"discriminatory\" if it does not include within the "
 "scope of its coverage, prohibits the exercise of, or is conditioned on "
@@ -1015,7 +940,6 @@ msgstr ""
 "entered into that arrangement, or that patent license was granted, prior "
 "to 28 March 2007."
 
-#: ../../../LICENSE.md:537
 msgid ""
 "Nothing in this License shall be construed as excluding or limiting any "
 "implied license or other defenses to infringement that may otherwise be "
@@ -1025,11 +949,9 @@ msgstr ""
 "implied license or other defenses to infringement that may otherwise be "
 "available to you under applicable patent law."
 
-#: ../../../LICENSE.md:541
 msgid "No Surrender of Others' Freedom."
 msgstr "No Surrender of Others' Freedom."
 
-#: ../../../LICENSE.md:543
 msgid ""
 "If conditions are imposed on you (whether by court order, agreement or "
 "otherwise) that contradict the conditions of this License, they do not "
@@ -1053,11 +975,9 @@ msgstr ""
 "terms and this License would be to refrain entirely from conveying the "
 "Program."
 
-#: ../../../LICENSE.md:553
 msgid "Use with the GNU Affero General Public License."
 msgstr "Use with the GNU Affero General Public License."
 
-#: ../../../LICENSE.md:555
 msgid ""
 "Notwithstanding any other provision of this License, you have permission "
 "to link or combine any covered work with a work licensed under version 3 "
@@ -1077,11 +997,9 @@ msgstr ""
 "concerning interaction through a network will apply to the combination as"
 " such."
 
-#: ../../../LICENSE.md:564
 msgid "Revised Versions of this License."
 msgstr "Revised Versions of this License."
 
-#: ../../../LICENSE.md:566
 msgid ""
 "The Free Software Foundation may publish revised and/or new versions of "
 "the GNU General Public License from time to time.  Such new versions will"
@@ -1093,7 +1011,6 @@ msgstr ""
 " be similar in spirit to the present version, but may differ in detail to"
 " address new problems or concerns."
 
-#: ../../../LICENSE.md:571
 msgid ""
 "Each version is given a distinguishing version number.  If the Program "
 "specifies that a certain numbered version of the GNU General Public "
@@ -1113,7 +1030,6 @@ msgstr ""
 "License, you may choose any version ever published by the Free Software "
 "Foundation."
 
-#: ../../../LICENSE.md:580
 msgid ""
 "If the Program specifies that a proxy can decide which future versions of"
 " the GNU General Public License can be used, that proxy's public "
@@ -1125,7 +1041,6 @@ msgstr ""
 "statement of acceptance of a version permanently authorizes you to choose"
 " that version for the Program."
 
-#: ../../../LICENSE.md:585
 msgid ""
 "Later license versions may give you additional or different permissions."
 "  However, no additional obligations are imposed on any author or "
@@ -1135,11 +1050,9 @@ msgstr ""
 "  However, no additional obligations are imposed on any author or "
 "copyright holder as a result of your choosing to follow a later version."
 
-#: ../../../LICENSE.md:590
 msgid "Disclaimer of Warranty."
 msgstr "Disclaimer of Warranty."
 
-#: ../../../LICENSE.md:592
 msgid ""
 "THERE IS NO WARRANTY FOR THE PROGRAM, TO THE EXTENT PERMITTED BY "
 "APPLICABLE LAW.  EXCEPT WHEN OTHERWISE STATED IN WRITING THE COPYRIGHT "
@@ -1159,11 +1072,9 @@ msgstr ""
 " THE PROGRAM IS WITH YOU.  SHOULD THE PROGRAM PROVE DEFECTIVE, YOU ASSUME"
 " THE COST OF ALL NECESSARY SERVICING, REPAIR OR CORRECTION."
 
-#: ../../../LICENSE.md:601
 msgid "Limitation of Liability."
 msgstr "Limitation of Liability."
 
-#: ../../../LICENSE.md:603
 msgid ""
 "IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING "
 "WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MODIFIES AND/OR CONVEYS"
@@ -1185,11 +1096,9 @@ msgstr ""
 "PROGRAMS), EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE "
 "POSSIBILITY OF SUCH DAMAGES."
 
-#: ../../../LICENSE.md:613
 msgid "Interpretation of Sections 15 and 16."
 msgstr "Interpretation of Sections 15 and 16."
 
-#: ../../../LICENSE.md:615
 msgid ""
 "If the disclaimer of warranty and limitation of liability provided above "
 "cannot be given local legal effect according to their terms, reviewing "
@@ -1205,7 +1114,6 @@ msgstr ""
 "warranty or assumption of liability accompanies a copy of the Program in "
 "return for a fee."
 
-#: ../../../LICENSE.md:626
 msgid ""
 "If you develop a new program, and you want it to be of the greatest "
 "possible use to the public, the best way to achieve this is to make it "
@@ -1217,7 +1125,6 @@ msgstr ""
 "free software which everyone can redistribute and change under these "
 "terms."
 
-#: ../../../LICENSE.md:630
 msgid ""
 "To do so, attach the following notices to the program.  It is safest to "
 "attach them to the start of each source file to most effectively state "
@@ -1229,11 +1136,9 @@ msgstr ""
 "the exclusion of warranty; and each file should have at least the "
 "\"copyright\" line and a pointer to where the full notice is found."
 
-#: ../../../LICENSE.md:651
 msgid "Also add information on how to contact you by electronic and paper mail."
 msgstr "Also add information on how to contact you by electronic and paper mail."
 
-#: ../../../LICENSE.md:653
 msgid ""
 "If the program does terminal interaction, make it output a short notice "
 "like this when it starts in an interactive mode:"
@@ -1241,7 +1146,6 @@ msgstr ""
 "If the program does terminal interaction, make it output a short notice "
 "like this when it starts in an interactive mode:"
 
-#: ../../../LICENSE.md:661
 msgid ""
 "The hypothetical commands `show w' and `show c' should show the "
 "appropriate parts of the General Public License.  Of course, your "
@@ -1253,7 +1157,6 @@ msgstr ""
 "program's commands might be different; for a GUI interface, you would use"
 " an \"about box\"."
 
-#: ../../../LICENSE.md:665
 msgid ""
 "You should also get your employer (if you work as a programmer) or "
 "school, if any, to sign a \"copyright disclaimer\" for the program, if "
@@ -1265,7 +1168,6 @@ msgstr ""
 "necessary. For more information on this, and how to apply and follow the "
 "GNU GPL, see <https://www.gnu.org/licenses/>."
 
-#: ../../../LICENSE.md:670
 msgid ""
 "The GNU General Public License does not permit incorporating your program"
 " into proprietary programs.  If your program is a subroutine library, you"
