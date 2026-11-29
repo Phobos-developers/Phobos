@@ -282,7 +282,7 @@ static bool __fastcall ApplyAbductor_Init(WeaponTypeClass** pExt_Ares, void*, Te
 	return result;
 }
 
-struct AresTechnoExtLayout
+struct AresTechnoExt
 {
 	char _pad0[0x34];
 	TemporalClass* OriginalTemporal;
@@ -290,12 +290,12 @@ struct AresTechnoExtLayout
 	bool DriverKilled;
 };
 
-static_assert(offsetof(AresTechnoExtLayout, OriginalTemporal) == 0x34);
-static_assert(offsetof(AresTechnoExtLayout, DriverKilled) == 0x9C);
+static_assert(offsetof(AresTechnoExt, OriginalTemporal) == 0x34);
+static_assert(offsetof(AresTechnoExt, DriverKilled) == 0x9C);
 
 static auto GetAresTechnoExt(TechnoClass* pTechno)
 {
-	return reinterpret_cast<AresTechnoExtLayout*>(pTechno->align_154);
+	return reinterpret_cast<AresTechnoExt*>(pTechno->align_154);
 }
 
 static bool __fastcall ApplyAbductor_DriverKilled(TechnoClass* pTechno, void*, HouseClass* pHouse, bool announce)
@@ -340,57 +340,70 @@ static DWORD _cdecl AresUnitClass_ReceiveGunner_Temporal(REGISTERS* R)
 
 DEFINE_HOOK(0x4694B4, BulletClass_Detonate_CheckTemporalController, 0x6)
 {
+	enum { SkipTemporalFire = 0x4694C6 };
+
 	GET(BulletClass*, pBullet, ESI);
 	auto const pFirer = pBullet->Owner;
-	if (pFirer && pFirer->TemporalImUsing)
+	if (!pFirer)
+		return SkipTemporalFire;
+
+	if (pFirer->TemporalImUsing)
 		return 0;
 
 	GET(TechnoClass*, pTarget, EDI);
-	if (AresHelper::CanUseAres && pFirer && pTarget && pTarget != pFirer)
-	{
-		auto const pUnit = abstract_cast<UnitClass*>(pFirer);
-		if (pUnit && pUnit->Type->Gunner && !pUnit->CurrentTurretNumber)
-		{
-			if (auto const pExt = GetAresTechnoExt(pUnit); pExt && pExt->OriginalTemporal && pExt->OriginalTemporal->Owner == pUnit)
-			{
-				pUnit->TemporalImUsing = pExt->OriginalTemporal;
-				return 0; // Replay the native Fire call sequence, including its EDI target.
-			}
-		}
-	}
-	return 0x4694C6;
+	if (!AresHelper::CanUseAres || !pTarget || pTarget == pFirer)
+		return SkipTemporalFire;
+
+	auto const pUnit = abstract_cast<UnitClass*>(pFirer);
+	if (!pUnit || !pUnit->Type->Gunner || pUnit->CurrentTurretNumber)
+		return SkipTemporalFire;
+
+	auto const pExt = GetAresTechnoExt(pUnit);
+	if (!pExt)
+		return SkipTemporalFire;
+
+	auto const pTemporal = pExt->OriginalTemporal;
+	if (!pTemporal || pTemporal->Owner != pUnit)
+		return SkipTemporalFire;
+
+	pUnit->TemporalImUsing = pTemporal;
+	return 0; // Replay the native Fire call sequence, including its EDI target.
 }
 
 DEFINE_HOOK(0x7464F4, UnitClass_RemoveGunner_KeepVehicleTemporal, 0x6)
 {
 	GET(UnitClass*, pUnit, EDI);
-	if (AresHelper::CanUseAres && pUnit->Type->Gunner)
-	{
-		if (auto const pExt = GetAresTechnoExt(pUnit); pExt && pExt->OriginalTemporal
-			&& (!pUnit->TemporalImUsing || pUnit->TemporalImUsing == pExt->OriginalTemporal))
-		{
-			auto const pTemporal = std::exchange(pExt->OriginalTemporal, nullptr);
-			pUnit->TemporalImUsing = pTemporal;
+	if (!AresHelper::CanUseAres || !pUnit->Type->Gunner)
+		return 0;
 
-			// Vanilla's skipped LetGo would leave this controller attached.
-			if (pTemporal->Target)
-				pTemporal->LetGo();
+	auto const pExt = GetAresTechnoExt(pUnit);
+	if (!pExt || !pExt->OriginalTemporal)
+		return 0;
 
-			return 0x746592;
-		}
-	}
-	return 0; // Genuine loan: vanilla hands it back, Ares restores even an empty slot.
+	if (pUnit->TemporalImUsing && pUnit->TemporalImUsing != pExt->OriginalTemporal)
+		return 0; // Vanilla returns the borrowed controller to the gunner.
+
+	auto const pTemporal = std::exchange(pExt->OriginalTemporal, nullptr);
+	pUnit->TemporalImUsing = pTemporal;
+
+	// Vanilla's skipped LetGo would leave this controller attached.
+	if (pTemporal->Target)
+		pTemporal->LetGo();
+
+	return 0x746592;
 }
 
 DEFINE_HOOK(0x735780, UnitClass_DTOR_ReleaseGunnerTemporalAlias, 0x6)
 {
 	GET(UnitClass*, pUnit, ECX);
-	if (AresHelper::CanUseAres && pUnit->TemporalImUsing)
-	{
-		// Avoid double deletion when Ares' slot aliases the active controller.
-		if (auto const pExt = GetAresTechnoExt(pUnit); pExt && pExt->OriginalTemporal == pUnit->TemporalImUsing)
-			pExt->OriginalTemporal = nullptr;
-	}
+	if (!AresHelper::CanUseAres || !pUnit->TemporalImUsing)
+		return 0;
+
+	auto const pExt = GetAresTechnoExt(pUnit);
+	// Avoid double deletion when Ares' slot aliases the active controller.
+	if (pExt && pExt->OriginalTemporal == pUnit->TemporalImUsing)
+		pExt->OriginalTemporal = nullptr;
+
 	return 0;
 }
 
