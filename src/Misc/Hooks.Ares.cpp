@@ -359,9 +359,6 @@ DEFINE_HOOK(0x4694B4, BulletClass_Detonate_CheckTemporalController, 0x6)
 		return SkipTemporalFire;
 
 	auto const pExt = GetAresTechnoExt(pUnit);
-	if (!pExt)
-		return SkipTemporalFire;
-
 	auto const pTemporal = pExt->OriginalTemporal;
 	if (!pTemporal || pTemporal->Owner != pUnit)
 		return SkipTemporalFire;
@@ -377,7 +374,7 @@ DEFINE_HOOK(0x7464F4, UnitClass_RemoveGunner_KeepVehicleTemporal, 0x6)
 		return 0;
 
 	auto const pExt = GetAresTechnoExt(pUnit);
-	if (!pExt || !pExt->OriginalTemporal)
+	if (!pExt->OriginalTemporal)
 		return 0;
 
 	if (pUnit->TemporalImUsing && pUnit->TemporalImUsing != pExt->OriginalTemporal)
@@ -401,7 +398,7 @@ DEFINE_HOOK(0x735780, UnitClass_DTOR_ReleaseGunnerTemporalAlias, 0x6)
 
 	auto const pExt = GetAresTechnoExt(pUnit);
 	// Avoid double deletion when Ares' slot aliases the active controller.
-	if (pExt && pExt->OriginalTemporal == pUnit->TemporalImUsing)
+	if (pExt->OriginalTemporal == pUnit->TemporalImUsing)
 		pExt->OriginalTemporal = nullptr;
 
 	return 0;
