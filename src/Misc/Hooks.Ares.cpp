@@ -344,8 +344,6 @@ DEFINE_HOOK(0x4694B4, BulletClass_Detonate_CheckTemporalController, 0x6)
 
 	GET(BulletClass*, pBullet, ESI);
 	auto const pFirer = pBullet->Owner;
-	if (!pFirer)
-		return SkipTemporalFire;
 
 	if (pFirer->TemporalImUsing)
 		return 0;
