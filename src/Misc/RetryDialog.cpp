@@ -75,11 +75,10 @@ DEFINE_HOOK(0x558F4E, LoadOptionClass_Dialog_CenterListBox, 0x5)
 
 		// The coordinate space GetWindowRect returns in is not guaranteed: DirectDraw
 		// wrappers such as cnc-ddraw may replace it, and do not necessarily do so in
-		// the same way for every entry point. Subtracting the dialog's own rect keeps
-		// both operands in the same space, so whatever transform the wrapper applies
-		// cancels out and ScreenToClient is not needed.
-		// Dialog 0xB7 has style WS_CHILD | DS_SETFONT and no border, so its window
-		// rect and client rect are equivalent here.
+		// the same way for every entry point. Subtracting the dialog origin cancels
+		// the shared coordinate offset.
+		// Dialog 0xB7 has no border or caption, so its window origin coincides
+		// with its client origin.
 		RECT buttonRect;
 		RECT dialogRect;
 
