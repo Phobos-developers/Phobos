@@ -285,7 +285,7 @@ const wchar_t* CycleTypeSelectionCommandClass::GetUIDescription() const
 void CycleTypeSelectionCommandClass::Execute(WWKey eInput) const
 {
 	// Same guard vanilla's navigation commands use.
-	if (Unsorted::MuteSWLaunches)
+	if (HouseClass::IsCurrentPlayerDefeatedObserver)
 		return;
 
 	if (Unsorted::NavCycleMode != CycleTypeSelection::NavCycleMode_CycleTypeSelection)
