@@ -847,6 +847,9 @@ HideShakeEffects=false           ; boolean
 
 #### TBD
 
+##### Phobos fixes:
+- Fixed mission music not remembered on load from retry dialog (by Trsdy)
+
 #### 0.5-alpha3
 
 ##### Vanilla fixes:
