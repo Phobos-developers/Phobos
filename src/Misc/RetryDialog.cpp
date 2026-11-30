@@ -73,20 +73,26 @@ DEFINE_HOOK(0x558F4E, LoadOptionClass_Dialog_CenterListBox, 0x5)
 
 		HWND hLoadButton = Imports::GetDlgItem(hDialog, 1039);
 
+		// The coordinate space GetWindowRect returns in is not guaranteed: DirectDraw
+		// wrappers such as cnc-ddraw may replace it, and do not necessarily do so in
+		// the same way for every entry point. Subtracting the dialog's own rect keeps
+		// both operands in the same space, so whatever transform the wrapper applies
+		// cancels out and ScreenToClient is not needed.
+		// Dialog 0xB7 has style WS_CHILD | DS_SETFONT and no border, so its window
+		// rect and client rect are equivalent here.
 		RECT buttonRect;
-		Imports::GetWindowRect(hLoadButton, &buttonRect);
+		RECT dialogRect;
 
-		// GetWindowRect returns screen coordinates, but a child window's position is
-		// relative to its parent's client area. Convert the button's top-left corner
-		// with the game's own ScreenToClient, so windowed mode and DirectDraw virtual
-		// screen coordinates are handled correctly.
-		POINT buttonPos = { buttonRect.left, buttonRect.top };
-		Imports::ScreenToClient(hDialog, &buttonPos);
+		if (!Imports::GetWindowRect(hLoadButton, &buttonRect))
+			return 0;
+
+		if (!Imports::GetWindowRect(hDialog, &dialogRect))
+			return 0;
 
 		float scaleX = static_cast<float>(buttonRect.right - buttonRect.left) / 108;
 		float scaleY = static_cast<float>(buttonRect.bottom - buttonRect.top) / 22;
-		int X = buttonPos.x - static_cast<int>(346 * scaleX);
-		int Y = buttonPos.y - static_cast<int>(44 * scaleY);
+		int X = (buttonRect.left - dialogRect.left) - static_cast<int>(346 * scaleX);
+		int Y = (buttonRect.top - dialogRect.top) - static_cast<int>(44 * scaleY);
 
 		Imports::SetWindowPos(hListBox, NULL, X, Y, NULL, NULL, SWP_NOSIZE | SWP_NOZORDER);
 	}
