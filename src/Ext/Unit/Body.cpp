@@ -330,16 +330,34 @@ bool UnitExt::CanDeployIntoBuilding(UnitClass* pThis, bool noDeploysIntoDefaultV
 
 UnitTypeClass* UnitExt::GetUnitTypeExtra(UnitClass* pUnit, UnitTypeExt* pData)
 {
+	// Whether the unit is in water (not on a bridge). The base WaterImage
+	// swap in Ares 3.0 doesn't appear to make use of WaterImage versions of turrets,
+	// which resulted in the turret floating in its original position above the hull.
+	// Phobos changes the whole draw type; any vehicle using the TibSun APC method
+	// of a lowered, alternate body model can now also offset its turret position in artmd.ini
+	const bool inWater = pUnit->GetCell()->LandType == LandType::Water && !pUnit->OnBridge;
+
 	if (pUnit->IsGreenHP())
 	{
+		if (inWater)
+		{
+			if (auto const waterImage = pData->WaterImage)
+				return waterImage;
+		}
+
 		return nullptr;
 	}
 	else if (pUnit->IsYellowHP())
 	{
-		if (pUnit->GetCell()->LandType == LandType::Water && !pUnit->OnBridge)
+		if (inWater)
 		{
 			if (auto const imageYellow = pData->WaterImage_ConditionYellow)
 				return imageYellow;
+
+			// Fall back to the base water image when damaged on water
+			// and no damaged water image is defined.
+			if (auto const waterImage = pData->WaterImage)
+				return waterImage;
 		}
 		else if (auto const imageYellow = pData->Image_ConditionYellow)
 		{
@@ -348,12 +366,14 @@ UnitTypeClass* UnitExt::GetUnitTypeExtra(UnitClass* pUnit, UnitTypeExt* pData)
 	}
 	else
 	{
-		if (pUnit->GetCell()->LandType == LandType::Water && !pUnit->OnBridge)
+		if (inWater)
 		{
 			if (auto const imageRed = pData->WaterImage_ConditionRed)
 				return imageRed;
 			else if (auto const imageYellow = pData->WaterImage_ConditionYellow)
 				return imageYellow;
+			else if (auto const waterImage = pData->WaterImage)
+				return waterImage;
 		}
 		else if (auto const imageRed = pData->Image_ConditionRed)
 		{
