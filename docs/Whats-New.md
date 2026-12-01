@@ -2553,6 +2553,7 @@ PreserveCSFWhitespace=false      ; boolean
 #### TBD
 
 ##### Phobos fixes:
+- Fixed mission music not remembered on load from retry dialog (by Trsdy)
 - Fixed the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced in windowed mode (by GreyVacuum)
 
 #### 0.5-alpha3
