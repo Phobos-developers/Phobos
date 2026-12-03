@@ -2558,6 +2558,7 @@ PreserveCSFWhitespace=false      ; boolean
 ##### Phobos fixes:
 - Fixed mission music not remembered on load from retry dialog (by Trsdy)
 - Fixed the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced in windowed mode (by GreyVacuum)
+- Fixed buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again (by Noble_Fish)
 
 #### 0.5-alpha3
 

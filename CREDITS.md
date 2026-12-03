@@ -818,6 +818,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix a bug where an error in Attacking Allies customization at the weapon level broke vanilla behavior that lets weapons with `Sonic` warheads get an attack cursor on parasitized friendly units
   - Allow TerrainType to use `Foundation=Custom`
   - Fix a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead
+  - Fix buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again
 - **Ollerus**:
   - Build limit group enhancement
   - Customizable rocker amplitude
