@@ -3973,6 +3973,11 @@ msgstr "预发布版本改动"
 msgid "TBD"
 msgstr "待定版本"
 
+msgid ""
+"Fixed the bug that `IsLocomotor` warhead won't consider "
+"deploying units or moving jumpjet units on detonation (by NetsuNegi)"
+msgstr "修复了 `IsLocomotor` 弹头在爆炸时未考虑部署中的单位或移动中的Jumpjet单位的 Bug（by NetsuNegi）"
+
 msgid "0.5-alpha3"
 msgstr "0.5-alpha3"
 
