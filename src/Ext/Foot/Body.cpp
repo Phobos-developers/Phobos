@@ -726,7 +726,7 @@ void FootExt::UpdateTypeData(TechnoTypeClass* pCurrentType)
 		// The Hover movement pattern allows for self-landing.
 		if (pLocomotorType != LocomotionClass::CLSIDs::Fly && pLocomotorType != LocomotionClass::CLSIDs::Hover)
 		{
-			const bool isinAir = pThis->IsInAir() && !pThis->IsAttackedByLocomotor;
+			const bool isinAir = pThis->IsInAir() && !pThis->LocomotorSource;
 
 			if (auto const pJJLoco = locomotion_cast<JumpjetLocomotionClass*>(pThis->Locomotor))
 			{
@@ -965,7 +965,7 @@ double FootExt::GetCurrentSpeedMultiplier(FootClass* pThis)
 
 bool FootExt::CannotMove(FootClass* pThis, bool checkSpeedMultiplier)
 {
-	if (pThis->IsAttackedByLocomotor)
+	if (pThis->LocomotorSource)
 		return false;
 
 	if ((checkSpeedMultiplier && FootExt::Fetch(pThis)->IsTempImmobilized) || TechnoExt::DriverKilled(pThis))

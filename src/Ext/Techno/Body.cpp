@@ -1207,7 +1207,7 @@ bool __fastcall TechnoExt::ApplyKillDriver(TechnoClass** pData, void*, HouseClas
 	pThis->SetDestination(nullptr, false);
 
 	// Thank you to NetsuNegi for the guidance.
-	if (!pThis->IsAttackedByLocomotor)
+	if (!pThis->LocomotorSource)
 		pThis->StopMoving();
 
 	auto pTag = pThis->AttachedTag;
