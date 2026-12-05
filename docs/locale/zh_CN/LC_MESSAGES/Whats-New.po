@@ -3993,6 +3993,7 @@ msgid ""
 "trigger action reverting to their original owner when undeployed and "
 "crashing when deployed again (by Noble_Fish)"
 msgstr ""
+"修复被触发动作 `123 心灵控制基地...` 心灵控制的建筑在反部署后恢复原所属方并在再次部署时崩溃的问题（by Noble_Fish）"
 
 msgid "0.5-alpha3"
 msgstr "0.5-alpha3"
