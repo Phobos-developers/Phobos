@@ -3636,4 +3636,5 @@ msgid ""
 "position was calculated in screen coordinates instead of the dialog's "
 "client coordinates"
 msgstr ""
+"**GreyVacuum** - 修复了从任务失败重开对话框打开的「载入游戏」对话框存档列表错位的问题，原因是其位置按屏幕坐标而非对话框客户区坐标计算"
 
