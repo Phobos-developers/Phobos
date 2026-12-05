@@ -1795,6 +1795,11 @@ msgstr "修复了 AI 触发器对仅执行守卫、等待或辅助脚本动作�
 msgid "Fixed the bug where slaves responded to cheer events while enslaved."
 msgstr "修复了奴隶在奴役状态响应欢呼事件的 Bug。"
 
+msgid ""
+"Fixed the bug that `IsLocomotor` warhead won't consider "
+"deploying units or moving jumpjet units on detonation."
+msgstr "修复了 `IsLocomotor` 弹头在爆炸时未考虑部署中的单位或移动中的Jumpjet单位的 Bug。"
+
 msgid "Fixes / interactions with other extensions"
 msgstr "修复或与其他扩展的交互"
 
@@ -2087,6 +2092,9 @@ msgstr "修复了 `InitialPayload` 创建的乘客未能参与运输小队可达
 
 msgid "Allowed TerrainType to use `Foundation=Custom`."
 msgstr "允许了地形对象使用 `Foundation=Custom`。"
+
+msgid "Fixed a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead."
+msgstr "修复了 `Gunner` 单位使用带 `Temporal` 弹头的 `Abductor` 武器开火时因处理顺序不当导致的崩溃。"
 
 msgid "Newly added global settings"
 msgstr "新增的全局设定"

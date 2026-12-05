@@ -347,6 +347,7 @@ This page describes all ingame logics that are fixed or improved in Phobos witho
 - Fixed the issue where the AI-triggered reachability check incorrectly rejects reachable transport teams that are summarized as having `MovementZone` of `Amphibious`, `AmphibiousCrusher`, `AmphibiousDestroyer`, or `Fly`.
 - Fixed the issue where AI triggers also perform reachability checks on teams that only execute guard, wait, or auxiliary script actions.
 - Fixed the bug where slaves responded to cheer events while enslaved.
+- Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation.
 
 ## Fixes / interactions with other extensions
 
@@ -408,6 +409,7 @@ This page describes all ingame logics that are fixed or improved in Phobos witho
 - Fixed an issue in Ares where vehicles would occasionally continue to fire and move even after the driver had been killed.
 - Fixed the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check.
 - Allowed TerrainType to use `Foundation=Custom`.
+- Fixed a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead.
 
 ## Newly added global settings
 

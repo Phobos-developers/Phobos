@@ -564,13 +564,13 @@ AEAttachParams AEAttachInfoTypeClass::GetAttachParams(unsigned int index, bool h
 	if (this->DurationOverrides.size() > 0)
 		info.DurationOverride = this->DurationOverrides[this->DurationOverrides.size() > index ? index : this->DurationOverrides.size() - 1];
 
+	if (this->InitialDelays.size() > 0)
+		info.InitialDelay = this->InitialDelays[this->InitialDelays.size() > index ? index : this->InitialDelays.size() - 1];
+
 	if (hasDelay)
 	{
 		if (this->Delays.size() > 0)
 			info.Delay = this->Delays[this->Delays.size() > index ? index : this->Delays.size() - 1];
-
-		if (this->InitialDelays.size() > 0)
-			info.InitialDelay = this->InitialDelays[this->InitialDelays.size() > index ? index : this->InitialDelays.size() - 1];
 
 		if (this->RecreationDelays.size() > 0)
 			info.RecreationDelay = this->RecreationDelays[this->RecreationDelays.size() > index ? index : this->RecreationDelays.size() - 1];

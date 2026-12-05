@@ -2552,6 +2552,14 @@ PreserveCSFWhitespace=false      ; boolean
 
 #### TBD
 
+##### Vanilla fixes:
+- Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation (by NetsuNegi)
+
+##### Phobos fixes:
+- Fixed mission music not remembered on load from retry dialog (by Trsdy)
+- Fixed the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced in windowed mode (by GreyVacuum)
+- Fixed buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again (by Noble_Fish)
+
 #### 0.5-alpha3
 
 ##### Vanilla fixes:
@@ -2583,6 +2591,9 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed a bug where a refactor of the fix for building laser weapon parameter reading accidentally caused `LaserThickness` of `IsHouseColor` lasers to become ineffective (by Noble_Fish)
 - Fixed a bug where an error in Attacking Allies customization at the weapon level broke vanilla behavior that lets weapons with `Sonic` warheads get an attack cursor on parasitized friendly units (by Noble_Fish)
 - Fixed parasites that are not vehicles (e.g. infantry with a `Parasite=yes` warhead) reading `Parasite.AllowWaterExit` from invalid memory, which made them randomly survive or die when leaving a destroyed victim and caused desyncs (by FS-21)
+
+##### Fixes / interactions with other extensions:
+- Fixed a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead (by Noble_Fish)
 
 #### 0.5-alpha2
 

@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Phobos \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 18:56+0800\n"
+"POT-Creation-Date: 2026-12-05 09:51+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1210,6 +1210,9 @@ msgstr "各种代码重构与维护、中文文档修正、错误修复"
 msgid "Show game time"
 msgstr "显示游戏时间"
 
+msgid "Fix mission music not remembered on load from retry dialog"
+msgstr ""
+
 msgid "**FlyStar**:"
 msgstr "**FlyStar**："
 
@@ -2005,6 +2008,11 @@ msgid ""
 "Fix the bug where passengers created by `InitialPayload` fail to "
 "participate in the transport squad reachability check"
 msgstr "修复了 `InitialPayload` 创建的乘客未能参与运输小队可达性检查的 Bug"
+
+msgid ""
+"Fix the bug that `IsLocomotor` warhead won't consider deploying units or "
+"moving jumpjet units on detonation"
+msgstr "修复了 `IsLocomotor` 弹头在爆炸时未考虑部署中的单位或移动中的Jumpjet单位的 Bug"
 
 msgid "**Apollo** - Translucent SHP drawing patches"
 msgstr "**Apollo** - 半透明 SHP 绘制补丁"
@@ -2830,6 +2838,17 @@ msgstr "修复武器层面的攻击友军定义错误破坏使用 `Sonic` 弹头
 msgid "Allow TerrainType to use `Foundation=Custom`"
 msgstr "允许了地形对象使用 `Foundation=Custom`"
 
+msgid ""
+"Fix a crash caused by incorrect processing order when a `Gunner` unit "
+"fires an `Abductor` weapon with a `Temporal` warhead"
+msgstr "修复了 `Gunner` 单位使用带 `Temporal` 弹头的 `Abductor` 武器开火时因处理顺序不当导致的崩溃"
+
+msgid ""
+"Fix buildings mind-controlled by the `123 Mind Control Base of...` "
+"trigger action reverting to their original owner when undeployed and "
+"crashing when deployed again"
+msgstr ""
+
 msgid "**Ollerus**:"
 msgstr "**Ollerus**："
 
@@ -3610,4 +3629,10 @@ msgstr "修复了当开火者与目标处于相同水平位置时绘制波（例
 msgid "**MagicShiba**:"
 msgstr "**MagicShiba**："
 
+msgid ""
+"**GreyVacuum** - Fix the save list of the \"Load Game\" dialog opened "
+"from the mission-failure retry dialog being misplaced because its "
+"position was calculated in screen coordinates instead of the dialog's "
+"client coordinates"
+msgstr ""
 

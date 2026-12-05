@@ -452,7 +452,7 @@ DEFINE_HOOK(0x54D820, JumpjetLocomotionClass_GetFloorZ_SetContext, 0x6)
 	GET(JumpjetLocomotionClass*, pThis, ESI);
 	const auto pFoot = pThis->LinkedTo;
 
-	if (pFoot->IsAttackedByLocomotor)
+	if (pFoot->LocomotorSource)
 		JumpjetClimbIgnoreBuilding::Ignore = false;
 	else
 		JumpjetClimbIgnoreBuilding::Ignore = TechnoExt::Fetch(pFoot)->TypeExtData->JumpjetClimbIgnoreBuilding.Get(RulesExt::Global()->JumpjetClimbIgnoreBuilding);

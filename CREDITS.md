@@ -404,6 +404,7 @@ This page lists all the individual contributions to the project by their author.
   - Allow Reveal Crate to take effect when picking up by another player controlled house in campaign
   - Misc code refactor & maintenance, CN doc fixes, bugfixes
   - Show game time
+  - Fix mission music not remembered on load from retry dialog
 - **FlyStar**:
   - Campaign load screen PCX support
   - New condition for automatic self-destruction logic when TechnoTypes exist/don't exist
@@ -598,6 +599,7 @@ This page lists all the individual contributions to the project by their author.
   - Customize which of vehicle thief, pilot, and passenger the tag can be transferred to when the unit is destroyed
   - Fix the bug that crashing or sinking unit can be recruit into taskforce team
   - Fix the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check
+  - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons
@@ -815,6 +817,8 @@ This page lists all the individual contributions to the project by their author.
   - Fix a bug where a refactor of the fix for building laser weapon parameter reading accidentally caused `LaserThickness` of `IsHouseColor` lasers to become ineffective
   - Fix a bug where an error in Attacking Allies customization at the weapon level broke vanilla behavior that lets weapons with `Sonic` warheads get an attack cursor on parasitized friendly units
   - Allow TerrainType to use `Foundation=Custom`
+  - Fix a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead
+  - Fix buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again
 - **Ollerus**:
   - Build limit group enhancement
   - Customizable rocker amplitude
@@ -1041,3 +1045,4 @@ This page lists all the individual contributions to the project by their author.
   - Fix briefing out of bound due to fixed window size
   - Remove the 128 techno limit when executing a command
   - Raise the 16 nodes limit for planning node mode and the 128 total unit limit for a planning order to 256
+- **GreyVacuum** - Fix the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced because its position was calculated in screen coordinates instead of the dialog's client coordinates

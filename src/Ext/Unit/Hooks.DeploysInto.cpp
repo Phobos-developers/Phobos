@@ -56,8 +56,22 @@ static inline void TransferMindControlOnDeploy(TechnoClass* pTechnoFrom, TechnoC
 	}
 	else if (const auto MCHouse = pTechnoFrom->MindControlledByHouse)
 	{
-		pTechnoTo->MindControlledByHouse = MCHouse;
-		pTechnoFrom->MindControlledByHouse = nullptr;
+		if (pTechnoTo->SetOwningHouse(MCHouse, false))
+		{
+			// The new object was created for the original owner. Restore house control
+			// and preserve its original owner for subsequent deploy/undeploy cycles.
+			pTechnoTo->OriginallyOwnedByHouse = pTechnoFrom->OriginallyOwnedByHouse;
+			pTechnoTo->MindControlledByHouse = MCHouse;
+			pTechnoFrom->MindControlledByHouse = nullptr;
+
+			if (const auto pBld = abstract_cast<BuildingClass*, true>(pTechnoTo))
+			{
+				pBld->ActuallyPlacedOnMap = false;
+				pBld->DestroyNthAnim(BuildingAnimSlot::All);
+				pBld->BeginMode(BStateType::Construction);
+				pBld->QueueMission(Mission::Construction, false);
+			}
+		}
 	}
 	else if (pTechnoFrom->MindControlledByAUnit) // Perma MC
 	{
