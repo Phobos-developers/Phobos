@@ -376,12 +376,12 @@ msgstr ""
 "Code**，也可以使用 `.vsconfig` 中的依赖项安装 **VS Build "
 "Tools**。也可以不使用代码编辑器或集成开发环境而是通过项目中包含的 **命令行脚本** 进行构建。"
 
-#, fuzzy
 msgid ""
 "Clone this repo recursively via your favorite git client (that will also "
 "clone YRpp). If you already cloned without recursion, run `git submodule "
 "update --init --recursive`."
-msgstr "通过你最喜欢的 git 客户端递归克隆该仓库（也会同时克隆 YRpp）。"
+msgstr ""
+"通过你最喜欢的 git 客户端递归克隆该仓库（也会同时克隆 YRpp）。如果已经以非递归方式克隆，请运行 `git submodule update --init --recursive`。"
 
 msgid "To build the extension:"
 msgstr "对于构建扩展："
@@ -410,6 +410,7 @@ msgid ""
 "and `checkout` sync submodules automatically. It does not cover `clone`, "
 "so the first clone still needs recursion (see step 1 above)."
 msgstr ""
+"注意：设置 `git config --global submodule.recurse true` 可让 `pull` 和 `checkout` 自动同步子模块。它不覆盖 `clone`，因此首次克隆仍需递归（见上文第 1 步）。"
 
 msgid ""
 "This project was founded by [@Belonit](https://github.com/Belonit) "
