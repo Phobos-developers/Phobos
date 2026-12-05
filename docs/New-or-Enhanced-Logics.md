@@ -2482,6 +2482,9 @@ VoiceEliteWeaponNAttack=    ; Sound entry
   - `MultiWeapon.SelectCount` determines the number of weapons that can be selected by default weapon selection logic. Notice that higher number is bad for performance.
     - If the number is smaller than the total amount of weapons, the ones with smaller indices will be picked.
     - Other weapons can still be used for logic that specify a weapon index, such as [ForceWeapon](#forcing-specific-weapon-against-certain-targets).
+  - If `MultiWeapon.ChangeTurret` is set to true, on vehicles it changes the displayed turret based on weapon selected against current target.
+    - `MultiWeapon.TurretResetDelay` customizes delay after losing target etc. that the turret is switched back to one determined by `MultiWeapon.IdleTurretIndex`, defaults to turret index of first weapon. Has to be above 0 to take effect.
+    - `WeaponTurretIndexX` can be used to change turret index for weapon index corresponding to X (1-based), defaults to weapon's own index number (0-based).
 
 In `rulesmd.ini`:
 ```ini
@@ -2489,6 +2492,10 @@ In `rulesmd.ini`:
 MultiWeapon=false               ; boolean
 MultiWeapon.IsSecondary=        ; List of integers
 MultiWeapon.SelectCount=2       ; integer
+MultiWeapon.ChangeTurret=false  ; boolean
+MultiWeapon.TurretResetDelay=0  ; integer, game frames
+MultiWeapon.IdleTurretIndex=    ; integer, turret index
+WeaponTurretIndexX=             ; integer, turret index
 ```
 
 ### No Ammo Weapons

@@ -42,6 +42,7 @@ void UnitExt::Serialize(T& Stm)
 		.Process(this->UnitAutoDeployTimer)
 		.Process(this->ExtraTurretRecoil)
 		.Process(this->ExtraBarrelRecoil)
+		.Process(this->MultiWeaponTurretResetTimer)
 		;
 }
 

@@ -80,6 +80,11 @@ public:
 	std::vector<CoordStruct> ExtraTurretOffsets;
 	Valueable<int> BurstPerTurret;
 
+	Valueable<bool> MultiWeapon_ChangeTurret;
+	Valueable<int> MultiWeapon_TurretResetDelay;
+	Nullable<int> MultiWeapon_IdleTurretIndex;
+	std::vector<int> MultiWeapon_TurretIndices;
+
 	explicit UnitTypeExt(UnitTypeClass* const OwnerObject) : TechnoTypeExt(OwnerObject)
 		, SinkSpeed {}
 		, Sinkable {}
@@ -138,6 +143,10 @@ public:
 		, ExtraTurretCount { 0 }
 		, ExtraTurretOffsets { }
 		, BurstPerTurret { 0 }
+		, MultiWeapon_ChangeTurret { false }
+		, MultiWeapon_TurretResetDelay { 0 }
+		, MultiWeapon_IdleTurretIndex {}
+		, MultiWeapon_TurretIndices {}
 	{ }
 
 	UnitTypeClass* OwnerObject() const
@@ -169,6 +178,7 @@ public:
 	virtual void SaveToStream(PhobosStreamWriter& Stm) override;
 
 	void ApplyTurretOffsetUnit(Matrix3D* mtx, double factor, int turIdx);
+	int GetMultiWeaponTurretIndex(int weaponIndex);
 
 private:
 	template <typename T>
