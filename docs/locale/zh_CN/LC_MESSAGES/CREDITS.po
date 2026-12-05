@@ -1212,6 +1212,7 @@ msgstr "显示游戏时间"
 
 msgid "Fix mission music not remembered on load from retry dialog"
 msgstr ""
+"修复了从任务失败重开对话框读档时未记住任务音乐的问题"
 
 msgid "**FlyStar**:"
 msgstr "**FlyStar**："

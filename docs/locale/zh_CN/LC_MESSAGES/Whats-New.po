@@ -3980,6 +3980,7 @@ msgstr "修复了 `IsLocomotor` 弹头在爆炸时未考虑部署中的单位或
 
 msgid "Fixed mission music not remembered on load from retry dialog (by Trsdy)"
 msgstr ""
+"修复了从任务失败重开对话框读档时未记住任务音乐的问题（by Trsdy）"
 
 msgid ""
 "Fixed the save list of the \"Load Game\" dialog opened from the mission-"
