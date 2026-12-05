@@ -626,13 +626,14 @@ DEFINE_HOOK(0x6FE352, TechnoClass_FirepowerMultiplier, 0x8)       // TechnoClass
 
 static bool __fastcall IsAlly_Wrapper(HouseClass* pTechnoOwner, void* _, HouseClass* pCurrentPlayer)
 {
-	return pCurrentPlayer->IsObserver() || pTechnoOwner->IsAlliedWith(pCurrentPlayer) || (RulesExt::Global()->DisguiseBlinkingVisibility & AffectedHouse::Enemies) != AffectedHouse::None;
+	return pCurrentPlayer->IsObserver() || pTechnoOwner->IsAlliedWith(pCurrentPlayer)
+		|| (HouseTypeExt::Fetch(pTechnoOwner->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility) & AffectedHouse::Enemies) != AffectedHouse::None;
 }
 
 static bool __fastcall IsControlledByCurrentPlayer_Wrapper(HouseClass* pThis)
 {
 	const auto pCurrent = HouseClass::CurrentPlayer;
-	const auto visibilityFlags = RulesExt::Global()->DisguiseBlinkingVisibility;
+	const auto visibilityFlags = HouseTypeExt::Fetch(pThis->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility);
 
 	if (SessionClass::IsCampaign() && (pThis->IsHumanPlayer || pThis->IsInPlayerControl))
 	{

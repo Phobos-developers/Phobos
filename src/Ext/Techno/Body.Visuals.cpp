@@ -134,7 +134,7 @@ void TechnoExt::DrawInsignia(TechnoClass* pThis, Point2D* pLocation, RectangleSt
 	const auto pCurrent = HouseClass::CurrentPlayer;
 
 	if (pThis->IsDisguised() && !pThis->IsClearlyVisibleTo(pCurrent) && !(isObserver
-		|| EnumFunctions::CanTargetHouse(RulesExt::Global()->DisguiseBlinkingVisibility, pOwner, pCurrent)))
+		|| EnumFunctions::CanTargetHouse(HouseTypeExt::Fetch(pOwner->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility), pOwner, pCurrent)))
 	{
 		if (const auto pType = TechnoTypeExt::GetTechnoType(pThis->Disguise))
 		{
