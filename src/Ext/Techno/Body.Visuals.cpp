@@ -131,9 +131,10 @@ void TechnoExt::DrawInsignia(TechnoClass* pThis, Point2D* pLocation, RectangleSt
 	auto pTechnoType = pTechnoTypeExt->OwnerObject();
 	auto pOwner = pThis->Owner;
 	const bool isObserver = HouseClass::IsCurrentPlayerObserver();
+	const auto pCurrent = HouseClass::CurrentPlayer;
 
-	if (pThis->IsDisguised() && !pThis->IsClearlyVisibleTo(HouseClass::CurrentPlayer) && !(isObserver
-		|| EnumFunctions::CanTargetHouse(RulesExt::Global()->DisguiseBlinkingVisibility, HouseClass::CurrentPlayer, pOwner)))
+	if (pThis->IsDisguised() && !pThis->IsClearlyVisibleTo(pCurrent) && !(isObserver
+		|| EnumFunctions::CanTargetHouse(RulesExt::Global()->DisguiseBlinkingVisibility, pOwner, pCurrent)))
 	{
 		if (const auto pType = TechnoTypeExt::GetTechnoType(pThis->Disguise))
 		{
@@ -141,13 +142,13 @@ void TechnoExt::DrawInsignia(TechnoClass* pThis, Point2D* pLocation, RectangleSt
 			pTechnoTypeExt = TechnoTypeExt::Fetch(pType);
 			pOwner = pThis->DisguisedAsHouse;
 		}
-		else if (pThis->Disguise->WhatAmI() == AbstractType::TerrainType && (!isObserver && !pOwner->IsAlliedWith(HouseClass::CurrentPlayer)))
+		else if (pThis->Disguise->WhatAmI() == AbstractType::TerrainType && (!isObserver && !pOwner->IsAlliedWith(pCurrent)))
 		{
 			return;
 		}
 	}
 
-	const bool isVisibleToPlayer = (pOwner && pOwner->IsAlliedWith(HouseClass::CurrentPlayer))
+	const bool isVisibleToPlayer = (pOwner && pOwner->IsAlliedWith(pCurrent))
 		|| isObserver || pTechnoTypeExt->Insignia_ShowEnemy.Get(RulesExt::Global()->EnemyInsignia);
 
 	if (!isVisibleToPlayer)
