@@ -2152,7 +2152,7 @@ AllowWeaponSelectAgainstWalls=           ; boolean, default to [CombatDamage] ->
 
 ### Disguise logic additions (disguise-based movement speed, disguise blinking visibility)
 
-- `DisguiseBlinkingVisibility` can be used to customize which players can see disguises blinking on units. This does not affect targeting but does affect veterancy insignia visibility - blinking disguise means the original unit's insignia is visible always instead of disguise's.
+- `DisguiseBlinkingVisibility` can be used to customize which players can see disguises blinking on units of the set Country. This does not affect targeting but does affect veterancy insignia visibility - blinking disguise means the original unit's insignia is visible always instead of disguise's.
   - Another thing to note is that in singleplayer missions, for purposes of the disguise blinking, disguised objects owned by any player-controlled houses are also considered to be owned by the current player even if they are not allied, meaning players are always able to see their disguises blinking unless `DisguiseBlinkingVisibility` is set to `none` or `enemies`.
 - `UseDisguiseMovementSpeed`, if set, makes disguised unit adjust its movement speed to match that of the disguise, if applicable. Note that this applies even when the disguise is revealed, as long as it has not been removed.
 
@@ -2161,6 +2161,9 @@ In `rulesmd.ini`:
 [General]
 DisguiseBlinkingVisibility=owner  ; List of Affected House Enumeration (none|owner/self|allies/ally|team|enemies/enemy|neutral|all)
 UseDisguiseMovementSpeed=false
+
+[SOMECOUNTRY]
+DisguiseBlinkingVisibility=       ; List of Affected House Enumeration (none|owner/self|allies/ally|team|enemies/enemy|neutral|all), default to [General] -> DisguiseBlinkingVisibility
 
 [SOMETECHNO]                      ; TechnoType
 UseDisguiseMovementSpeed=         ; boolean, default to [General] -> UseDisguiseMovementSpeed
