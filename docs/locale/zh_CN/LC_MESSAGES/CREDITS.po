@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Phobos \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 18:56+0800\n"
+"POT-Creation-Date: 2026-12-07 05:59+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1210,6 +1210,9 @@ msgstr "各种代码重构与维护、中文文档修正、错误修复"
 msgid "Show game time"
 msgstr "显示游戏时间"
 
+msgid "Fix mission music not remembered on load from retry dialog"
+msgstr "修复了从任务失败重开对话框读档时未记住任务音乐的问题"
+
 msgid "**FlyStar**:"
 msgstr "**FlyStar**："
 
@@ -2007,8 +2010,8 @@ msgid ""
 msgstr "修复了 `InitialPayload` 创建的乘客未能参与运输小队可达性检查的 Bug"
 
 msgid ""
-"Fix the bug that `IsLocomotor` warhead won't consider "
-"deploying units or moving jumpjet units on detonation"
+"Fix the bug that `IsLocomotor` warhead won't consider deploying units or "
+"moving jumpjet units on detonation"
 msgstr "修复了 `IsLocomotor` 弹头在爆炸时未考虑部署中的单位或移动中的Jumpjet单位的 Bug"
 
 msgid "**Apollo** - Translucent SHP drawing patches"
@@ -2835,8 +2838,16 @@ msgstr "修复武器层面的攻击友军定义错误破坏使用 `Sonic` 弹头
 msgid "Allow TerrainType to use `Foundation=Custom`"
 msgstr "允许了地形对象使用 `Foundation=Custom`"
 
-msgid "Fix a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead"
+msgid ""
+"Fix a crash caused by incorrect processing order when a `Gunner` unit "
+"fires an `Abductor` weapon with a `Temporal` warhead"
 msgstr "修复了 `Gunner` 单位使用带 `Temporal` 弹头的 `Abductor` 武器开火时因处理顺序不当导致的崩溃"
+
+msgid ""
+"Fix buildings mind-controlled by the `123 Mind Control Base of...` "
+"trigger action reverting to their original owner when undeployed and "
+"crashing when deployed again"
+msgstr "修复被触发动作 `123 心灵控制基地...` 心灵控制的建筑在反部署后恢复原所属方并在再次部署时崩溃的问题"
 
 msgid "**Ollerus**:"
 msgstr "**Ollerus**："
@@ -2938,6 +2949,12 @@ msgid ""
 "Allow repair and sell mode to be always toggleable instead of relying on "
 "the presence of `Insignificant=no` buildings"
 msgstr "允许维修与出售模式始终可切换，而不依赖于是否存在 `Insignificant=no` 的建筑"
+
+msgid ""
+"Fix wrong house check of `DisguiseBlinkingVisibility` and animation's "
+"`VisibleTo`"
+msgstr ""
+"修复了 `DisguiseBlinkingVisibility` 和动画 `VisibleTo` 中错误的所属方检查"
 
 msgid "**NaotoYuuki** - Vertical & meteor trajectory projectile prototypes"
 msgstr "**NaotoYuuki** - 垂直和流星弹道雏形"
@@ -3618,4 +3635,12 @@ msgstr "修复了当开火者与目标处于相同水平位置时绘制波（例
 msgid "**MagicShiba**:"
 msgstr "**MagicShiba**："
 
+msgid ""
+"**GreyVacuum** - Fix the save list of the \"Load Game\" dialog opened "
+"from the mission-failure retry dialog being misplaced because its "
+"position was calculated in screen coordinates instead of the dialog's "
+"client coordinates"
+msgstr ""
+"**GreyVacuum** - "
+"修复了从任务失败重开对话框打开的「载入游戏」对话框存档列表错位的问题，原因是其位置按屏幕坐标而非对话框客户区坐标计算"
 
