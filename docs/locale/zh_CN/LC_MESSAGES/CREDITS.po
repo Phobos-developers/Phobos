@@ -2954,6 +2954,7 @@ msgid ""
 "Fix wrong house check of `DisguiseBlinkingVisibility` and animation's "
 "`VisibleTo`"
 msgstr ""
+"修复了 `DisguiseBlinkingVisibility` 和动画 `VisibleTo` 中错误的所属方检查"
 
 msgid "**NaotoYuuki** - Vertical & meteor trajectory projectile prototypes"
 msgstr "**NaotoYuuki** - 垂直和流星弹道雏形"

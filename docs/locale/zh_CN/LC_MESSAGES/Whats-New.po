@@ -1416,6 +1416,7 @@ msgid ""
 "Fixed wrong house check of `DisguiseBlinkingVisibility` and animation's "
 "`VisibleTo` (by Ollerus)"
 msgstr ""
+"修复了 `DisguiseBlinkingVisibility` 和动画 `VisibleTo` 中错误的所属方检查（by Ollerus）"
 
 msgid "Fixes / interactions with other extensions:"
 msgstr "其他扩展引擎相关的修复／交互："
