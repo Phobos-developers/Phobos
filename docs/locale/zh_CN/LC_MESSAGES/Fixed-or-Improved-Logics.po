@@ -539,7 +539,6 @@ msgid ""
 "disguise when needed."
 msgstr "修复了伪装的步兵在必要时没有使用自定义色盘来绘制伪装图像的问题。"
 
-#, fuzzy
 msgid ""
 "Disguised infantry now show appropriate insignia when disguise is "
 "visible, based on the disguise type and house. Original unit's insignia "
@@ -547,8 +546,8 @@ msgid ""
 "current player by `DisguiseBlinkingVisibility` of the original unit's "
 "Country, which default to `[General] -> DisguiseBlinkingVisibility`."
 msgstr ""
-"现在当伪装闪烁时伪装的步兵将会根据伪装的类型和所属方显示对应的军衔。原始单位的军衔始终显示给观察者和 `[General] -> "
-"DisguiseBlinkingVisibility` 设置所支持可见伪装闪烁的当前玩家。"
+"现在当伪装可见时伪装的步兵将会根据伪装的类型和所属方显示对应的军衔。原始单位的军衔始终显示给观察者，并且当原单位所属国家的 `DisguiseBlinkingVisibility` 为当前玩家启用了伪装闪烁时也会显示，该值默认为 `[General] -> "
+"DisguiseBlinkingVisibility`。"
 
 msgid ""
 "Buildings with superweapons no longer display `SuperAnimThree` at "

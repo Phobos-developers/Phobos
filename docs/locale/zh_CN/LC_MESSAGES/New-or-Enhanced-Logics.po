@@ -4670,7 +4670,6 @@ msgid ""
 "blinking visibility)"
 msgstr "伪装逻辑增强"
 
-#, fuzzy
 msgid ""
 "`DisguiseBlinkingVisibility` can be used to customize which players can "
 "see disguises blinking on units of the set Country. This does not affect "
@@ -4679,7 +4678,7 @@ msgid ""
 "disguise's."
 msgstr ""
 "`DisguiseBlinkingVisibility` "
-"可用于自定义哪些玩家可以看到单位的伪装闪烁。这不影响目标选择，但会影响军衔的可见性——闪烁的伪装意味着始终可见原单位的军衔而不是伪装单位的。"
+"可用于自定义哪些玩家可以看到所设置国家的单位的伪装闪烁。这不影响目标选择，但会影响军衔的可见性——闪烁的伪装意味着始终可见原单位的军衔而不是伪装单位的。"
 
 msgid ""
 "Another thing to note is that in singleplayer missions, for purposes of "
