@@ -600,6 +600,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix the bug that crashing or sinking unit can be recruit into taskforce team
   - Fix the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check
   - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
+  - Fix the bug that phobos new ai script will ignore iron curtain when pick target
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons

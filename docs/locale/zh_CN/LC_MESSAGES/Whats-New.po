@@ -3998,6 +3998,10 @@ msgid ""
 "crashing when deployed again (by Noble_Fish)"
 msgstr "修复被触发动作 `123 心灵控制基地...` 心灵控制的建筑在反部署后恢复原所属方并在再次部署时崩溃的问题（by Noble_Fish）"
 
+msgid ""
+"Fixed the bug that phobos new ai script will ignore iron curtain when pick target (by NetsuNegi)"
+msgstr "修复了 Phobos 新 AI 脚本在选择目标时忽略铁幕的 Bug（by NetsuNegi）"
+
 msgid "0.5-alpha3"
 msgstr "0.5-alpha3"
 
