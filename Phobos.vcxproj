@@ -139,6 +139,7 @@
     <ClCompile Include="src\Ext\Scenario\Hooks.cpp" />
     <ClCompile Include="src\Ext\Scenario\Hooks.Variables.cpp" />
     <ClCompile Include="src\Ext\Scenario\Hooks.Waypoints.cpp" />
+    <ClCompile Include="src\Ext\Scenario\ScenarioLightingState.cpp" />
     <!-- src\Ext\Script -->
     <ClCompile Include="src\Ext\Script\Body.cpp" />
     <ClCompile Include="src\Ext\Script\Hooks.cpp" />
@@ -376,6 +377,7 @@
     <ClInclude Include="src\Ext\RadSite\Body.h" />
     <ClInclude Include="src\Ext\Rules\Body.h" />
     <ClInclude Include="src\Ext\Scenario\Body.h" />
+    <ClInclude Include="src\Ext\Scenario\ScenarioLightingState.h" />
     <ClInclude Include="src\Ext\Script\Body.h" />
     <ClInclude Include="src\Ext\Side\Body.h" />
     <ClInclude Include="src\Ext\Sidebar\Body.h" />

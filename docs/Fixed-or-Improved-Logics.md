@@ -348,6 +348,7 @@ This page describes all ingame logics that are fixed or improved in Phobos witho
 - Fixed the issue where AI triggers also perform reachability checks on teams that only execute guard, wait, or auxiliary script actions.
 - Fixed the bug where slaves responded to cheer events while enslaved.
 - Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation.
+- Fixed incorrect lighting after loading a saved game.
 
 ## Fixes / interactions with other extensions
 
