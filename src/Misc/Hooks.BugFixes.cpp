@@ -13,6 +13,7 @@
 #include <Ext/Cell/Body.h>
 #include <Ext/Script/Body.h>
 #include <Ext/TerrainType/Body.h>
+#include <Ext/OverlayType/Body.h>
 
 #include <Utilities/AresHelper.h>
 #include <Utilities/AresFunctions.h>
@@ -3896,7 +3897,6 @@ DEFINE_HOOK(0x706085, TechnoClass_DrawShape_Disguise_Palette, 0x7)
 
 		if (pPalettes)
 		{
-			const auto pCell = pThis->GetCell();
 			const int wallOwnerIndex = pCell->WallOwnerIndex;
 			int colorSchemeIndex = -1;
 
