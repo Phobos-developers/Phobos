@@ -515,7 +515,7 @@ TechnoClass* ScriptExt::GreatestThreat(TechnoClass* pTechno, int method, int cal
 		{
 			if (pWeaponType)
 			{
-				if (pTarget->IsIronCurtained() && !WeaponTypeExt::Fecth(pWeaponType)->CanTarget_IronCurtained.Get(RulesExt::Global()->CanTargetAI_IronCurtained))
+				if (pTarget->IsIronCurtained() && !WeaponTypeExt::Fetch(pWeaponType)->CanTarget_IronCurtained.Get(RulesExt::Global()->CanTargetAI_IronCurtained))
 					continue;
 
 				if (GeneralUtils::GetWarheadVersusArmor(pWeaponType->Warhead, pTarget, pTargetType) == 0.0)
