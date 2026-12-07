@@ -218,7 +218,7 @@ TrajectoryCheckReturnType ParabolaTrajectory::OnAITechnoCheck(BulletClass* pBull
 void ParabolaTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 {
 	const auto pType = this->Type;
-	const auto pTarget = pBullet->Target;
+	const auto pTarget = abstract_cast<FootClass*>(pBullet->Target);
 	bool leadTimeCalculate = pType->LeadTimeCalculate && pTarget;
 	auto theTargetCoords = leadTimeCalculate ? pTarget->GetCoords() : pBullet->TargetCoords;
 	auto theSourceCoords = leadTimeCalculate ? pBullet->Location : pBullet->SourceCoords;
