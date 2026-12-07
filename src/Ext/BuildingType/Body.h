@@ -1,4 +1,5 @@
 #pragma once
+#include <Ext/House/Body.h>
 #include <Ext/TechnoType/Body.h>
 #include <Utilities/Container.h>
 #include <Utilities/TemplateDef.h>
@@ -150,6 +151,7 @@ public:
 	ValueableVector<TechnoTypeClass*> Academy_Country_Ignore[16];
 
 	Valueable<bool> AutoUpgrade;
+	Nullable<bool> AI_BasePlan_Rebuild;
 
 	// Ares 0.2
 	Valueable<bool> CloningFacility;
@@ -272,6 +274,7 @@ public:
 		, Academy_Country_Ignore {}
 
 		, AutoUpgrade { false }
+		, AI_BasePlan_Rebuild {}
 
 		// Ares 0.2
 		, CloningFacility { false }
@@ -365,6 +368,9 @@ public:
 	static std::pair<std::int64_t, std::int64_t> GetEnhancedPower(TechnoTypeClass* pType, std::int64_t output, HouseClass* pHouse, TechnoClass* pSource = nullptr);
 	static std::pair<std::int64_t, std::int64_t> GetUnitPower(TechnoTypeClass* pType, std::int64_t power, HouseClass* pHouse, TechnoClass* pSource = nullptr);
 	static int GetPowerOutput(BuildingClass* pBuilding, int baseOutput);
+	static std::int64_t GetAIPower(BuildingTypeClass* pType);
+	static std::int64_t GetAIPower(BuildingClass* pBuilding, bool defaultAffectedByEnhancers, bool outputDisabled, std::int64_t& drain);
+	static std::int64_t GetAIPowerDelta(BuildingClass* pBuilding, bool defaultAffectedByEnhancers, bool outputDisabled, std::int64_t& drainDelta, bool& aiAdjusted);
 	static bool CanUpgrade(BuildingClass* pBuilding, BuildingTypeClass* pUpgradeType, HouseClass* pUpgradeOwner);
 	static int CountOwnedNowWithDeployOrUpgrade(BuildingTypeClass* pBuilding, HouseClass* pHouse);
 	static int GetUpgradesAmount(BuildingTypeClass* pBuilding, HouseClass* pHouse);
@@ -372,5 +378,8 @@ public:
 	static bool CleanUpBuildingSpace(BuildingTypeClass* pBuildingType, CellStruct topLeftCell, HouseClass* pHouse, TechnoClass* pExceptTechno = nullptr);
 	static bool IsSameBuildingType(BuildingTypeClass* pType1, BuildingTypeClass* pType2);
 	static bool AutoUpgradeBuilding(BuildingClass* pBuilding);
+	static void UpdateAcademy(HouseExt* pHouseExt, BuildingClass* pAcademy, bool added);
+	static void ApplyAcademy(TechnoClass* const pTechno, AbstractType const considerAs);
+	static void SetOriginVeterancy(TechnoClass* pTechno);
 };
 

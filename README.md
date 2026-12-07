@@ -87,12 +87,14 @@ Building manually
 -----------------
 
 0. Install **Visual Studio** (2022 is minimum) with the dependencies listed in `.vsconfig` (it will prompt you to install missing dependences when you open the project, or you can run VS installer and import the config). If you prefer to use **Visual Studio Code** you may install **VS Build Tools** with the dependencies from `.vsconfig` instead. Not using a code editor or IDE and building via **command line scripts** included with the project is also an option.
-1. Clone this repo recursively via your favorite git client (that will also clone YRpp).
+1. Clone this repo recursively via your favorite git client (that will also clone YRpp). If you already cloned without recursion, run `git submodule update --init --recursive`.
 2. To build the extension:
    - in Visual Studio: open the solution file in VS and build it (`Debug` build config is recommended);
    - in VSCode: open the project folder and hit `Run Build Task...` (`Ctrl + Shift + B`);
    - barebones: run `scripts/build_debug.bat`.
 3. Upon build completion the resulting `Phobos.dll` and `Phobos.pdb` would be placed in the subfolder identical to the name of the buildconfig executed.
+
+Note: Setting `git config --global submodule.recurse true` makes `pull` and `checkout` sync submodules automatically. It does not cover `clone`, so the first clone still needs recursion (see step 1 above).
 
 Credits
 -------

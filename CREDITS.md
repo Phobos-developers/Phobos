@@ -165,6 +165,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix crashes and freezes caused by Tiberium growth and spread
   - Fix Tiberium types not supporting overrides in map and game mode INIs
   - Tiberium veins overlay palette fix
+  - Fix desyncs caused by non-vehicle parasites reading `Parasite.AllowWaterExit` from invalid memory
 - **Starkku**:
   - Misc. minor bugfixes & improvements
   - AI script actions:
@@ -403,6 +404,7 @@ This page lists all the individual contributions to the project by their author.
   - Allow Reveal Crate to take effect when picking up by another player controlled house in campaign
   - Misc code refactor & maintenance, CN doc fixes, bugfixes
   - Show game time
+  - Fix mission music not remembered on load from retry dialog
 - **FlyStar**:
   - Campaign load screen PCX support
   - New condition for automatic self-destruction logic when TechnoTypes exist/don't exist
@@ -460,6 +462,7 @@ This page lists all the individual contributions to the project by their author.
   - Ares' Chrono Prisons / Abductors Expansion
   - Fix an issue where vehicles affected by warheads with `IsLocomotor=yes` would have their effects interrupted when deactivated or reactivated
   - Fix an issue where Engineers and Spies might not be able to enter target buildings properly when executing vanilla's attack script
+  - Fix incorrect lighting after loading a saved game
 - **NetsuNegi**:
   - Forbidding parallel AI queues by type
   - Jumpjet crash speed fix when crashing onto building
@@ -596,6 +599,8 @@ This page lists all the individual contributions to the project by their author.
   - Fix the bug that `NoQueueUpToEnter` will cause survivors will return to location where they entered transport after the transport has been destroyed
   - Customize which of vehicle thief, pilot, and passenger the tag can be transferred to when the unit is destroyed
   - Fix the bug that crashing or sinking unit can be recruit into taskforce team
+  - Fix the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check
+  - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons
@@ -801,6 +806,20 @@ This page lists all the individual contributions to the project by their author.
   - Power plant enhancement for infantry, vehicles and aircraft
   - Fix the bug where `HoverLocomotorMakesWake` and `ShipLocomotorMakesWake` are ineffective because they read the wrong tag names
   - Fix the bug where `TiberiumEater.Display.Houses` is ineffective because it reads the wrong tag name
+  - Fix the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check
+  - Global default value for `Wake.Grapple`, `Wake.Sinking` and `FallingDownDamage.Water`
+  - Techno power overrides for AI budgeting, including installed upgrades, independent of actual power
+  - Fixed the issue where the AI-triggered reachability check incorrectly rejects reachable transport teams that are summarized as having `MovementZone` of `Amphibious`, `AmphibiousCrusher`, `AmphibiousDestroyer`, or `Fly`
+  - Fix the issue where AI triggers also perform reachability checks on teams that only execute guard, wait, or auxiliary script actions
+  - Control of AI base plan rebuilding
+  - Fix the bug where a larger `LaserZAdjust` incorrectly changes the coordinates of the drawing endpoints
+  - Fix incorrect multi-turret shot distribution when `BurstPerTurret=1`
+  - Fix the bug where slaves responded to cheer events while enslaved
+  - Fix a bug where a refactor of the fix for building laser weapon parameter reading accidentally caused `LaserThickness` of `IsHouseColor` lasers to become ineffective
+  - Fix a bug where an error in Attacking Allies customization at the weapon level broke vanilla behavior that lets weapons with `Sonic` warheads get an attack cursor on parasitized friendly units
+  - Allow TerrainType to use `Foundation=Custom`
+  - Fix a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead
+  - Fix buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again
 - **Ollerus**:
   - Build limit group enhancement
   - Customizable rocker amplitude
@@ -838,6 +857,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix several shield respawn/self heal issues
   - Country-based attached effects
   - Allow repair and sell mode to be always toggleable instead of relying on the presence of `Insignificant=no` buildings
+  - Fix wrong house check of `DisguiseBlinkingVisibility` and animation's `VisibleTo`
 - **NaotoYuuki** - Vertical & meteor trajectory projectile prototypes
 - **handama**:
   - AI script action to `16005 Jump Back To Previous Script`
@@ -1027,3 +1047,4 @@ This page lists all the individual contributions to the project by their author.
   - Fix briefing out of bound due to fixed window size
   - Remove the 128 techno limit when executing a command
   - Raise the 16 nodes limit for planning node mode and the 128 total unit limit for a planning order to 256
+- **GreyVacuum** - Fix the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced because its position was calculated in screen coordinates instead of the dialog's client coordinates

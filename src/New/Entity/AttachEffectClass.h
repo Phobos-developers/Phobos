@@ -94,8 +94,11 @@ public:
 
 	bool IsActiveIgnorePowered() const
 	{
+		if (!this->HasInitialized)
+			return false;
+
 		if (this->IsSelfOwned() || this->Delay >= 0)
-			return this->InitialDelay <= 0 && this->CurrentDelay == 0 && this->HasInitialized && !this->ShouldRefreshDuration;
+			return this->CurrentDelay == 0 && !this->ShouldRefreshDuration;
 		else
 			return this->Duration;
 	}
