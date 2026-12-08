@@ -218,7 +218,7 @@ CoordStruct StraightTrajectory::CalculateBulletLeadTime()
 
 	if (pType->LeadTimeCalculate.Get(false))
 	{
-		if (const auto pTarget = pBullet->Target)
+		if (const auto pTarget = abstract_cast<FootClass*>(pBullet->Target))
 		{
 			const auto target = pTarget->GetCoords();
 			const auto source = pBullet->Location;

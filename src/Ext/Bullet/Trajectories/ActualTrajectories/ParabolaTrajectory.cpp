@@ -424,7 +424,7 @@ void ParabolaTrajectory::FireTrajectory()
 	}
 
 	// Calculate the firing velocity vector of the bullet
-	if (pType->LeadTimeCalculate.Get(false) && pTarget && pTarget->GetCoords() != this->LastTargetCoord)
+	if (pType->LeadTimeCalculate.Get(false) && abstract_cast<FootClass*>(pTarget) && pTarget->GetCoords() != this->LastTargetCoord)
 		this->CalculateBulletVelocityLeadTime(source, gravity);
 	else
 		this->CalculateBulletVelocityRightNow(source, gravity);
