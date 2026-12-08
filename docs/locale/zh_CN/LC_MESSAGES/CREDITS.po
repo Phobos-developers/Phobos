@@ -2014,6 +2014,10 @@ msgid ""
 "moving jumpjet units on detonation"
 msgstr "修复了 `IsLocomotor` 弹头在爆炸时未考虑部署中的单位或移动中的Jumpjet单位的 Bug"
 
+msgid ""
+"Fix the bug that phobos new ai script will ignore iron curtain when pick target"
+msgstr "修复了 Phobos 新 AI 脚本在选择目标时忽略铁幕的 Bug"
+
 msgid "**Apollo** - Translucent SHP drawing patches"
 msgstr "**Apollo** - 半透明 SHP 绘制补丁"
 
