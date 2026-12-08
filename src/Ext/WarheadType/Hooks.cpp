@@ -28,6 +28,15 @@ DEFINE_HOOK(0x4696CE, BulletClass_Detonate_ImbueLocomotor, 0x6)
 
 	GET(BulletClass* const, pBullet, ESI);
 	GET(FootClass* const, pTarget, EDI);
+	const auto pTargetUnit = abstract_cast<UnitClass*, true>(pTarget);
+
+	if (pTargetUnit
+		&& (pTargetUnit->Deploying || pTargetUnit->Undeploying || (pTargetUnit->Type->IsSimpleDeployer && pTargetUnit->CurrentMission == Mission::Unload)))
+		return SkipGameCode;
+
+	if (pTarget->GetTechnoType()->JumpJet && pTarget->Locomotor && pTarget->Locomotor->Is_Moving_Now())
+		return SkipGameCode;
+
 	const auto pWH = pBullet->WH;
 
 	WarheadTypeExt::LocomotorWarhead = pWH;
@@ -372,12 +381,17 @@ DEFINE_HOOK(0x48922D, GetTotalDamage_NegativeDamageModifiers2, 0x5)
 
 DEFINE_HOOK(0x701A54, TechnoClass_ReceiveDamage_PenetratesIronCurtain, 0x6)
 {
-	enum { AllowDamage = 0x701AAD };
+	enum { AllowDamage = 0x701AAD, Invulnerable = 0x701A5C };
 
 	GET(TechnoClass*, pThis, ESI);
+	GET(const int*, damage, EBX);
 	GET_STACK(WarheadTypeClass*, pWarhead, STACK_OFFSET(0xC4, 0xC));
 
-	if (WarheadTypeExt::Fetch(pWarhead)->CanAffectInvulnerable(pThis))
+	const int returnValue = WarheadTypeExt::Fetch(pWarhead)->CanAffectInvulnerable(pThis, *damage);
+
+	if (returnValue == -1)
+		return Invulnerable;
+	else if (returnValue == 1)
 		return AllowDamage;
 
 	return 0;
@@ -674,3 +688,23 @@ DEFINE_HOOK(0x48DC90, MapClass_UnselectAll_ClearLimboLaunchers, 0x5)
 }
 
 #pragma endregion
+
+DEFINE_HOOK(0x701D6B, TechnoClass_ReceiveDamage_Psychedelic, 0x6)
+{
+	enum { SkipGameCode = 0x701D71, StopBerzerk = 0x701DBA };
+
+	GET(TechnoClass*, pThis, ESI);
+	GET(WarheadTypeClass*, pWH, EBP);
+	GET(const int, damage, EAX);
+
+	auto const pWHExt = WarheadTypeExt::Fetch(pWH);
+	auto const stackingMode = pWHExt->Psychedelic_StackingMode.Get(RulesExt::Global()->Psychedelic_StackingMode);
+	EnumFunctions::CalcValueWithStackingMode(pThis->BerzerkDurationLeft, damage, stackingMode);
+
+	// Prevent berzerk if the duration is not positive after the calculation
+	// 0 Damage can't trigger a berzerk already, so it's save to bail out like this
+	if (pThis->BerzerkDurationLeft <= 0)
+		return StopBerzerk;
+
+	return SkipGameCode;
+}

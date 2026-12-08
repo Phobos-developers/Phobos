@@ -16,7 +16,7 @@ DEFINE_HOOK(0x444113, BuildingClass_ExitObject_NavalProductionFix1, 0x6)
 
 	auto const pHouse = pThis->Owner;
 
-	if (pObject->WhatAmI() == AbstractType::Unit && pObject->GetTechnoType()->Naval)
+	if (pObject->WhatAmI() == AbstractType::Unit && static_cast<UnitClass*>(pObject)->Type->Naval)
 	{
 		auto const pHouseExt = HouseExt::Fetch(pHouse);
 		pHouseExt->ProducingNavalUnitTypeIndex = -1;
@@ -33,7 +33,7 @@ DEFINE_HOOK(0x444137, BuildingClass_ExitObject_NavalProductionFix2, 0x6)
 
 	auto const pHouse = pThis->Owner;
 
-	if (pObject->WhatAmI() == AbstractType::Unit && pObject->GetTechnoType()->Naval)
+	if (pObject->WhatAmI() == AbstractType::Unit && static_cast<UnitClass*>(pObject)->Type->Naval)
 		pHouse->ProducingUnitTypeIndex = ExitObjectTemp::ProducingUnitIndex;
 
 	return 0;
@@ -56,12 +56,7 @@ DEFINE_HOOK(0x450319, BuildingClass_AI_Factory_NavalProductionFix, 0x6)
 		index = pHouse->ProducingAircraftTypeIndex;
 
 		if (index >= 0)
-		{
-			const auto pAircraftType = AircraftTypeClass::Array.GetItem(index);
-
-			if (!pAircraftType->AirportBound || BuildingExt::HasFreeDocks(pThis))
-				pTechnoType = pAircraftType;
-		}
+			pTechnoType = AircraftTypeClass::Array.GetItem(index);
 
 		break;
 
@@ -105,7 +100,7 @@ DEFINE_HOOK(0x4CA0A1, FactoryClass_Abandon_NavalProductionFix, 0x5)
 
 	auto const pObject = pThis->Object;
 
-	if (pObject->WhatAmI() == AbstractType::Unit && pObject->GetTechnoType()->Naval)
+	if (pObject->WhatAmI() == AbstractType::Unit && static_cast<UnitClass*>(pObject)->Type->Naval)
 	{
 		if (auto const pHouseExt = HouseExt::TryFetch(pThis->Owner))
 		{
@@ -125,25 +120,28 @@ DEFINE_HOOK(0x4F91A4, HouseClass_AI_BuildingProductionCheck, 0x6)
 
 	auto const pExt = HouseExt::Fetch(pThis);
 
-	bool cantBuild = pThis->ProducingUnitTypeIndex == -1
+	if (pThis->ProducingUnitTypeIndex == -1
 		&& pThis->ProducingInfantryTypeIndex == -1
 		&& pThis->ProducingAircraftTypeIndex == -1
-		&& pExt->ProducingNavalUnitTypeIndex == -1;
+		&& pExt->ProducingNavalUnitTypeIndex == -1)
+	{
+		return CheckBuildingProduction;
+	}
 
 	int index = pExt->ProducingNavalUnitTypeIndex;
 	if (index != -1 && !UnitTypeClass::Array.GetItem(index)->FindFactory(true, true, true, pThis))
-		cantBuild = true;
+		return CheckBuildingProduction;
 
 	index = pThis->ProducingUnitTypeIndex;
 	if (index != -1 && !UnitTypeClass::Array.GetItem(index)->FindFactory(true, true, true, pThis))
-		cantBuild = true;
+		return CheckBuildingProduction;
 
 	index = pThis->ProducingInfantryTypeIndex;
 	if (index != -1 && !InfantryTypeClass::Array.GetItem(index)->FindFactory(true, true, true, pThis))
-		cantBuild = true;
+		return CheckBuildingProduction;
 
 	index = pThis->ProducingAircraftTypeIndex;
-	if ((index != -1 && !AircraftTypeClass::Array.GetItem(index)->FindFactory(true, true, true, pThis)) || cantBuild)
+	if (index != -1 && !AircraftTypeClass::Array.GetItem(index)->FindFactory(true, true, true, pThis))
 		return CheckBuildingProduction;
 
 	return SkipGameCode;

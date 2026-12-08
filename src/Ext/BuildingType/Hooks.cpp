@@ -1,5 +1,6 @@
 #include "Body.h"
 
+#include <Ext/Building/Body.h>
 #include <Ext/Rules/Body.h>
 
 DEFINE_HOOK(0x460285, BuildingTypeClass_LoadFromINI_Muzzle, 0x6)
@@ -273,82 +274,68 @@ DEFINE_HOOK(0x4A8FD7, DisplayClass_BuildingProximityCheck_BuildArea, 0x6)
 
 #pragma endregion
 
-DEFINE_HOOK(0x6FE3F1, TechnoClass_FireAt_OccupyDamageBonus, 0xB)
+DEFINE_HOOK(0x6FE3F1, TechnoClass_FireAt_OccupyDamageBonus, 0x9)
 {
 	enum { ApplyDamageBonus = 0x6FE405 };
 
-	GET(TechnoClass* const, pThis, ESI);
+	GET(BuildingClass* const, pThis, ESI); // Code path not entered if not a building.
+	GET_STACK(const int, damage, STACK_OFFSET(0xB0, -0x84));
 
-	if (const auto Building = specific_cast<BuildingClass*>(pThis))
-	{
-		GET_STACK(const int, damage, STACK_OFFSET(0xC8, -0x9C));
-		R->EAX(static_cast<int>(damage * BuildingTypeExt::Fetch(Building->Type)->BuildingOccupyDamageMult.Get(RulesClass::Instance->OccupyDamageMultiplier)));
-		return ApplyDamageBonus;
-	}
-
-	return 0;
+	R->EAX(static_cast<int>(damage * BuildingTypeExt::Fetch(pThis->Type)->BuildingOccupyDamageMult.Get(RulesClass::Instance->OccupyDamageMultiplier)));
+	return ApplyDamageBonus;
 }
 
-DEFINE_HOOK(0x6FE421, TechnoClass_FireAt_BunkerDamageBonus, 0xB)
+DEFINE_HOOK(0x6FE421, TechnoClass_FireAt_BunkerDamageBonus, 0x9)
 {
 	enum { ApplyDamageBonus = 0x6FE435 };
 
 	GET(TechnoClass* const, pThis, ESI);
+	GET_STACK(int, damage, STACK_OFFSET(0xB0, -0x84));
 
-	if (const auto Building = specific_cast<BuildingClass*>(pThis->BunkerLinkedItem))
-	{
-		GET_STACK(const int, damage, STACK_OFFSET(0xC8, -0x9C));
-		R->EAX(static_cast<int>(damage * BuildingTypeExt::Fetch(Building->Type)->BuildingBunkerDamageMult.Get(RulesClass::Instance->OccupyDamageMultiplier)));
-		return ApplyDamageBonus;
-	}
+	if (const auto pBuilding = specific_cast<BuildingClass*>(pThis->BunkerLinkedItem))
+		damage = static_cast<int>(damage * BuildingTypeExt::Fetch(pBuilding->Type)->BuildingBunkerDamageMult.Get(RulesClass::Instance->BunkerDamageMultiplier));
 
-	return 0;
+	R->EAX(damage);
+	return ApplyDamageBonus;
 }
 
-DEFINE_HOOK(0x6FD183, TechnoClass_RearmDelay_BuildingOccupyROFMult, 0xC)
+DEFINE_HOOK(0x6FD183, TechnoClass_RearmDelay_BuildingOccupyROFMult, 0x6)
 {
-	enum { ApplyRofMod = 0x6FD1AB, SkipRofMod = 0x6FD1B1 };
+	enum { ApplyROFMultiplier = 0x6FD1AB, SkipROFMultiplier = 0x6FD1B1 };
+
+	GET(BuildingClass*, pThis, ESI); // Code path not entered if not a building.
+
+	const auto multiplier = BuildingTypeExt::Fetch(pThis->Type)->BuildingOccupyROFMult.Get(RulesClass::Instance->OccupyROFMultiplier);
+
+	if (multiplier > 0.0f)
+	{
+		GET_STACK(const int, rof, STACK_OFFSET(0x10, 0x4));
+		R->EAX(Game::F2I(static_cast<double>(rof) / multiplier));
+		return ApplyROFMultiplier;
+	}
+
+	return SkipROFMultiplier;
+}
+
+DEFINE_HOOK(0x6FD1C7, TechnoClass_RearmDelay_BuildingBunkerROFMult, 0x6)
+{
+	enum { ApplyROFMultiplier = 0x6FD1EF, SkipROFMultiplier = 0x6FD1F1 };
 
 	GET(TechnoClass*, pThis, ESI);
 
-	if (const auto Building = specific_cast<BuildingClass*>(pThis))
+	if (const auto pBuilding = specific_cast<BuildingClass*>(pThis->BunkerLinkedItem))
 	{
-		const auto multiplier = BuildingTypeExt::Fetch(Building->Type)->BuildingOccupyROFMult.Get(RulesClass::Instance->OccupyROFMultiplier);
+		const auto multiplier = BuildingTypeExt::Fetch(pBuilding->Type)->BuildingBunkerROFMult.Get(RulesClass::Instance->BunkerROFMultiplier);
 
 		if (multiplier > 0.0f)
 		{
 			GET_STACK(const int, rof, STACK_OFFSET(0x10, 0x4));
 			R->EAX(Game::F2I(static_cast<double>(rof) / multiplier));
-			return ApplyRofMod;
+			return ApplyROFMultiplier;
 		}
-
-		return SkipRofMod;
 	}
 
-	return 0;
-}
-
-DEFINE_HOOK(0x6FD1C7, TechnoClass_RearmDelay_BuildingBunkerROFMult, 0xC)
-{
-	enum { ApplyRofMod = 0x6FD1EF, SkipRofMod = 0x6FD1F1 };
-
-	GET(TechnoClass*, pThis, ESI);
-
-	if (const auto Building = specific_cast<BuildingClass*>(pThis->BunkerLinkedItem))
-	{
-		const auto multiplier = BuildingTypeExt::Fetch(Building->Type)->BuildingBunkerROFMult.Get(RulesClass::Instance->BunkerROFMultiplier);
-
-		if (multiplier > 0.0f)
-		{
-			GET_STACK(const int, rof, STACK_OFFSET(0x10, 0x4));
-			R->EAX(Game::F2I(static_cast<double>(rof) / multiplier));
-			return ApplyRofMod;
-		}
-
-		return SkipRofMod;
-	}
-
-	return 0;
+	return SkipROFMultiplier;
 }
 
 DEFINE_HOOK_AGAIN(0x45933D, BuildingClass_BunkerSound, 0x5)
@@ -424,40 +411,12 @@ DEFINE_HOOK(0x70272E, BuildingClass_ReceiveDamage_DisableDamageSound, 0x8)
 
 DEFINE_HOOK(0x44E826, BuildingClass_GetPowerOutput_Enhancer, 0x6)
 {
-	enum { ReturnZero = 0x44E873, ApplyPower = 0x44E86F };
+	enum { ApplyPower = 0x44E86F };
 
 	GET(BuildingClass*, pThis, ESI);
 
-	if (!pThis->HasPower || pThis->IsUnderEMP())
-		return ReturnZero;
-
-	const auto pOwner = pThis->Owner;
-	auto [power, extraPower] = BuildingTypeExt::GetEnhancedPower(pThis->Type, R->EDI<int>(), pOwner, pThis);
-	 
-	if (pThis->UpgradeLevel)
-	{
-		for (const auto pUpgrade : pThis->Upgrades)
-		{
-			if (pUpgrade)
-			{
-				const auto [upgradePower, extraUpgradePower] = BuildingTypeExt::GetEnhancedPower(pUpgrade, pUpgrade->PowerBonus, pOwner, pThis);
-				power += upgradePower;
-				extraPower += extraUpgradePower;
-			}
-		}
-	}
-
-	if (power + extraPower <= 0)
-		return ReturnZero;
-
-	const double factor = BuildingTypeExt::Fetch(pThis->Type)->PowerPlant_DamageFactor;
-
-	if (factor == 1.0)
-		power = static_cast<int>(power * pThis->GetHealthPercentage());
-	else if (factor != 0.0)
-		power = Math::max(static_cast<int>(power * (1.0 - factor + factor * pThis->GetHealthPercentage())), 0);
-
-	R->EAX(power + extraPower);
+	const int power = BuildingTypeExt::GetPowerOutput(pThis, R->EDI<int>());
+	R->EAX(power);
 	return ApplyPower;
 }
 
@@ -510,4 +469,49 @@ DEFINE_HOOK(0x4ADE55, Sub_4ADCD0_RevealToAll_UpdateSight, 0x6)
 	const int radius = pTypeExt->RevealToAll_Radius.Get(pType->Sight);
 	pThis->UpdateSight(false, false, true, reinterpret_cast<DWORD>(HouseClass::CurrentPlayer), radius);
 	return SkipGameCode;
+}
+
+// Don't allow anims to be created if they require power to be shown and the building isn't powered (Upgrade / Production / PreProduction).
+// Upgrade anims additionally require the building to be upgraded and the anim to be the current upgrade level.
+static __forceinline bool AllowPoweredAnim(BuildingClass* pBuilding, BuildingAnimSlot anim)
+{
+	auto const pType = pBuilding->Type;
+
+	if (pType->Upgrades != 0 && anim >= BuildingAnimSlot::Upgrade1 && anim <= BuildingAnimSlot::Upgrade3 && !pBuilding->GetAnim(anim))
+	{
+		const int animIndex = BuildingExt::Fetch(pBuilding)->PoweredUpToLevel - 1;
+
+		if (animIndex < 0 || (int)anim != animIndex)
+			return false;
+
+		auto const animData = pType->GetBuildingAnim(anim);
+
+		if (BuildingTypeExt::IsPoweredAnimBlocked(pBuilding, animData.Powered, animData.PoweredLight, animData.PoweredEffect, animData.PoweredSpecial, true))
+			return false;
+	}
+	else if (anim == BuildingAnimSlot::Production || anim == BuildingAnimSlot::PreProduction)
+	{
+		if (anim == BuildingAnimSlot::Production && BuildingExt::Fetch(pBuilding)->IsPlayingRoofProductionAnim)
+			return true;
+
+		auto const animData = pType->GetBuildingAnim(anim);
+
+		if (BuildingTypeExt::IsPoweredAnimBlocked(pBuilding, animData.Powered, animData.PoweredLight, animData.PoweredEffect, animData.PoweredSpecial))
+			return false;
+	}
+
+	return true;
+}
+
+DEFINE_HOOK(0x45189D, BuildingClass_PlayAnim_BlockPoweredAnims, 0x6)
+{
+	enum { SkipAnim = 0x451B2C };
+
+	GET(BuildingClass*, pThis, ESI);
+	GET_STACK(BuildingAnimSlot, anim, STACK_OFFSET(0x34, 0x8));
+
+	if (!AllowPoweredAnim(pThis, anim))
+		return SkipAnim;
+
+	return 0;
 }

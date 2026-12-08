@@ -1,7 +1,6 @@
 #include <Ext/Aircraft/Body.h>
 #include <Ext/Anim/Body.h>
 #include <Ext/Building/Body.h>
-#include <Ext/BuildingType/Body.h>
 #include <Ext/House/Body.h>
 #include <Ext/Infantry/Body.h>
 #include <Ext/Unit/Body.h>
@@ -11,6 +10,7 @@
 
 #include <Utilities/AresFunctions.h>
 #include <Utilities/AresHelper.h>
+#include <Utilities/Helpers.Alex.h>
 #include <Interop/TechnoExt.h>
 
 TechnoExt::~TechnoExt()
@@ -20,6 +20,8 @@ TechnoExt::~TechnoExt()
 	auto const pThis = this->OwnerObject();
 	// Besides BuildingClass, calling pThis->WhatAmI() here will only result in AbstractType::None
 	auto const whatAmI = pType->WhatAmI();
+
+	pTypeExt->Array.Remove(pThis);
 
 	if (pTypeExt->AutoDeath_Behavior.isset())
 	{
@@ -63,20 +65,14 @@ TechnoExt::~TechnoExt()
 		ScenarioExt::Global()->FallingDownTracker.Remove(pThis);
 }
 
-bool TechnoExt::IsActiveIgnoreEMP(TechnoClass* pThis)
+bool TechnoExt::IsActive(TechnoClass* pThis)
 {
 	return pThis
 		&& pThis->IsAlive
 		&& pThis->Health > 0
 		&& !pThis->InLimbo
 		&& !pThis->TemporalTargetingMe
-		&& !pThis->BeingWarpedOut
-		;
-}
-
-bool TechnoExt::IsActive(TechnoClass* pThis)
-{
-	return TechnoExt::IsActiveIgnoreEMP(pThis)
+		&& !pThis->IsBeingWarpedOut()
 		&& !pThis->Deactivated
 		&& !pThis->IsUnderEMP()
 		;
@@ -179,20 +175,21 @@ void TechnoExt::SyncInvulnerability(TechnoClass* pFrom, TechnoClass* pTo)
 	}
 }
 
-double TechnoExt::GetCurrentSpeedMultiplier(FootClass* pThis)
+bool TechnoExt::HasAdditionalAbility(TechnoClass* pThis, AdditionalAbility ability)
 {
-	double houseMultiplier = 1.0;
-	auto const whatAmI = pThis->WhatAmI();
+	if (!pThis || (!pThis->Veterancy.IsVeteran() && !pThis->Veterancy.IsElite()))
+		return false;
 
-	if (whatAmI == AbstractType::Aircraft)
-		houseMultiplier = pThis->Owner->Type->SpeedAircraftMult;
-	else if (whatAmI == AbstractType::Infantry)
-		houseMultiplier = pThis->Owner->Type->SpeedInfantryMult;
-	else
-		houseMultiplier = pThis->Owner->Type->SpeedUnitsMult;
+	const auto index = static_cast<size_t>(ability);
+	const auto pTypeExt = TechnoExt::Fetch(pThis)->TypeExtData;
 
-	return pThis->SpeedMultiplier * houseMultiplier * TechnoExt::Fetch(pThis)->AE.SpeedMultiplier *
-		(pThis->HasAbility(Ability::Faster) ? RulesClass::Instance->VeteranSpeed : 1.0);
+	if (pThis->Veterancy.IsElite())
+	{
+		return pTypeExt->AdditionalVeteranAbilities.test(index)
+			|| pTypeExt->AdditionalEliteAbilities.test(index);
+	}
+
+	return pTypeExt->AdditionalVeteranAbilities.test(index);
 }
 
 double TechnoExt::GetCurrentFirepowerMultiplier(TechnoClass* pThis)
@@ -225,9 +222,9 @@ double TechnoExt::GetCurrentFirepowerMultiplier(TechnoClass* pThis)
 	return mult;
 }
 
-double TechnoExt::GetCurrentArmorMultiplier(TechnoClass* pThis, TechnoTypeClass* pType, WarheadTypeClass* pWarhead)
+double TechnoExt::GetCurrentArmorMultiplier(TechnoClass* pThis, TechnoTypeClass* pType, HouseClass* pSourceHouse, WarheadTypeClass* pWarhead)
 {
-	return pThis->ArmorMultiplier * pThis->Owner->GetArmorMultiplier(pType) * TechnoExt::CalculateArmorMultipliers(pThis, pWarhead) *
+	return pThis->ArmorMultiplier * pThis->Owner->GetArmorMultiplier(pType) * TechnoExt::CalculateArmorMultipliers(pThis, pWarhead, pSourceHouse) *
 		(pThis->HasAbility(Ability::Stronger) ? RulesClass::Instance->VeteranArmor : 1.0);
 }
 
@@ -459,43 +456,32 @@ bool TechnoExt::ConvertToType(FootClass* pThis, TechnoTypeClass* pToType)
 	return true;
 }
 
-bool TechnoExt::IsTypeImmune(TechnoClass* pThis, TechnoClass* pSource)
+bool TechnoExt::IsTypeImmune(TechnoClass* pThis, TechnoTypeClass* pType, TechnoClass* pSource)
 {
-	if (!pThis || !pSource)
+	if (!pSource || !pType->TypeImmune)
 		return false;
 
-	auto const pType = pThis->GetTechnoType();
-
-	if (!pType->TypeImmune)
-		return false;
-
-	if (pType == pSource->GetTechnoType() && pThis->Owner == pSource->Owner)
+	if (pThis->Owner == pSource->Owner && pType == pSource->GetTechnoType())
 		return true;
 
 	return false;
 }
 
-/// <summary>
-/// Gets whether or not techno has listed AttachEffect types active on it
-/// </summary>
-/// <param name="attachEffectTypes">Attacheffect types.</param>
-/// <param name="requireAll">Whether or not to require all listed types to be present or if only one will satisfy the check.</param>
-/// <param name="ignoreSameSource">Ignore AttachEffects that come from set invoker and source.</param>
-/// <param name="pInvoker">Invoker Techno used for same source check.</param>
-/// <param name="pSource">Source AbstractClass instance used for same source check.</param>
-/// <returns>True if techno has active AttachEffects that satisfy the source, false if not.</returns>
-bool TechnoExt::HasAttachedEffects(std::vector<AttachEffectTypeClass*> attachEffectTypes, bool requireAll, bool ignoreSameSource,
-	TechnoClass* pInvoker, AbstractClass* pSource, std::vector<int> const* minCounts, std::vector<int> const* maxCounts) const
+// Gets whether or not techno has listed AttachEffect types active on it
+bool TechnoExt::ExtData::HasAttachedEffects(std::vector<AttachEffectTypeClass*> const& attachEffectTypes, bool requireAll, bool ignoreSameSource, bool sameSourceOnly,
+	TechnoClass* pInvoker, AbstractClass* pSource, std::vector<int> const* minCounts, std::vector<int> const* maxCounts, bool requireAnims, AffectedHouse affectedHouse) const
 {
 	unsigned int foundCount = 0;
 	unsigned int typeCounter = 1;
-	const bool checkSource = ignoreSameSource && pInvoker && pSource;
+	const bool needHouseCheck = pInvoker && affectedHouse != AffectedHouse::All;
+	ignoreSameSource = ignoreSameSource && pInvoker && pSource;
+	sameSourceOnly = sameSourceOnly && pInvoker && pSource;
 
-	for (auto const& type : attachEffectTypes)
+	for (auto const& pType : attachEffectTypes)
 	{
-		if (type->Cumulative)
+		if (pType->Cumulative)
 		{
-			const int cumulativeCount = this->GetAttachedEffectCumulativeCount(type, ignoreSameSource, pInvoker, pSource);
+			const int cumulativeCount = this->GetAttachedEffectCumulativeCount(pType, ignoreSameSource, sameSourceOnly, pInvoker, pSource, requireAnims, affectedHouse);
 			bool matched = cumulativeCount > 0;
 			const unsigned int minSize = minCounts ? minCounts->size() : 0;
 			const unsigned int maxSize = maxCounts ? maxCounts->size() : 0;
@@ -525,9 +511,17 @@ bool TechnoExt::HasAttachedEffects(std::vector<AttachEffectTypeClass*> attachEff
 		{
 			for (auto const& attachEffect : this->AttachedEffects)
 			{
-				if (attachEffect->GetType() == type && attachEffect->IsActive())
+				const auto type = attachEffect->GetType();
+
+				if (type == pType && attachEffect->IsActive() && (!requireAnims || !type->HasAnim() || attachEffect->HasAnim()))
 				{
-					if (checkSource && attachEffect->IsFromSource(pInvoker, pSource))
+					if (ignoreSameSource && attachEffect->IsFromSource(pInvoker, pSource))
+						continue;
+
+					if (sameSourceOnly && !attachEffect->IsFromSource(pInvoker, pSource))
+						continue;
+
+					if (needHouseCheck && !EnumFunctions::CanTargetHouse(affectedHouse, pInvoker->Owner, attachEffect->GetInvoker() ? attachEffect->GetInvoker()->Owner : attachEffect->GetInvokerHouse()))
 						continue;
 
 					// Only need to find one match, can stop here.
@@ -553,24 +547,25 @@ bool TechnoExt::HasAttachedEffects(std::vector<AttachEffectTypeClass*> attachEff
 	return false;
 }
 
-/// <summary>
-/// Gets how many counts of same cumulative AttachEffect type instance techno has active on it.
-/// </summary>
-/// <param name="pAttachEffectType">AttachEffect type.</param>
-/// <param name="ignoreSameSource">Ignore AttachEffects that come from set invoker and source.</param>
-/// <param name="pInvoker">Invoker Techno used for same source check.</param>
-/// <param name="pSource">Source AbstractClass instance used for same source check.</param>
-/// <returns>Number of active cumulative AttachEffect type instances on the techno. 0 if the AttachEffect type is not cumulative.</returns>
-int TechnoExt::GetAttachedEffectCumulativeCount(AttachEffectTypeClass* pAttachEffectType, bool ignoreSameSource, TechnoClass* pInvoker, AbstractClass* pSource) const
+// Gets how many counts of same cumulative AttachEffect type instance techno has active on it.
+int TechnoExt::GetAttachedEffectCumulativeCount(AttachEffectTypeClass* pAttachEffectType, bool ignoreSameSource, bool sameSourceOnly, TechnoClass* pInvoker, AbstractClass* pSource, bool requireAnims, AffectedHouse affectedHouse) const
 {
 	unsigned int foundCount = 0;
-	const bool checkSource = ignoreSameSource && pInvoker && pSource;
+	const bool needHouseCheck = pInvoker && affectedHouse != AffectedHouse::All;
 
 	for (auto const& attachEffect : this->AttachedEffects)
 	{
-		if (attachEffect->GetType() == pAttachEffectType && attachEffect->IsActive())
+		const auto type = attachEffect->GetType();
+
+		if (type == pAttachEffectType && attachEffect->IsActive() && (!requireAnims || !type->HasAnim() || attachEffect->HasAnim()))
 		{
-			if (checkSource && attachEffect->IsFromSource(pInvoker, pSource))
+			if (ignoreSameSource && attachEffect->IsFromSource(pInvoker, pSource))
+				continue;
+
+			if (sameSourceOnly && !attachEffect->IsFromSource(pInvoker, pSource))
+				continue;
+
+			if (needHouseCheck && !EnumFunctions::CanTargetHouse(affectedHouse, pInvoker->Owner, attachEffect->GetInvoker() ? attachEffect->GetInvoker()->Owner : attachEffect->GetInvokerHouse()))
 				continue;
 
 			foundCount++;
@@ -578,6 +573,87 @@ int TechnoExt::GetAttachedEffectCumulativeCount(AttachEffectTypeClass* pAttachEf
 	}
 
 	return foundCount;
+}
+
+// Check adjacent cells from the center
+// The current MapClass::Instance.PlacePowerupCrate(...) doesn't like slopes and maybe other cases
+bool TechnoExt::TryToCreateCrate(CoordStruct location, Powerup selectedPowerup, int maxCellRange)
+{
+	CellStruct centerCell = CellClass::Coord2Cell(location);
+	short currentRange = 0;
+	bool placed = false;
+
+	do
+	{
+		short x = -currentRange;
+		short y = -currentRange;
+
+		CellStruct checkedCell;
+		checkedCell.Y = centerCell.Y + y;
+
+		// Check upper line
+		for (short i = -currentRange; i <= currentRange; i++)
+		{
+			checkedCell.X = centerCell.X + i;
+			placed = MapClass::Instance.PlacePowerupCrate(checkedCell, selectedPowerup);
+
+			if (placed)
+				break;
+		}
+
+		if (placed)
+			break;
+
+		checkedCell.Y = centerCell.Y + (short)std::abs(y);
+
+		// Check lower line
+		for (short i = -currentRange; i <= currentRange; i++)
+		{
+			checkedCell.X = centerCell.X + i;
+			placed = MapClass::Instance.PlacePowerupCrate(checkedCell, selectedPowerup);
+
+			if (placed)
+				break;
+		}
+
+		if (placed)
+			break;
+
+		checkedCell.X = centerCell.X + x;
+
+		// Check left line
+		for (short j = -currentRange + 1; j < currentRange; j++)
+		{
+			checkedCell.Y = centerCell.Y + j;
+			placed = MapClass::Instance.PlacePowerupCrate(checkedCell, selectedPowerup);
+
+			if (placed)
+				break;
+		}
+
+		if (placed)
+			break;
+
+		checkedCell.X = centerCell.X + (short)std::abs(x);
+
+		// Check right line
+		for (short j = -currentRange + 1; j < currentRange; j++)
+		{
+			checkedCell.Y = centerCell.Y + j;
+			placed = MapClass::Instance.PlacePowerupCrate(checkedCell, selectedPowerup);
+
+			if (placed)
+				break;
+		}
+
+		currentRange++;
+	}
+	while (!placed && currentRange < (short)maxCellRange);
+
+	if (!placed)
+		Debug::Log(__FUNCTION__": Failed to place a crate in the cell (%d,%d) and around that location.\n", centerCell.X, centerCell.Y, maxCellRange);
+
+	return placed;
 }
 
 void TechnoExt::ResetDelayedFireTimer()
@@ -676,7 +752,7 @@ bool TechnoExt::HandleDelayedFireWithPauseSequence(TechnoClass* pThis, WeaponTyp
 
 bool TechnoExt::IsHealthInThreshold(TechnoClass* pObject, double min, double max)
 {
-	if (!pObject->Health && !pObject->GetType()->Strength)
+	if (pObject->Health <= 0 && !pObject->GetType()->Strength)
 		return true;
 
 	const double hp = pObject->GetHealthPercentage();
@@ -697,39 +773,198 @@ void TechnoExt::ClickedApproachObject(FootClass* pThis, ObjectClass* pObject)
 	event.AddEvent();
 }
 
-bool TechnoExt::CanBeRecruitedFix(FootClass* pThis, HouseClass* pHouse)
+struct AresTechnoExt
 {
-    if (pThis->Team != nullptr ||
-        !pThis->IsAlive ||
-        pThis->Health <= 0 ||
-        pThis->InLimbo ||
-        pThis->Owner != pHouse)
-    {
-        return false;
-    }
+	char _[0x50];
+	CDTimerClass DisableWeaponsTimer;
+	char __[0xC];
+	int HijackerHealth;
+	HouseClass* HijackerOwner;
+	VeterancyStruct HijackerVeterancy;
+	char ___[0x27];
+	bool SurvivorsDone;
+	bool DriverKilled;
+};
 
-    if (!(pThis->RecruitableA && pThis->RecruitableB))
-    {
-        return false;
-    }
+static_assert(offsetof(AresTechnoExt, HijackerHealth) == 0x68, "AresTechnoExt layout slipped");
+static_assert(offsetof(AresTechnoExt, SurvivorsDone) == 0x9B, "AresTechnoExt layout slipped");
 
-    const Mission mission = pThis->GetCurrentMission();
-    if (!MissionClass::IsRecruitableMission(mission))
-    {
-        return false;
-    }
+struct AresTechnoTypeExt
+{
+	char _[0x14];
+	Promotable<int> Survivors_PilotChance;
+	Promotable<int> Survivors_PassengerChance;
+	char __[0xC8];
+	ValueableVector<TechnoTypeClass*> Operators;
+	bool Operator_Any;
+	char ___[0xCF];
+	ValueableIdx<VocClass> VehicleThief_LeaveSound;
+	Valueable<int> VehicleThief_KillPilots;
+	char ____[0x2];
+	Valueable<bool> VehicleThief_OneTime;
+};
 
-    if (pThis->ShouldEnterAbsorber ||
-        pThis->ShouldEnterOccupiable ||
-        pThis->ShouldGarrisonStructure ||
-        pThis->DrainTarget != nullptr ||
-        pThis->BunkerLinkedItem ||
-        pThis->LocomotorSource != nullptr)
-    {
-        return false;
-    }
+static_assert(offsetof(AresTechnoTypeExt, Survivors_PilotChance) == 0x14, "AresTechnoTypeExt layout slipped");
+static_assert(offsetof(AresTechnoTypeExt, VehicleThief_LeaveSound) == 0x1D0, "AresTechnoTypeExt layout slipped");
+static_assert(offsetof(AresTechnoTypeExt, VehicleThief_OneTime) == 0x1DA, "AresTechnoTypeExt layout slipped");
 
-    return true;
+void TechnoExt::SpawnSurvivors(FootClass* pThis, TechnoClass* pKiller, bool select, bool preventEscape)
+{
+	const auto pType = pThis->GetTechnoType();
+	const auto pTypeExt = TechnoTypeExt::Fetch(pType);
+	const auto pTypeExt_Ares = reinterpret_cast<AresTechnoTypeExt*>(pType->align_2FC);
+	const auto coords = pThis->Location;
+	const auto replaceTagTo = pTypeExt->Survivors_ReplaceTagTo.Get(RulesExt::Global()->Survivors_ReplaceTagTo);
+	const auto pExt_Ares = reinterpret_cast<AresTechnoExt*>(pThis->align_154);
+
+	if (!std::exchange(pExt_Ares->SurvivorsDone, true) && !pExt_Ares->DriverKilled && !preventEscape)
+	{
+		int pilotCount = pThis->GetCrewCount();
+
+		do
+		{
+			const int hijackerTypeIdx = pThis->HijackerInfantryType;
+
+			if (hijackerTypeIdx == -1)
+				break;
+
+			const auto pHijackerInfantryType = InfantryTypeClass::Array[hijackerTypeIdx];
+			pThis->HijackerInfantryType = -1;
+			const auto pHijackerInfantryTypeExt_Ares = reinterpret_cast<AresTechnoTypeExt*>(pHijackerInfantryType->align_2FC);
+
+			if (pHijackerInfantryTypeExt_Ares->VehicleThief_OneTime)
+				break;
+
+			const auto pOwner = pExt_Ares->HijackerOwner ? pExt_Ares->HijackerOwner : pThis->Owner;
+
+			if (pOwner->Defeated)
+				break;
+
+			const auto pHijacker = static_cast<InfantryClass*>(pHijackerInfantryType->CreateObject(pOwner));
+			pHijacker->Health = std::max(pExt_Ares->HijackerHealth, 10) / 2;
+			pHijacker->Veterancy = pExt_Ares->HijackerVeterancy;
+
+			if (TechnoExt::EjectRandomly(pHijacker, coords, 144, select))
+			{
+				if (replaceTagTo & AffectedSurvivor::VehicleThief)
+				{
+					const auto pTag = pThis->AttachedTag;
+
+					if (pTag && pTag->ShouldReplace())
+						pHijacker->ReplaceTag(pTag);
+				}
+
+				if (const auto pController = pThis->MindControlledBy)
+				{
+					const auto pManager = pController->CaptureManager;
+					++Unsorted::ScenarioInit;
+					pManager->FreeUnit(pThis);
+					pManager->CaptureUnit(pHijacker);
+					--Unsorted::ScenarioInit;
+					pHijacker->QueueMission(Mission::Guard, true);
+				}
+
+				VocClass::PlayAt(pHijackerInfantryTypeExt_Ares->VehicleThief_LeaveSound, coords);
+				const int kills = pHijackerInfantryTypeExt_Ares->VehicleThief_KillPilots;
+
+				if (kills >= 0)
+					pilotCount -= kills;
+				else
+					pilotCount = 0;
+			}
+			else
+			{
+				pHijacker->RegisterDestruction(pKiller);
+				pHijacker->UnInit();
+			}
+		}
+		while (false);
+
+		do
+		{
+			if (!pType->Crewed)
+				break;
+
+			int pilotChance = pTypeExt_Ares->Survivors_PilotChance.Get(pThis);
+
+			if (pilotChance < 0)
+			{
+				pilotChance = static_cast<int>(RulesClass::Instance->CrewEscape * 100);
+
+				if (pilotChance < 0)
+					break;
+			}
+
+			const auto pScenario = ScenarioClass::Instance;
+
+			for (; pilotCount > 0; --pilotCount)
+			{
+				const auto pPilotType = pThis->GetCrew();
+
+				if (!pPilotType || pScenario->Random(1, 100) > pilotChance)
+					continue;
+
+				const auto pPilot = static_cast<InfantryClass*>(pPilotType->CreateObject(pThis->Owner));
+				pPilot->Health /= 2;
+				pPilot->Veterancy = pThis->Veterancy;
+
+				if (TechnoExt::EjectRandomly(pPilot, coords, 144, select))
+				{
+					if (replaceTagTo & AffectedSurvivor::Crew)
+					{
+						const auto pTag = pThis->AttachedTag;
+
+						if (pTag && pTag->ShouldReplace())
+							pPilot->ReplaceTag(pTag);
+					}
+				}
+				else
+				{
+					pPilot->RegisterDestruction(pKiller);
+					pPilot->UnInit();
+				}
+			}
+		}
+		while (false);
+	}
+
+	if (!pThis->Passengers.GetFirstPassenger())
+		return;
+
+	const int passengerChance = pTypeExt_Ares->Survivors_PassengerChance.Get(pThis);
+	const auto pUnit = abstract_cast<UnitClass*>(pThis);
+	const auto pCell = pUnit ? pThis->GetCell() : nullptr;
+
+	while (pThis->Passengers.GetFirstPassenger())
+	{
+		const auto pPassenger = pThis->RemoveFirstPassenger();
+
+		if (!preventEscape)
+		{
+			bool spawn = false;
+
+			if (passengerChance > 0)
+				spawn = ScenarioClass::Instance->Random(1, 100) <= passengerChance;
+			else if (passengerChance != 0 && pUnit)
+				spawn = Helpers::Alex::is_any_of(pPassenger->IsCellOccupied(pCell, FacingType::None, -1, nullptr, true), Move::OK, Move::MovingBlock);
+
+			if (spawn && TechnoExt::EjectRandomly(pPassenger, coords, 128, select))
+			{
+				if (replaceTagTo & AffectedSurvivor::Passengers)
+				{
+					const auto pTag = pThis->AttachedTag;
+
+					if (pTag && pTag->ShouldReplace())
+						pPassenger->ReplaceTag(pTag);
+				}
+
+				continue;
+			}
+		}
+
+		pPassenger->RegisterDestruction(pKiller);
+		pPassenger->UnInit();
+	}
 }
 
 bool TechnoExt::EjectRandomly(FootClass* pEjectee, const CoordStruct& coords, int distance, bool select)
@@ -841,21 +1076,6 @@ bool TechnoExt::EjectSurvivor(FootClass* pSurvivor, CoordStruct coords, bool sel
 	return true;
 }
 
-struct DummyExtHere
-{
-	char _pad0[0x50];
-	CDTimerClass DisableWeaponsTimer;
-	char _pad1[0x40];
-	bool DriverKilled; 
-};
-
-struct DummyTypeExtHere
-{
-	char _[0xF4];
-	ValueableVector<TechnoTypeClass*> Operators;
-	bool Operator_Any;
-};
-
 bool __fastcall TechnoExt::ApplyKillDriver(TechnoClass** pData, void*, HouseClass* pToHouse, TechnoClass* pKiller, bool resetVeterancy)
 {
 	const auto pThis = abstract_cast<FootClass*, true>(*pData);
@@ -864,14 +1084,14 @@ bool __fastcall TechnoExt::ApplyKillDriver(TechnoClass** pData, void*, HouseClas
 		return false;
 
 	const bool passive = pToHouse->IsNeutral();
-	const auto pExt_Ares = reinterpret_cast<DummyExtHere*>(pThis->align_154);
+	const auto pExt_Ares = reinterpret_cast<AresTechnoExt*>(pThis->align_154);
 	pExt_Ares->DriverKilled = passive;
 
 	if (pThis->Owner == pToHouse)
 		return false;
 
 	const auto pType = pThis->GetTechnoType();
-	const auto pTypeExt_Ares = reinterpret_cast<DummyTypeExtHere*>(pType->align_2FC);
+	const auto pTypeExt_Ares = reinterpret_cast<AresTechnoTypeExt*>(pType->align_2FC);
 	auto& passengers = pThis->Passengers;
 
 	do
@@ -895,7 +1115,7 @@ bool __fastcall TechnoExt::ApplyKillDriver(TechnoClass** pData, void*, HouseClas
 				const auto pOperator = static_cast<FootClass*>(*passenger);
 				passengers.RemovePassenger(pOperator);
 
-				if (pType->Gunner && !passengers.NumPassengers)
+				if (pType->Gunner && passengers.NumPassengers <= 0)
 					pThis->RemoveGunner(pOperator);
 
 				pOperator->RegisterDestruction(pKiller);
@@ -916,7 +1136,7 @@ bool __fastcall TechnoExt::ApplyKillDriver(TechnoClass** pData, void*, HouseClas
 			const auto pNextPassenger = abstract_cast<FootClass*>(pPassenger->NextObject);
 			passengers.RemovePassenger(pPassenger);
 
-			if (pType->Gunner && !passengers.NumPassengers)
+			if (pType->Gunner && passengers.NumPassengers <= 0)
 				pThis->RemoveGunner(pPassenger);
 
 			if (kill || !TechnoExt::EjectRandomly(pPassenger, pThis->Location, 128, false))
@@ -986,6 +1206,10 @@ bool __fastcall TechnoExt::ApplyKillDriver(TechnoClass** pData, void*, HouseClas
 	pThis->SetTarget(nullptr);
 	pThis->SetDestination(nullptr, false);
 
+	// Thank you to NetsuNegi for the guidance.
+	if (!pThis->LocomotorSource)
+		pThis->StopMoving();
+
 	auto pTag = pThis->AttachedTag;
 
 	if (pTag)
@@ -1038,7 +1262,7 @@ bool TechnoExt::HasWeaponsDisabled(TechnoClass* pThis)
 
 	if (AresHelper::CanUseAres)
 	{
-		const auto pExt_Ares = reinterpret_cast<DummyExtHere*>(pThis->align_154);
+		const auto pExt_Ares = reinterpret_cast<AresTechnoExt*>(pThis->align_154);
 
 		if (pExt_Ares->DisableWeaponsTimer.InProgress())
 			return true;
@@ -1050,7 +1274,7 @@ bool TechnoExt::HasWeaponsDisabled(TechnoClass* pThis)
 FireError TechnoExt::GetFireErrorIgnoreDisableWeapons(TechnoClass* pThis, AbstractClass* pTarget, int weaponIndex, bool ignoreRange)
 {
 	auto const pExt = TechnoExt::Fetch(pThis);
-	auto const pExt_Ares = reinterpret_cast<DummyExtHere*>(pThis->align_154);
+	auto const pExt_Ares = reinterpret_cast<AresTechnoExt*>(pThis->align_154);
 	bool const canUseAres = AresHelper::CanUseAres;
 	bool const disableWeapons = pExt->AE.DisableWeapons;
 	int timeLeft = 0;
@@ -1072,6 +1296,18 @@ FireError TechnoExt::GetFireErrorIgnoreDisableWeapons(TechnoClass* pThis, Abstra
 	return fireError;
 }
 
+bool TechnoExt::DriverKilled(TechnoClass* pThis)
+{
+	// Determine whether the driver was killed.
+	return AresHelper::CanUseAres && reinterpret_cast<AresTechnoExt*>(pThis->align_154)->DriverKilled;
+}
+
+Mission TechnoExt::DriverKilledMission(TechnoClass* pThis, Mission mission)
+{
+	// After the driver is killed, the vehicle will no longer perform any missions other than `Harmless`.
+	return TechnoExt::DriverKilled(pThis) ? Mission::Harmless : mission;
+}
+
 // =============================
 // load / save
 
@@ -1080,6 +1316,7 @@ void TechnoExt::Serialize(T& Stm)
 {
 	Stm
 		.Process(this->TypeExtData)
+		.Process(this->RandomFactor)
 		.Process(this->Shield)
 		.Process(this->LaserTrails)
 		.Process(this->AttachedEffects)
@@ -1110,6 +1347,8 @@ void TechnoExt::Serialize(T& Stm)
 		.Process(this->DelayedFireTimer)
 		.Process(this->DelayedFireWeaponIndex)
 		.Process(this->CurrentDelayedFireAnim)
+		.Process(this->DropCrate)
+		.Process(this->DropCrateType)
 		.Process(this->AttachedEffectInvokerCount)
 		.Process(this->IsSelected)
 		.Process(this->TintColorOwner)
@@ -1124,7 +1363,9 @@ void TechnoExt::Serialize(T& Stm)
 		.Process(this->HoverShutdown)
 		.Process(this->LastTargetCrd)
 		.Process(this->LastTargetCrdClearTimer)
-		.Process(this->ShouldBeDead)
+		.Process(this->AutoDeathFlag)
+		.Process(this->PreventCrewEscape)
+		.Process(this->OriginVeterancy)
 		;
 }
 

@@ -279,14 +279,70 @@ DEFINE_HOOK(0x424CF1, AnimClass_Start_DetachedReport, 0x6)
 }
 
 // 0x422CD8 is in an alternate code path only used by anims with ID RING1, unused normally but covering it just because
-DEFINE_HOOK_AGAIN(0x422CD8, AnimClass_DrawIt_XDrawOffset, 0x6)
-DEFINE_HOOK(0x423122, AnimClass_DrawIt_XDrawOffset, 0x6)
+DEFINE_HOOK_AGAIN(0x422CD8, AnimClass_DrawIt_DrawOffset, 0x6)
+DEFINE_HOOK(0x423122, AnimClass_DrawIt_DrawOffset, 0x6)
 {
 	GET(AnimClass* const, pThis, ESI);
 	GET_STACK(Point2D*, pLocation, STACK_OFFSET(0x110, 0x4));
 
-	if (auto const pTypeExt = AnimTypeExt::TryFetch(pThis->Type))
-		pLocation->X += pTypeExt->XDrawOffset;
+	auto const pTypeExt = AnimTypeExt::Fetch(pThis->Type);
+	pLocation->X += pTypeExt->XDrawOffset;
+
+	bool const applyX = pTypeExt->XDrawOffset_ApplyBracketWidth;
+	bool const applyY = pTypeExt->YDrawOffset_ApplyBracketHeight;
+
+	if ((applyX || applyY) && pThis->OwnerObject && pThis->OwnerObject->AbstractFlags & AbstractFlags::Techno)
+	{
+		// Hardcoded in shield healthbar code as well.
+		constexpr int SHIELD_HEALTHBAR_OFFSET = -3;
+		auto const pTechno = static_cast<TechnoClass*>(pThis->OwnerObject);
+		bool const invertX = pTypeExt->XDrawOffset_InvertBracketShift;
+		bool const invertY = pTypeExt->YDrawOffset_InvertBracketShift;
+
+		if (auto const pBuilding = abstract_cast<BuildingClass*>(pTechno))
+		{
+			auto const pType = pBuilding->Type;
+			auto const pos = TechnoExt::GetBuildingSelectBracketPosition(pBuilding, pBuilding->Type, BuildingSelectBracketPosition::Top);
+
+			if (applyY && ((pType->Height >= 0 && !invertY) || (pType->Height < 0 && invertY)))
+				pLocation->Y = pos.Y + pTypeExt->YDrawOffset_BracketAdjust_Buildings.Get(pTypeExt->YDrawOffset_BracketAdjust);
+
+			if (applyX)
+			{
+				int const width = pBuilding->Type->GetFoundationWidth();
+				int const shift = static_cast<int>(Unsorted::CellWidthInPixels * (width / 2.0) * (invertX ? -1 : 1));
+				pLocation->X = pos.X + shift + pTypeExt->XDrawOffset_BracketAdjust_Buildings.Get(pTypeExt->XDrawOffset_BracketAdjust);
+			}
+		}
+		else
+		{
+			auto const pType = pTechno->GetTechnoType();
+			auto const horizontalPos = invertX ? HorizontalPosition::Left : HorizontalPosition::Right;
+			auto const pos = TechnoExt::GetFootSelectBracketPosition(pTechno, Anchor(horizontalPos, VerticalPosition::Top), pTechno->WhatAmI() == AbstractType::Infantry);
+
+			if (applyY && ((pType->PixelSelectionBracketDelta <= 0 && !invertY) || (pType->PixelSelectionBracketDelta > 0 && invertY)))
+				pLocation->Y = pos.Y + pType->PixelSelectionBracketDelta + pTypeExt->YDrawOffset_BracketAdjust;
+
+			if (applyX)
+				pLocation->X = pos.X + pTypeExt->XDrawOffset_BracketAdjust;
+		}
+
+		if (applyY)
+		{
+			if (auto const pShield = TechnoExt::Fetch(pTechno)->Shield.get())
+			{
+				auto const pShieldType = pShield->GetType();
+
+				if (!pShield->IsBrokenAndNonRespawning() && (pShield->GetHealthRatio() > 0.0 || !pShieldType->Pips_HideIfNoStrength))
+				{
+					if ((pShieldType->BracketDelta <= 0 && !invertY) || (pShieldType->BracketDelta > 0 && invertY))
+						pLocation->Y += pShieldType->BracketDelta + SHIELD_HEALTHBAR_OFFSET;
+				}
+			}
+		}
+	}
+
+	*pLocation += AnimExt::Fetch(pThis)->AEDrawOffset;
 
 	return 0;
 }
@@ -423,7 +479,7 @@ DEFINE_HOOK(0x423365, AnimClass_DrawIt_ExtraShadow, 0x8)
 	return SkipExtraShadow;
 }
 
-DEFINE_HOOK(0x423855, AnimClass_DrawIt_ShadowLocation, 0x7)
+DEFINE_HOOK(0x423855, AnimClass_DrawIt_ShadowLocation, 0x8)
 {
 	enum { SkipGameCode = 0x42385D };
 
@@ -507,7 +563,7 @@ DEFINE_HOOK(0x423061, AnimClass_DrawIt_Visibility, 0x6)
 			pOwner = pExt->InvokerHouse;
 	}
 
-	if (!HouseClass::IsCurrentPlayerObserver() && !EnumFunctions::CanTargetHouse(pTypeExt->VisibleTo, pCurrentHouse, pOwner))
+	if (!HouseClass::IsCurrentPlayerObserver() && !EnumFunctions::CanTargetHouse(pTypeExt->VisibleTo, pOwner, pCurrentHouse))
 		return SkipDrawing;
 
 	return 0;
@@ -583,8 +639,16 @@ DEFINE_HOOK(0x4232E2, AnimClass_DrawIt_AltPalette, 0x6)
 
 	GET(AnimClass*, pThis, ESI);
 
-	int schemeIndex = pThis->Owner ? pThis->Owner->ColorSchemeIndex - 1 : RulesExt::Global()->AnimRemapDefaultColorScheme;
-	schemeIndex += AnimTypeExt::Fetch(pThis->Type)->AltPalette_ApplyLighting ? 1 : 0;
+	auto const pTypeExt = AnimTypeExt::Fetch(pThis->Type);
+	auto const pRulesExt = RulesExt::Global();
+	bool useInvoker = pTypeExt->AltPalette_UseInvokerFallback.Get(pRulesExt->AnimRemapUseInvokerFallback);
+	auto pOwner = pThis->Owner;
+
+	if (useInvoker && !pOwner)
+		pOwner = AnimExt::Fetch(pThis)->InvokerHouse;
+
+	int schemeIndex = pOwner ? pOwner->ColorSchemeIndex - 1 : pRulesExt->AnimRemapDefaultColorScheme;
+	schemeIndex += pTypeExt->AltPalette_ApplyLighting ? 1 : 0;
 	auto const scheme = ColorScheme::Array[schemeIndex];
 
 	R->ECX(scheme);

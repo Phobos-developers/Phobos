@@ -25,6 +25,73 @@ void ScriptExt::SaveToStream(PhobosStreamWriter& Stm)
 	this->Serialize(Stm);
 }
 
+bool ScriptExt::RequiresTargetReachability(const ScriptTypeClass* pScriptType)
+{
+	if (!pScriptType || pScriptType->ActionsCount <= 0
+		|| pScriptType->ActionsCount > static_cast<int>(std::size(pScriptType->ScriptActions)))
+		return true;
+
+	for (int i = 0; i < pScriptType->ActionsCount; ++i)
+	{
+		const auto& node = pScriptType->ScriptActions[i];
+
+		// This range is reserved for Phobos attack actions.
+		if (node.Action >= 10000 && node.Action < 10050)
+			return true;
+
+		switch (node.Action)
+		{
+		case 0: // Attack target type
+		case 1: // Attack waypoint
+		case 3: // Move to waypoint
+		case 4: // Move to cell
+		case 15: // Spy on building at waypoint
+		case 16: // Patrol to waypoint
+		case 46: // Attack enemy building
+		case 47: // Move to enemy building
+		case 48: // Scout
+		case 53: // Gather at enemy base
+		case 59: // Attack building at waypoint
+			return true;
+
+		case 17: // Change script
+		case 18: // Change team
+		case static_cast<int>(PhobosScripts::PickRandomScript):
+		case static_cast<int>(PhobosScripts::JumpBackToPreviousScript):
+			// The replacement script can introduce attacks or movement.
+			return true;
+
+		case 11: // Assign mission
+            switch (static_cast<Mission>(node.Argument))
+			{
+			case Mission::Attack:
+			case Mission::Move:
+			case Mission::QMove:
+			case Mission::Hunt:
+			case Mission::Patrol:
+			case Mission::AttackMove:
+				return true;
+			default:
+				break;
+			}
+			break;
+
+		case static_cast<int>(PhobosScripts::MoveToEnemyCloser):
+		case static_cast<int>(PhobosScripts::MoveToTypeEnemyCloser):
+		case static_cast<int>(PhobosScripts::RandomMoveToTypeEnemyCloser):
+		case static_cast<int>(PhobosScripts::MoveToEnemyFarther):
+		case static_cast<int>(PhobosScripts::MoveToTypeEnemyFarther):
+		case static_cast<int>(PhobosScripts::RandomMoveToTypeEnemyFarther):
+			return true;
+
+		default:
+			break;
+		}
+	}
+
+	return false;
+}
+
 void ScriptExt::ProcessAction(TeamClass* pTeam)
 {
 	const int action = pTeam->CurrentScript->Type->ScriptActions[pTeam->CurrentScript->CurrentMission].Action;
@@ -32,6 +99,9 @@ void ScriptExt::ProcessAction(TeamClass* pTeam)
 
 	switch (static_cast<PhobosScripts>(action))
 	{
+	case PhobosScripts::PlaySpeech:
+		ScriptExt::PlaySpeech(pTeam);
+		break;
 	case PhobosScripts::TimedAreaGuard:
 		ScriptExt::ExecuteTimedAreaGuardAction(pTeam);
 		break;
@@ -335,7 +405,7 @@ void ScriptExt::WaitUntilFullAmmoAction(TeamClass* pTeam)
 {
 	for (auto pUnit = pTeam->FirstUnit; pUnit; pUnit = pUnit->NextTeamMember)
 	{
-		if (!pUnit->InLimbo && pUnit->Health > 0)
+		if (!pUnit->InLimbo && pUnit->Health > 0 && pUnit->IsAlive && !pUnit->IsSinking)
 		{
 			auto const pUnitType = pUnit->GetTechnoType();
 
@@ -741,7 +811,7 @@ bool ScriptExt::MoveMissionEndStatus(TeamClass* pTeam, TechnoClass* pFocus, Foot
 	{
 		if (ScriptExt::IsUnitAvailable(pUnit, true)
 			&& !pUnit->TemporalTargetingMe
-			&& !pUnit->BeingWarpedOut)
+			&& !pUnit->IsBeingWarpedOut())
 		{
 			if (mode == 2)
 			{
@@ -1074,7 +1144,7 @@ FootClass* ScriptExt::FindTheTeamLeader(TeamClass* pTeam)
 bool ScriptExt::IsExtVariableAction(int action)
 {
 	auto const eAction = static_cast<PhobosScripts>(action);
-	return eAction >= PhobosScripts::LocalVariableAdd && eAction <= PhobosScripts::GlobalVariableAndByGlobal;
+	return eAction >= PhobosScripts::LocalVariableSet && eAction <= PhobosScripts::GlobalVariableAndByGlobal;
 }
 
 void ScriptExt::Set_ForceJump_Countdown(TeamClass* pTeam, bool repeatLine, int count)
@@ -1244,12 +1314,19 @@ bool ScriptExt::IsUnitAvailable(TechnoClass* pTechno, bool checkIfInTransportOrA
 	if (!pTechno)
 		return false;
 
-	bool isAvailable = pTechno->IsAlive && pTechno->Health > 0 && !pTechno->InLimbo && pTechno->IsOnMap;
+	bool isAvailable = pTechno->IsAlive && pTechno->Health > 0 && !pTechno->InLimbo && pTechno->IsOnMap && !pTechno->IsSinking;
 
 	if (checkIfInTransportOrAbsorbed)
 		isAvailable &= !pTechno->Absorbed && !pTechno->Transporter;
 
 	return isAvailable;
+}
+
+void ScriptExt::PlaySpeech(TeamClass* pTeam)
+{
+	const int index = pTeam->CurrentScript->Type->ScriptActions[pTeam->CurrentScript->CurrentMission].Argument;
+	VoxClass::PlayIndex(index);
+	pTeam->StepCompleted = true;
 }
 
 void ScriptExt::Log(const char* pFormat, ...)

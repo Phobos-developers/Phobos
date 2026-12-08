@@ -96,7 +96,7 @@ DEFINE_HOOK(0x4721E6, CaptureManagerClass_DrawLinkToVictim, 0x6)
 	auto const pAttacker = pThis->Owner;
 	auto const pExt = TechnoExt::Fetch(pAttacker)->TypeExtData;
 
-	if (EnumFunctions::CanTargetHouse(pExt->MindControlLink_VisibleToHouse, pAttacker->Owner, HouseClass::CurrentPlayer))
+	if (EnumFunctions::CanTargetHouse(pExt->MindControlLink_VisibleToHouse.Get(RulesExt::Global()->MindControlLink_VisibleToHouse), pAttacker->Owner, HouseClass::CurrentPlayer))
 	{
 		auto nVictimCoord = pVictim->Location;
 		nVictimCoord.Z += pVictim->GetTechnoType()->LeptonMindControlOffset;
@@ -181,7 +181,7 @@ static void __fastcall CaptureManagerClass_Overload_AI(CaptureManagerClass* pThi
 					}
 				}
 
-				if (nCurIdx > 0 && pOwner->IsAlive && pOwner->Health > 0 && !pOwner->InLimbo)
+				if (nCurIdx > 0 && pOwner->IsAlive && pOwner->Health > 0 && !pOwner->InLimbo && !pOwner->IsSinking)
 				{
 					double const nBase = (nCurIdx != 1) ? 0.015 : 0.03;
 					double const nCopied_base = (ScenarioClass::Instance->Random.RandomRanged(0, 100) < 50) ? -nBase : nBase;

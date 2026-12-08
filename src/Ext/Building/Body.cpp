@@ -476,7 +476,7 @@ void BuildingExt::UpdateFactoryQueues(BuildingClass* pThis)
 
 void BuildingExt::KickOutClone(std::pair<TechnoTypeClass*, HouseClass*>& info, void*, BuildingClass* pFactory)
 {
-	if (!pFactory->IsAlive || pFactory->InLimbo || (BuildingTypeExt::Fetch(pFactory->Type)->Cloning_Powered && !pFactory->IsPowerOnline()) || pFactory->IsBeingWarpedOut())
+	if (!pFactory->IsAlive || pFactory->Health <= 0 || pFactory->InLimbo || (BuildingTypeExt::Fetch(pFactory->Type)->Cloning_Powered && !pFactory->IsPowerOnline()) || pFactory->IsBeingWarpedOut())
 		return;
 
 	const auto pClone = static_cast<TechnoClass*>(info.first->CreateObject(info.second));
@@ -568,6 +568,19 @@ int BuildingExt::GetTurretFrame(BuildingClass* pThis)
 	return baseOffset + (shapeFacing * framesPerFacing) + animFrame;
 }
 
+bool BuildingExt::BuildingOnline(BuildingClass* pThis)
+{
+	const Mission currentMission = pThis->CurrentMission;
+
+	if (currentMission == Mission::Construction || currentMission == Mission::Selling
+		|| pThis->EMPLockRemaining > 0 || !pThis->WasOnline || pThis->BunkerLinkedItem)
+	{
+		return false;
+	}
+
+	return true;
+}
+
 // =============================
 // load / save
 
@@ -577,6 +590,7 @@ void BuildingExt::Serialize(T& Stm)
 	Stm
 		.Process(this->DeployedTechno)
 		.Process(this->IsCreatedFromMapFile)
+		//.Process(this->HasPowerFromMapFile)
 		.Process(this->LimboID)
 		.Process(this->GrindingWeapon_LastFiredFrame)
 		.Process(this->GrindingWeapon_AccumulatedCredits)
@@ -589,7 +603,8 @@ void BuildingExt::Serialize(T& Stm)
 		.Process(this->TurretAnimIdleFrame)
 		.Process(this->TurretAnimFiringFrame)
 		.Process(this->TurretAnimRateTick)
-		.Process(this->ConstructionStartFacing) 
+		.Process(this->ConstructionStartFacing)
+		//.Process(this->IsPlayingRoofProductionAnim) It is set and reset within a same function.
 		;
 }
 
