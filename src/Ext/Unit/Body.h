@@ -20,8 +20,7 @@ public:
 	CDTimerClass DeployFireTimer;
 	bool KeepTargetOnMove;
 	CDTimerClass SimpleDeployerAnimationTimer;
-	bool IsBurrowed;
-	bool UndergroundTracked;
+	CDTimerClass UnitAutoDeployTimer;
 
 	std::vector<RecoilData> ExtraTurretRecoil;
 	std::vector<RecoilData> ExtraBarrelRecoil;
@@ -33,15 +32,12 @@ public:
 		, DeployFireTimer {}
 		, KeepTargetOnMove { false }
 		, SimpleDeployerAnimationTimer {}
-		, IsBurrowed { false }
-		, UndergroundTracked { false }
+		, UnitAutoDeployTimer {}
 		, ExtraTurretRecoil {}
 		, ExtraBarrelRecoil {}
 	{ }
 
 	virtual ~UnitExt() override;
-
-	virtual bool IsBurrowedState() const override { return this->IsBurrowed; }
 
 	void UpdateSubterraneanHarvester();
 	void UpdateKeepTargetOnMove();
@@ -52,7 +48,6 @@ public:
 
 	static UnitClass* Deployer;
 
-	static bool CannotMove(UnitClass* pThis);
 	static bool HasAmmoToDeploy(UnitClass* pThis);
 	static void HandleOnDeployAmmoChange(UnitClass* pThis, int maxAmmoOverride = -1);
 	static bool SimpleDeployerAllowedToDeploy(UnitClass* pThis, bool defaultValue, bool alwaysCheckLandTypes);

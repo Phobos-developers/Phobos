@@ -1,5 +1,5 @@
 #include "Body.h"
-
+#include <TechnoClass.h>
 #include <Ext/Scenario/Body.h>
 
 DEFINE_HOOK(0x535005, ScenarioClass_LoadSide_SetEVAIndex, 0x6)
@@ -31,6 +31,24 @@ DEFINE_HOOK(0x68AD0C, ScenarioClass_ReadMap_SetEVAIndex, 0x7)
 
 		if (EVAIndex != -2)
 			VoxClass::EVAIndex = EVAIndex;
+	}
+
+	return 0;
+}
+
+// Ares has taken over TechnoClass_GetCrew, so usually it won't work.
+DEFINE_HOOK(0x707D40, TechnoClass_GetCrew_NationalOverride, 0x6)
+{
+	enum { SkipGameCode = 0x707D81 };
+
+	GET(HouseClass* const, pHouse, ECX);
+
+	auto const pHouseTypeExt = HouseTypeExt::Fetch(pHouse->Type);
+
+	if (pHouseTypeExt->Crew.isset())
+	{
+		R->ESI(pHouseTypeExt->Crew.Get());
+		return SkipGameCode;
 	}
 
 	return 0;

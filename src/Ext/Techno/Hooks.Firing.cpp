@@ -88,6 +88,46 @@ DEFINE_HOOK(0x6F33CD, TechnoClass_WhatWeaponShouldIUse_ForceFire, 0x6)
 	return 0;
 }
 
+// Disable Ares NoAmmoWeapon hook.
+DEFINE_PATCH(0x6F3410, 0x8A, 0x4F, 0x14);
+DEFINE_PATCH(0x6F3413, 0x8B, 0x16);
+
+DEFINE_HOOK(0x6F3415, TechnoClass_WhatWeaponShouldIUse_NoAmmoWeapon, 0x5)
+{
+	enum { UseWeaponIndex = 0x6F3406 };
+
+	GET(TechnoClass* const, pThis, ESI);
+	GET(AbstractClass* const, pTarget, EDI);
+
+	auto const pTypeExt = TechnoExt::Fetch(pThis)->TypeExtData;
+	auto const pType = pTypeExt->OwnerObject();
+
+	if (pType->Ammo >= 0 && pThis->Ammo <= pTypeExt->NoAmmoAmount)
+	{
+		const auto& noAmmoWeapons = pTypeExt->NoAmmoWeapons;
+		const bool ignoreNeverUse = pTypeExt->NoAmmoWeapons_IgnoreNeverUse;
+
+		for (int weaponIndex : noAmmoWeapons)
+		{
+			if (TechnoExt::MultiWeaponCanFire(pThis, pTarget, pThis->GetWeapon(weaponIndex)->WeaponType), ignoreNeverUse)
+			{
+				R->EAX(weaponIndex);
+				return UseWeaponIndex;
+			}
+		}
+
+		const int noAmmoWeapon = pTypeExt->NoAmmoWeapon;
+
+		if (noAmmoWeapon >= 0)
+		{
+			R->EAX(noAmmoWeapon);
+			return UseWeaponIndex;
+		}
+	}
+	
+	return 0;
+}
+
 DEFINE_HOOK(0x6F3428, TechnoClass_WhatWeaponShouldIUse_ForceWeapon, 0x6)
 {
 	enum { UseWeaponIndex = 0x6F37AF };
@@ -319,6 +359,10 @@ DEFINE_HOOK(0x6FC339, TechnoClass_CanFire, 0x6)
 	GET_STACK(AbstractClass*, pTarget, STACK_OFFSET(0x20, 0x4));
 	GET(TechnoClass*, pTargetTechno, EBP);
 
+	// Drivers are prohibited from continuing to fire after being killed.
+	if (TechnoExt::DriverKilled(pThis))
+		return CannotFire;
+
 	// Checking for nullptr is not required here, since the game has already executed them before calling the hook  -- Belonit
 	const auto pWH = pWeapon->Warhead;
 	const auto pWHExt = WarheadTypeExt::Fetch(pWH);
@@ -376,7 +420,8 @@ DEFINE_HOOK(0x6FC339, TechnoClass_CanFire, 0x6)
 				|| !EnumFunctions::CanTargetHouse(pWeaponExt->CanTargetHouses, pThis->Owner, pTargetTechno->Owner)
 				|| !pWeaponExt->IsHealthInThreshold(pTargetTechno)
 				|| !pWeaponExt->IsVeterancyInThreshold(pTargetTechno)
-				|| !pWeaponExt->HasRequiredAttachedEffects(pTargetTechno, pThis))
+				|| !pWeaponExt->HasRequiredAttachedEffects(pTargetTechno, pThis)
+				|| (!pWeaponExt->CanTarget_DriverKilled && TechnoExt::DriverKilled(pTargetTechno)))
 			{
 				return CannotFire;
 			}
@@ -410,7 +455,16 @@ DEFINE_HOOK(0x6FC0C5, TechnoClass_CanFire_DisableWeapons, 0x6)
 	auto const pExt = TechnoExt::Fetch(pThis);
 
 	if (pExt->AE.DisableWeapons && pThis->GetWeapon(weaponIndex)->WeaponType)
+	{
+		// Handle IsAttackedByLocomotor
+		if (const auto pFoot = abstract_cast<FootClass*, true>(pThis))
+		{
+			if (pFoot->IsAttackedByLocomotor)
+				return Continue;
+		}
+
 		return FireErrorRearm;
+	}
 
 	return Continue;
 }
@@ -457,7 +511,12 @@ DEFINE_HOOK(0x6FC5C7, TechnoClass_CanFire_OpenTopped, 0x6)
 			|| !TechnoExt::Fetch(pThis)->TypeExtData->OpenTransport_FireWhileMoving.Get(RulesExt::Global()->OpenTransport_FireWhileMoving)
 			|| (pWeapon && !pWeapon->FireWhileMoving))
 		{
-			if (pTypeExt->OwnerObject()->BalloonHover)
+			if (!pTypeExt->OpenTopped_FireWhileMoving_BasedOnDestination.Get(RulesExt::Global()->OpenTopped_FireWhileMoving_BasedOnDestination))
+			{
+				if (pTransportFoot->Locomotor->Is_Really_Moving_Now())
+					return Illegal;
+			}
+			else if (pTypeExt->OwnerObject()->BalloonHover)
 			{
 				if (pTransportFoot->Locomotor->Is_Moving_Now())
 					return Illegal;
@@ -631,7 +690,7 @@ DEFINE_HOOK(0x6FDDC0, TechnoClass_FireAt_BeforeTruelyFire, 0x6)
 	enum { SkipFiring = 0x6FDE03 };
 
 	GET(TechnoClass* const, pThis, ESI);
-//	GET(AbstractClass* const, pTarget, EDI);
+	GET(AbstractClass* const, pTarget, EDI);
 	GET(WeaponTypeClass* const, pWeapon, EBX);
 	GET_BASE(const int, weaponIndex, 0xC);
 
@@ -696,6 +755,17 @@ DEFINE_HOOK(0x6FDDC0, TechnoClass_FireAt_BeforeTruelyFire, 0x6)
 				if (attachEffect->FiringCount >= pType->DiscardOn_Firing_Count)
 					attachEffect->ShouldBeDiscarded = true;
 			}
+		}
+	}
+
+	if (pWeaponExt->AttachEffect_Enable)
+	{
+		if (const auto pTargetTechno = abstract_cast<TechnoClass*>(pTarget))
+		{
+			auto const& info = pWeaponExt->AttachEffects;
+			AttachEffectClass::Attach(pTargetTechno, pThis->Owner, pThis, pWeapon->Warhead, info);
+			AttachEffectClass::Detach(pTargetTechno, info);
+			AttachEffectClass::DetachByGroups(pTargetTechno, info);
 		}
 	}
 
@@ -1027,7 +1097,7 @@ DEFINE_HOOK(0x6F3AEB, TechnoClass_GetFLH, 0x6)
 	GET(TechnoTypeClass*, pType, EAX);
 	GET(const int, weaponIndex, ESI);
 	GET_STACK(CoordStruct*, pCoords, STACK_OFFSET(0xD8, 0x4));
-	REF_STACK(CoordStruct, offset, STACK_OFFSET(0xD8, 0xC));
+	REF_STACK(const CoordStruct, offset, STACK_OFFSET(0xD8, 0xC));
 
 	bool allowOnTurret = true;
 	CoordStruct flh = CoordStruct::Empty;
@@ -1063,12 +1133,13 @@ DEFINE_HOOK(0x6F3AEB, TechnoClass_GetFLH, 0x6)
 
 	int turIdx = -1;
 
-	if (auto const pUnitType = abstract_cast<UnitTypeClass*, true>(pType))
+	if (const auto pUnitType = abstract_cast<UnitTypeClass*, true>(pType))
 	{
-		const int burstPerTurret = UnitTypeExt::Fetch(pUnitType)->BurstPerTurret;
+		const auto pUnitTypeExt = UnitTypeExt::Fetch(pUnitType);
+		const int burstPerTurret = pUnitTypeExt->BurstPerTurret;
 
 		if (burstPerTurret > 0)
-			turIdx = ((pThis->CurrentBurstIndex / burstPerTurret) % (burstPerTurret + 1)) - 1;
+			turIdx = ((pThis->CurrentBurstIndex / burstPerTurret) % (pUnitTypeExt->ExtraTurretCount + 1)) - 1;
 	}
 
 	flh += offset;
@@ -1088,8 +1159,6 @@ static WeaponStruct* __fastcall  BuildingClass_GetPrimaryWeapon_Wrapper(Building
 }
 
 DEFINE_FUNCTION_JUMP(CALL6, 0x6FF4EA, BuildingClass_GetPrimaryWeapon_Wrapper)
-
-DEFINE_PATCH(0x6FF4DE, 0xFF, 0x52, 0x2C, 0x83, 0xF8, 0x6);
 
 DEFINE_HOOK(0x6FCFE0, TechnoClass_RearmDelay_CanCloakDuringRearm, 0x6)
 {
@@ -1172,11 +1241,10 @@ static inline int ScaleReloadDurationForVeterancy(TechnoClass* pThis, int durati
 		return duration;
 
 	const auto pTypeExt = TechnoExt::Fetch(pThis)->TypeExtData;
-	const auto pRulesExt = RulesExt::Global();
 
 	const double multiplier = ability == AdditionalAbility::EmptyReload
-		? pTypeExt->VeteranEmptyReload.Get(pRulesExt->VeteranEmptyReload.Get(RulesExt::Global()->VeteranReload))
-		: pTypeExt->VeteranReload.Get(pRulesExt->VeteranReload);
+		? pTypeExt->VeteranEmptyReload.Get(RulesExt::Global()->VeteranEmptyReload.Get(RulesExt::Global()->VeteranReload))
+		: pTypeExt->VeteranReload.Get(RulesExt::Global()->VeteranReload);
 
 	return Math::max(1, GeneralUtils::SafeMultiply(duration, multiplier));
 }
@@ -1312,7 +1380,15 @@ DEFINE_HOOK(0x4D5A34, FootClass_ApproachTarget_StopWhenInRange, 0x6)
 
 		const auto pTypeExt = TechnoExt::Fetch(pThis)->TypeExtData;
 
-		// Per-type setting takes priority, falls back to the global one.
+		// Process OpenTopped.IgnoreRangefinding in its own logic
+		// TODO: find a better solution instead of disabling it altogether
+		if (pTypeExt->OwnerObject()->OpenTopped && pThis->Passengers.NumPassengers > 0
+			&& !pTypeExt->OpenTopped_IgnoreRangefinding.Get(RulesExt::Global()->OpenTopped_IgnoreRangefinding))
+		{
+			return 0;
+		}
+
+		// Per-type setting takes priority, falls back to the global one
 		if (pTypeExt->ApproachTarget_StopWhenInRange.Get(RulesExt::Global()->ApproachTarget_StopWhenInRange))
 		{
 			// these codes are for preventing jumpjets from moving around when executing ApproachTarget.StopWhenInRange
@@ -1358,6 +1434,26 @@ DEFINE_HOOK(0x4D57EA, FootClass_ApproachTarget_PursuitTarget, 0x9)
 		R->EDI(0);
 		R->Stack(STACK_OFFSET(0x158, -0x130), 0);
 		return Return;
+	}
+
+	return 0;
+}
+
+DEFINE_HOOK(0x6FF769, TechnoClass_Fire_SetReloadTimer, 0x6)
+{
+	GET(TechnoClass*, pThis, ESI);
+	
+	const auto pInfantry = abstract_cast<InfantryClass*, true>(pThis);
+    
+	if (!pInfantry)
+		return 0;
+	
+	const auto pExt = InfantryExt::Fetch(pInfantry);
+	
+	if (pExt->RestartReloadTimer)
+	{
+		pInfantry->StartReloading();
+		pExt->RestartReloadTimer = false;
 	}
 
 	return 0;

@@ -104,7 +104,7 @@ void ScenarioExt::ExtData::UpdateAutoDeathObjectsInLimbo()
 	{
 		auto const pTechno = pExt->OwnerObject();
 
-		if (!pTechno->IsInLogic && pTechno->IsAlive)
+		if (!pTechno->IsInLogic && pTechno->IsAlive && pTechno->Health > 0)
 			pExt->CheckDeathConditions(true);
 	}
 }
@@ -115,7 +115,7 @@ void ScenarioExt::ExtData::UpdateTransportReloaders()
 	{
 		auto const pTechno = pExt->OwnerObject();
 
-		if (pTechno->IsAlive && pTechno->Transporter && pTechno->Transporter->IsInLogic)
+		if (pTechno->IsAlive && pTechno->Health > 0 && pTechno->Transporter && pTechno->Transporter->IsInLogic)
 			pTechno->Reload();
 	}
 }
@@ -187,11 +187,15 @@ void ScenarioExt::ExtData::Serialize(T& Stm)
 		.Process(this->DefaultLS800BkgdName)
 		.Process(this->DefaultLS800BkgdPal)
 		.Process(this->LimboLaunchers)
+		.Process(this->TriggerTypePlayerAtXOwners)
 		.Process(this->UndergroundTracker)
 		.Process(this->SpecialTracker)
 		.Process(this->FallingDownTracker)
 		.Process(this->EVAIndex)
 		.Process(this->FiringAnimUpdateCount)
+		.Process(this->MissionTimer_Type)
+		.Process(this->MissionTimer_Variable)
+		.Process(this->MissionTimer_Reverse)
 		;
 }
 
@@ -199,6 +203,7 @@ void ScenarioExt::ExtData::LoadFromStream(PhobosStreamReader& Stm)
 {
 	Extension<ScenarioClass>::LoadFromStream(Stm);
 	this->Serialize(Stm);
+	this->PendingLighting = ScenarioLightingState::Load(Stm);
 }
 
 void ScenarioExt::ExtData::SaveToStream(PhobosStreamWriter& Stm)
@@ -207,6 +212,7 @@ void ScenarioExt::ExtData::SaveToStream(PhobosStreamWriter& Stm)
 
 	Extension<ScenarioClass>::SaveToStream(Stm);
 	this->Serialize(Stm);
+	ScenarioLightingState::Save(Stm);
 }
 
 // =============================
@@ -221,6 +227,7 @@ DEFINE_HOOK(0x683549, ScenarioClass_CTOR, 0x9)
 	ScenarioExt::Global()->Waypoints.clear();
 	ScenarioExt::Global()->Variables[0].clear();
 	ScenarioExt::Global()->Variables[1].clear();
+	ScenarioExt::Global()->TriggerTypePlayerAtXOwners.clear();
 
 	return 0;
 }

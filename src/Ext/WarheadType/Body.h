@@ -54,7 +54,7 @@ public:
 	Nullable<bool> DecloakDamagedTargets;
 	Nullable<bool> ShakeIsLocal;
 	Nullable<bool> ApplyModifiersOnNegativeDamage;
-	Valueable<bool> PenetratesIronCurtain;
+	Nullable<bool> PenetratesIronCurtain;
 	Nullable<bool> PenetratesForceShield;
 	Valueable<double> Rocker_AmplitudeMultiplier;
 	Nullable<int> Rocker_AmplitudeOverride;
@@ -77,6 +77,7 @@ public:
 	Valueable<double> Crit_AffectsBelowPercent;
 	Valueable<double> Crit_AffectsAbovePercent;
 	Nullable<bool> Crit_SuppressWhenIntercepted;
+	bool CanCrit;
 
 	Valueable<WarheadTypeClass*> ReturnWarhead;
 	Valueable<int> ReturnWarhead_Damage;
@@ -158,7 +159,7 @@ public:
 	ValueableVector<TechnoTypeClass*> DetonateOnAllMapObjects_AffectTypes;
 	ValueableVector<TechnoTypeClass*> DetonateOnAllMapObjects_IgnoreTypes;
 
-	std::vector<TypeConvertGroup> Convert_Pairs;
+	TypeConvertGroupList Convert_Pairs;
 	AEAttachInfoTypeClass AttachEffects;
 #ifdef LOCO_TEST_WARHEADS // Enable warheads parsing
 	Valueable<bool> InflictLocomotor;
@@ -272,6 +273,13 @@ public:
 
 	Valueable<int> Ammo;
 
+	Valueable<bool> IvanBomb_Detonate;
+	Valueable<bool> IvanBomb_Detonate_SameInvokerOnly;
+	Valueable<bool> IvanBomb_Detonate_PenetratesTransport;
+	Valueable<bool> IvanBomb_Detonate_PenetratesGarrison;
+	Valueable<bool> IvanBomb_Detonate_AffectsParasite;
+	ValueableVector<TechnoTypeClass*> IvanBomb_Detonate_AffectTypes;
+
 	// Ares tags
 	// http://ares-developers.github.io/Ares-docs/new/warheads/general.html
 	Valueable<bool> AffectsEnemies;
@@ -333,7 +341,7 @@ public:
 		, DecloakDamagedTargets {}
 		, ShakeIsLocal {}
 		, ApplyModifiersOnNegativeDamage {}
-		, PenetratesIronCurtain { false }
+		, PenetratesIronCurtain {}
 		, PenetratesForceShield {}
 		, Rocker_AmplitudeMultiplier { 1.0 }
 		, Rocker_AmplitudeOverride {}
@@ -356,6 +364,7 @@ public:
 		, Crit_AffectsBelowPercent { 1.0 }
 		, Crit_AffectsAbovePercent { 0.0 }
 		, Crit_SuppressWhenIntercepted {}
+		, CanCrit { false }
 
 		, ReturnWarhead {}
 		, ReturnWarhead_Damage { 0 }
@@ -573,6 +582,13 @@ public:
 		, PreventOccupantEscape { false }
 
 		, Ammo { 0 }
+
+		, IvanBomb_Detonate { false }
+		, IvanBomb_Detonate_SameInvokerOnly { true }
+		, IvanBomb_Detonate_PenetratesTransport { false }
+		, IvanBomb_Detonate_PenetratesGarrison { false }
+		, IvanBomb_Detonate_AffectsParasite { false }
+		, IvanBomb_Detonate_AffectTypes {}
 	{ }
 
 	void ApplyConvert(HouseClass* pHouse, TechnoClass* pTarget);
@@ -583,6 +599,7 @@ public:
 	bool CanTargetHouse(HouseClass* pHouse, TechnoClass* pTechno) const;
 	bool CanAffectTarget(TechnoClass* pTarget) const;
 	bool CanAffectInvulnerable(TechnoClass* pTarget) const;
+	int CanAffectInvulnerable(TechnoClass* pTarget, const int damage) const;
 	bool EligibleForFullMapDetonation(TechnoClass* pTechno, TechnoTypeClass* pType, HouseClass* pOwner) const;
 	bool IsHealthInThreshold(TechnoClass* pTarget) const;
 	bool IsVeterancyInThreshold(TechnoClass* pTarget) const;
@@ -603,6 +620,7 @@ public:
 	void DetonateOnOneUnit(HouseClass* pHouse, TechnoClass* pTarget, const CoordStruct& coords, int damage, TechnoClass* pOwner, BulletExt* pBulletExt, bool bulletWasIntercepted = false, int distance = -1);
 	void InterceptBullets(TechnoClass* pOwner, BulletClass* pInterceptor, const CoordStruct& coords);
 	DamageAreaResult DamageAreaWithTarget(const CoordStruct& coords, int damage, TechnoClass* pSource, WarheadTypeClass* pWH, bool affectsTiberium, HouseClass* pSourceHouse, TechnoClass* pTarget);
+	double GetCritChance(TechnoClass* pFirer) const;
 private:
 	void ApplyRemoveDisguise(TechnoClass* pTarget);
 	HouseClass* ApplyRemoveMindControl(HouseClass* pHouse, TechnoClass* pTarget);
@@ -613,8 +631,8 @@ private:
 	void ApplyReverseEngineer(HouseClass* pHouse, TechnoClass* pTarget);
 	void ApplyReturnWarhead(HouseClass* pHouse, TechnoClass* pTarget, TechnoClass* Owner);
 	void ApplyPenetratesTransport(TechnoClass* pTarget, TechnoClass* pInvoker, HouseClass* pInvokerHouse, const CoordStruct& coords, int damage, int distance);
-	double GetCritChance(TechnoClass* pFirer) const;
 	void ApplyAmmoModifier(TechnoClass* pTarget);
+	void IvanBombDetonate(TechnoClass* pOwner, TechnoClass* pTarget);
 
 public:
 	class ExtContainer final : public Container<WarheadTypeExt>

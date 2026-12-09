@@ -8,7 +8,6 @@
 #include <Ext/Foot/Body.h>
 #include <Ext/UnitType/Body.h>
 #include <Ext/WeaponType/Body.h>
-#include <New/Type/InsigniaTypeClass.h>
 
 #include <Utilities/AresHelper.h>
 
@@ -17,6 +16,9 @@ namespace
 	constexpr std::pair<const char*, AdditionalAbility> AbilityTokens[] = {
 		{ "RELOAD",       AdditionalAbility::Reload },
 		{ "EMPTY_RELOAD", AdditionalAbility::EmptyReload },
+		{ "RANGE",		  AdditionalAbility::Range },
+		{ "CRITIMMUNE",	  AdditionalAbility::CritImmune },
+		{ "CRITCHANCE",	  AdditionalAbility::CritChance }
 	};
 
 	void ReadAdditionalAbilities(
@@ -602,7 +604,7 @@ TechnoClass* TechnoTypeExt::CreateUnit(CreateUnitTypeClass* pCreateUnit, DirType
 
 	auto pCell = MapClass::Instance.TryGetCellAt(location);
 	auto const speedType = rtti != AbstractType::AircraftType ? pType->SpeedType : SpeedType::Wheel;
-	auto const mZone = rtti != AbstractType::AircraftType ? pType->MovementZone : MovementZone::Normal;
+	auto const mZone = MovementZone::Normal; // Always use normal, cell/zone traversal is of no interest for this use case and non-Normal can consider destroyable obstacles passable.
 	const bool allowBridges = GroundType::Array[static_cast<int>(LandType::Clear)].Cost[static_cast<int>(speedType)] > 0.0f;
 	bool isBridge = allowBridges && pCell && pCell->ContainsBridge();
 	const int baseHeight = location.Z;
@@ -682,6 +684,7 @@ TechnoClass* TechnoTypeExt::CreateUnit(CreateUnitTypeClass* pCreateUnit, DirType
 						else if (auto const pJJLoco = locomotion_cast<JumpjetLocomotionClass*>(pTechno->Locomotor))
 						{
 							pJJLoco->LocomotionFacing.SetCurrent(DirStruct(facing));
+							pTechno->LastMapCoords = CellClass::Coord2Cell(location);
 
 							if (pType->BalloonHover)
 							{
@@ -762,6 +765,9 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->UIDescription.Read(exINI, pSection, "UIDescription");
 	this->LowSelectionPriority.Read(exINI, pSection, "LowSelectionPriority");
 	this->LowDeployPriority.Read(exINI, pSection, "LowDeployPriority");
+	this->TypeCyclePriority.Read(exINI, pSection, "TypeCyclePriority");
+	this->HighDeployPriority.Read(exINI, pSection, "HighDeployPriority");
+	this->DeployForbidTypes.Read(exINI, pSection, "DeployForbidTypes");
 
 	if (pThis->Gunner)
 	{
@@ -828,6 +834,14 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->AutoDeath_TechnosExist_Any.Read(exINI, pSection, "AutoDeath.TechnosExist.Any");
 	this->AutoDeath_TechnosExist_AllowLimboed.Read(exINI, pSection, "AutoDeath.TechnosExist.AllowLimboed");
 	this->AutoDeath_TechnosExist_Houses.Read(exINI, pSection, "AutoDeath.TechnosExist.Houses");
+	this->AutoDeath_PlayerPowerState.Read(exINI, pSection, "AutoDeath.PlayerPowerState");
+	this->AutoDeath_PlayerMoney_Max.Read(exINI, pSection, "AutoDeath.PlayerMoney.Max");
+	this->AutoDeath_PlayerMoney_Min.Read(exINI, pSection, "AutoDeath.PlayerMoney.Min");
+
+	if ((this->AutoDeath_PlayerMoney_Max != -1)
+		&& (this->AutoDeath_PlayerMoney_Min != -1)
+		&& (this->AutoDeath_PlayerMoney_Max < this->AutoDeath_PlayerMoney_Min))
+		Debug::Log("[Developer warning][%s] AutoDeath.PlayerMoney.Min is bigger than AutoDeath.PlayerMoney.Max, AutoDeath will never activate!\n", pSection);
 
 	this->SellSound.Read(exINI, pSection, "SellSound");
 	this->EVA_Sold.Read(exINI, pSection, "EVA.Sold");
@@ -876,6 +890,7 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->OpenTopped_CheckTransportDisableWeapons.Read(exINI, pSection, "OpenTopped.CheckTransportDisableWeapons");
 	this->OpenTopped_DecloakToFire.Read(exINI, pSection, "OpenTopped.DecloakToFire");
 	this->OpenTopped_FireWhileMoving.Read(exINI, pSection, "OpenTopped.FireWhileMoving");
+	this->OpenTopped_FireWhileMoving_BasedOnDestination.Read(exINI, pSection, "OpenTopped.FireWhileMoving.BasedOnDestination");
 	this->OpenTransport_RangeBonus.Read(exINI, pSection, "OpenTransport.RangeBonus");
 	this->OpenTransport_DamageMultiplier.Read(exINI, pSection, "OpenTransport.DamageMultiplier");
 	this->OpenTransport_FireWhileMoving.Read(exINI, pSection, "OpenTransport.FireWhileMoving");
@@ -898,6 +913,7 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->AllowWeaponSelectAgainstWalls.Read(exINI, pSection, "AllowWeaponSelectAgainstWalls");
 
 	this->JumpjetRotateOnCrash.Read(exINI, pSection, "JumpjetRotateOnCrash");
+	this->CrashROT.Read(exINI, pSection, "CrashROT");
 	this->ShadowSizeCharacteristicHeight.Read(exINI, pSection, "ShadowSizeCharacteristicHeight");
 
 	this->EnemyUIName.Read(exINI, pSection, "EnemyUIName");
@@ -957,27 +973,90 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->Explodes_KillPassengers.Read(exINI, pSection, "Explodes.KillPassengers");
 	this->DriverKilled_KeptPassengers.Read(exINI, pSection, "DriverKilled.KeptPassengers");
 	this->DriverKilled_KillPassengers.Read(exINI, pSection, "DriverKilled.KillPassengers");
+	this->Survivors_ReplaceTagTo.Read(exINI, pSection, "Survivors.ReplaceTagTo");
 	this->DeployFireWeapon.Read(exINI, pSection, "DeployFireWeapon");
 	this->TargetZoneScanType.Read(exINI, pSection, "TargetZoneScanType");
 
 	this->AreaGuardRange.Read(exINI, pSection, "AreaGuardRange");
 	this->MaxGuardRange.Read(exINI, pSection, "MaxGuardRange");
 
-	// insignia type
-	Nullable<InsigniaTypeClass*> InsigniaType;
-	InsigniaType.Read(exINI, pSection, "InsigniaType");
+	this->InsigniaData.Type.Read(exINI, pSection, "InsigniaType");
+	this->InsigniaData.Shape.Read(exINI, pSection, "Insignia.%s");
+	this->InsigniaData.Palette.LoadFromINI(pINI, pSection, "InsigniaPalette");
+	this->InsigniaData.Palette_Rookie.LoadFromINI(pINI, pSection, "InsigniaPalette.Rookie");
+	this->InsigniaData.Palette_Veteran.LoadFromINI(pINI, pSection, "InsigniaPalette.Veteran");
+	this->InsigniaData.Palette_Elite.LoadFromINI(pINI, pSection, "InsigniaPalette.Elite");
+	this->InsigniaData.Frame.Read(exINI, pSection, "InsigniaFrame.%s");
+	this->InsigniaData.Frames.Read(exINI, pSection, "InsigniaFrames");
 
-	if (InsigniaType.isset())
+	if (pThis->Gunner)
 	{
-		this->Insignia = InsigniaType.Get()->Insignia;
-		this->InsigniaFrame = InsigniaType.Get()->InsigniaFrame;
-		this->InsigniaFrames = Vector3D<int>(-1, -1, -1); // override it so only InsigniaFrame will be used
+		const size_t weaponCount = pThis->WeaponCount;
+		this->Insignia_WeaponData.resize(weaponCount);
+
+		for (size_t idx = 0; idx < weaponCount; ++idx)
+		{
+			auto& data = this->Insignia_WeaponData[idx];
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaType.Weapon%d", idx + 1);
+			data.Type.Read(exINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "Insignia.Weapon%d.%s", idx + 1, "%s");
+			data.Shape.Read(exINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaPalette.Weapon%d", idx + 1);
+			data.Palette.LoadFromINI(pINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaPalette.Weapon%d.Rookie", idx + 1);
+			data.Palette_Rookie.LoadFromINI(pINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaPalette.Weapon%d.Veteran", idx + 1);
+			data.Palette_Veteran.LoadFromINI(pINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaPalette.Weapon%d.Elite", idx + 1);
+			data.Palette_Elite.LoadFromINI(pINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaFrame.Weapon%d.%s", idx + 1, "%s");
+			data.Frame.Read(exINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaFrames.Weapon%d", idx + 1);
+			data.Frames.Read(exINI, pSection, tempBuffer);
+		}
 	}
-	else
+
+	if (pThis->Passengers > 0)
 	{
-		this->Insignia.Read(exINI, pSection, "Insignia.%s");
-		this->InsigniaFrames.Read(exINI, pSection, "InsigniaFrames");
-		this->InsigniaFrame.Read(exINI, pSection, "InsigniaFrame.%s");
+		const size_t passengers = pThis->Passengers + 1;
+		this->Insignia_PassengersData.resize(passengers);
+
+		for (size_t idx = 0; idx < passengers; ++idx)
+		{
+			auto& data = this->Insignia_PassengersData[idx];
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaType.Passengers%d", idx);
+			data.Type.Read(exINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "Insignia.Passengers%d.%s", idx, "%s");
+			data.Shape.Read(exINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaPalette.Passengers%d", idx);
+			data.Palette.LoadFromINI(pINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaPalette.Passengers%d.Rookie", idx);
+			data.Palette_Rookie.LoadFromINI(pINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaPalette.Passengers%d.Veteran", idx);
+			data.Palette_Veteran.LoadFromINI(pINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaPalette.Passengers%d.Elite", idx);
+			data.Palette_Elite.LoadFromINI(pINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaFrame.Passengers%d.%s", idx, "%s");
+			data.Frame.Read(exINI, pSection, tempBuffer);
+
+			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaFrames.Passengers%d", idx);
+			data.Frames.Read(exINI, pSection, tempBuffer);
+		}
 	}
 
 	this->Insignia_ShowEnemy.Read(exINI, pSection, "Insignia.ShowEnemy");
@@ -1004,10 +1083,6 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->Convert_HumanToComputer.Read(exINI, pSection, "Convert.HumanToComputer");
 	this->Convert_ComputerToHuman.Read(exINI, pSection, "Convert.ComputerToHuman");
 	this->Convert_ResetMindControl.Read(exINI, pSection, "Convert.ResetMindControl");
-
-	this->Tint_Color.Read(exINI, pSection, "Tint.Color");
-	this->Tint_Intensity.Read(exINI, pSection, "Tint.Intensity");
-	this->Tint_VisibleToHouses.Read(exINI, pSection, "Tint.VisibleToHouses");
 
 	this->RevengeWeapon.Read<true>(exINI, pSection, "RevengeWeapon");
 	if (exINI.ReadString(pSection, "RevengeWeapon.AffectsHouses") > 0)
@@ -1050,6 +1125,8 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 
 	this->VeteranReload.Read(exINI, pSection, "VeteranReload");
 	this->VeteranEmptyReload.Read(exINI, pSection, "VeteranEmptyReload");
+	this->VeteranRange.Read(exINI, pSection, "VeteranRange");
+	this->VeteranCritChance.Read(exINI, pSection, "VeteranCritChance");
 
 	this->Wake.Read(exINI, pSection, "Wake");
 	this->Wake_Grapple.Read(exINI, pSection, "Wake.Grapple");
@@ -1177,6 +1254,8 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 		|| ExtraThreatCoefficient_Facing.Get(RulesExt::Global()->ExtraThreatCoefficient_Facing) != 0.0
 		|| ExtraThreatCoefficient_DistanceToLastTarget.Get(RulesExt::Global()->ExtraThreatCoefficient_DistanceToLastTarget) != 0.0;
 
+	this->Parasite_AllowWaterExit.Read(exINI, pSection, "Parasite.AllowWaterExit");
+
 	this->Convert_Health_AbovePercent.Read(exINI, pSection, "Convert.Health.AbovePercent");
 	this->Convert_Health_BelowPercent.Read(exINI, pSection, "Convert.Health.BelowPercent");
 	this->Convert_Health.Read(exINI, pSection, "Convert.Health");
@@ -1184,105 +1263,31 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	if (this->Convert_Health_AbovePercent > this->Convert_Health_BelowPercent)
 		Debug::Log("[Developer warning][%s] Convert.Health.AbovePercent is greater than Convert.Health.BelowPercent, resulting in no conversion.\n", pSection);
 
-	// Ares 0.2
-	this->RadarJamRadius.Read(exINI, pSection, "RadarJamRadius");
+	this->ExitThroughRoof.Read(exINI, pSection, "ExitThroughRoof");
+	this->PsychicDetectable.Read(exINI, pSection, "PsychicDetectable");
 
-	// Ares 0.9
-	this->InhibitorRange.Read(exINI, pSection, "InhibitorRange");
-	this->DesignatorRange.Read(exINI, pSection, "DesignatorRange");
+	if (!this->PsychicDetectable)
+		Phobos::Optimizations::DisablePsychicDetectable = false;
 
-	// Ares 0.A
-	this->GroupAs.Read(pINI, pSection, "GroupAs");
+	this->CloakAnims.Read(exINI, pSection, "CloakAnims");
+	this->DecloakAnims.Read(exINI, pSection, "DecloakAnims");
+	this->Cloak_KickOutParasite.Read(exINI, pSection, "Cloak.KickOutParasite");
 
-	// Ares 0.C
-	this->NoAmmoWeapon.Read(exINI, pSection, "NoAmmoWeapon");
-	this->NoAmmoAmount.Read(exINI, pSection, "NoAmmoAmount");
+	this->RevealHouses.Read<false, true>(exINI, pSection, "RevealHouses");
 
-	// Ares 2.0
-	this->Passengers_BySize.Read(exINI, pSection, "Passengers.BySize");
-	this->Convert_Deploy.Read(exINI, pSection, "Convert.Deploy");
+	exINI.ReadSpeed(pSection, "SubterraneanSpeed", &this->SubterraneanSpeed);
+	this->SubterraneanHeight.Read(exINI, pSection, "SubterraneanHeight");
 
-	// Ares 3.0
-	this->Unsellable.Read(exINI, pSection, "Unsellable");
-	this->KeepAlive.Read(exINI, pSection, "KeepAlive");
+	this->VoiceEnterGrinder.Read(exINI, pSection, "VoiceEnterGrinder");
 
-	if (pThis->Gunner)
-	{
-		size_t weaponCount = pThis->WeaponCount;
+	this->DefaultToGuardArea_Modes.Read(exINI, pSection, "DefaultToGuardArea.Modes");
+	this->DefaultToGuardArea_AIModes.Read(exINI, pSection, "DefaultToGuardArea.AIModes");
 
-		if (this->Insignia_Weapon.empty() || this->Insignia_Weapon.size() != weaponCount)
-		{
-			this->Insignia_Weapon.resize(weaponCount);
-			this->InsigniaFrame_Weapon.resize(weaponCount, Promotable<int>(-1));
-			Valueable<Vector3D<int>> frames;
-			frames = Vector3D<int>(-1, -1, -1);
-			this->InsigniaFrames_Weapon.resize(weaponCount, frames);
-		}
+	this->NoAmmoWeapons.Read(exINI, pSection, "NoAmmoWeapons");
+	this->NoAmmoWeapons_IgnoreNeverUse.Read(exINI, pSection, "NoAmmoWeapons.IgnoreNeverUse");
 
-		for (size_t i = 0; i < weaponCount; i++)
-		{
-			Nullable<InsigniaTypeClass*> InsigniaType_Weapon;
-			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaType.Weapon%d", i + 1);
-			InsigniaType_Weapon.Read(exINI, pSection, tempBuffer);
-
-			if (InsigniaType_Weapon.isset())
-			{
-				this->Insignia_Weapon[i] = InsigniaType_Weapon.Get()->Insignia;
-				this->InsigniaFrame_Weapon[i] = InsigniaType_Weapon.Get()->InsigniaFrame;
-				this->InsigniaFrames_Weapon[i] = Vector3D<int>(-1, -1, -1); // override it so only InsigniaFrame will be used
-			}
-			else
-			{
-				_snprintf_s(tempBuffer, sizeof(tempBuffer), "Insignia.Weapon%d.%s", i + 1, "%s");
-				this->Insignia_Weapon[i].Read(exINI, pSection, tempBuffer);
-
-				_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaFrame.Weapon%d.%s", i + 1, "%s");
-				this->InsigniaFrame_Weapon[i].Read(exINI, pSection, tempBuffer);
-
-				_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaFrames.Weapon%d", i + 1);
-				this->InsigniaFrames_Weapon[i].Read(exINI, pSection, tempBuffer);
-			}
-		}
-	}
-
-	if (pThis->Passengers > 0)
-	{
-		size_t passengers = pThis->Passengers + 1;
-
-		if (this->Insignia_Passengers.empty() || this->Insignia_Passengers.size() != passengers)
-		{
-			this->Insignia_Passengers.resize(passengers);
-			this->InsigniaFrame_Passengers.resize(passengers, Promotable<int>(-1));
-			Valueable<Vector3D<int>> frames;
-			frames = Vector3D<int>(-1, -1, -1);
-			this->InsigniaFrames_Passengers.resize(passengers, frames);
-		}
-
-		for (size_t i = 0; i < passengers; i++)
-		{
-			Nullable<InsigniaTypeClass*> InsigniaType_Passengers;
-			_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaType.Passengers%d", i);
-			InsigniaType_Passengers.Read(exINI, pSection, tempBuffer);
-
-			if (InsigniaType_Passengers.isset())
-			{
-				this->Insignia_Passengers[i] = InsigniaType_Passengers.Get()->Insignia;
-				this->InsigniaFrame_Passengers[i] = InsigniaType_Passengers.Get()->InsigniaFrame;
-				this->InsigniaFrames_Passengers[i] = Vector3D<int>(-1, -1, -1); // override it so only InsigniaFrame will be used
-			}
-			else
-			{
-				_snprintf_s(tempBuffer, sizeof(tempBuffer), "Insignia.Passengers%d.%s", i, "%s");
-				this->Insignia_Passengers[i].Read(exINI, pSection, tempBuffer);
-
-				_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaFrame.Passengers%d.%s", i, "%s");
-				this->InsigniaFrame_Passengers[i].Read(exINI, pSection, tempBuffer);
-
-				_snprintf_s(tempBuffer, sizeof(tempBuffer), "InsigniaFrames.Passengers%d", i);
-				this->InsigniaFrames_Passengers[i].Read(exINI, pSection, tempBuffer);
-			}
-		}
-	}
+	this->AI_Power.Read(exINI, pSection, "AI.Power");
+	this->AI_Power_AffectedByEnhancers.Read(exINI, pSection, "AI.Power.AffectedByEnhancers");
 
 	// Airstrike tint color
 	this->TintColorAirstrike = GeneralUtils::GetColorFromColorAdd(this->LaserTargetColor.Get(RulesClass::Instance->LaserTargetColor));
@@ -1386,6 +1391,11 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 			this->TiberiumEaterType->LoadFromINI(pINI, pSection);
 	}
 
+	if (this->Tint == nullptr)
+		this->Tint = std::make_unique<TintTypeClass>();
+
+	this->Tint->LoadFromINI(pINI, pSection);
+
 	Nullable<bool> isInterceptor;
 	isInterceptor.Read(exINI, pSection, "Interceptor");
 
@@ -1418,15 +1428,43 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 
 	DropCrate.Read(exINI, pSection, "DropCrate");
 
-	// VoiceIFVRepair from Ares 0.2
-	this->VoiceIFVRepair.Read(exINI, pSection, "VoiceIFVRepair");
 	this->ParseVoiceWeaponAttacks(exINI, pSection, this->VoiceWeaponAttacks, this->VoiceEliteWeaponAttacks);
+
+	// Ares 0.2
+	this->RadarJamRadius.Read(exINI, pSection, "RadarJamRadius");
+	this->VoiceIFVRepair.Read(exINI, pSection, "VoiceIFVRepair");
+
+	// Ares 0.6
+	this->Drain_Local.Read(exINI, pSection, "Drain.Local");
+	this->Drain_Amount.Read(exINI, pSection, "Drain.Amount");
+
+	// Ares 0.9
+	this->InhibitorRange.Read(exINI, pSection, "InhibitorRange");
+	this->DesignatorRange.Read(exINI, pSection, "DesignatorRange");
+
+	// Ares 0.A
+	this->GroupAs.Read(pINI, pSection, "GroupAs");
+	this->InitialPayload_Types.Read(exINI, pSection, "InitialPayload.Types");
+
+	// Ares 0.C
+	this->NoAmmoWeapon.Read(exINI, pSection, "NoAmmoWeapon");
+	this->NoAmmoAmount.Read(exINI, pSection, "NoAmmoAmount");
+
+	// Ares 2.0
+	this->Passengers_BySize.Read(exINI, pSection, "Passengers.BySize");
+	this->Convert_Deploy.Read(exINI, pSection, "Convert.Deploy");
+
+	// Ares 3.0
+	this->Unsellable.Read(exINI, pSection, "Unsellable");
+	this->KeepAlive.Read(exINI, pSection, "KeepAlive");
 }
 
 template <typename T>
 void TechnoTypeExt::Serialize(T& Stm)
 {
 	Stm
+		.Process(this->Array)
+
 		.Process(this->HealthBar_Hide)
 		.Process(this->HealthBar_HidePips)
 		.Process(this->HealthBar_Permanent)
@@ -1434,6 +1472,9 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->UIDescription)
 		.Process(this->LowSelectionPriority)
 		.Process(this->LowDeployPriority)
+		.Process(this->TypeCyclePriority)
+		.Process(this->HighDeployPriority)
+		.Process(this->DeployForbidTypes)
 		.Process(this->MindControlRangeLimit)
 		.Process(this->MindControl_IgnoreSize)
 		.Process(this->MindControlSize)
@@ -1492,6 +1533,9 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->AutoDeath_TechnosExist_Any)
 		.Process(this->AutoDeath_TechnosExist_AllowLimboed)
 		.Process(this->AutoDeath_TechnosExist_Houses)
+		.Process(this->AutoDeath_PlayerPowerState)
+		.Process(this->AutoDeath_PlayerMoney_Max)
+		.Process(this->AutoDeath_PlayerMoney_Min)
 
 		.Process(this->SellSound)
 		.Process(this->EVA_Sold)
@@ -1542,6 +1586,7 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->OpenTopped_CheckTransportDisableWeapons)
 		.Process(this->OpenTopped_DecloakToFire)
 		.Process(this->OpenTopped_FireWhileMoving)
+		.Process(this->OpenTopped_FireWhileMoving_BasedOnDestination)
 		.Process(this->OpenTransport_RangeBonus)
 		.Process(this->OpenTransport_DamageMultiplier)
 		.Process(this->OpenTransport_FireWhileMoving)
@@ -1552,6 +1597,7 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->NoSecondaryWeaponFallback_AllowAA)
 		.Process(this->AllowWeaponSelectAgainstWalls)
 		.Process(this->JumpjetRotateOnCrash)
+		.Process(this->CrashROT)
 		.Process(this->ShadowSizeCharacteristicHeight)
 
 		.Process(this->EnemyUIName)
@@ -1594,22 +1640,17 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->Explodes_KillPassengers)
 		.Process(this->DriverKilled_KeptPassengers)
 		.Process(this->DriverKilled_KillPassengers)
+		.Process(this->Survivors_ReplaceTagTo)
 		.Process(this->DeployFireWeapon)
 		.Process(this->TargetZoneScanType)
 
 		.Process(this->AreaGuardRange)
 		.Process(this->MaxGuardRange)
 
-		.Process(this->Insignia)
-		.Process(this->InsigniaFrames)
-		.Process(this->InsigniaFrame)
+		.Process(this->InsigniaData)
+		.Process(this->Insignia_WeaponData)
+		.Process(this->Insignia_PassengersData)
 		.Process(this->Insignia_ShowEnemy)
-		.Process(this->Insignia_Weapon)
-		.Process(this->InsigniaFrame_Weapon)
-		.Process(this->InsigniaFrames_Weapon)
-		.Process(this->Insignia_Passengers)
-		.Process(this->InsigniaFrame_Passengers)
-		.Process(this->InsigniaFrames_Passengers)
 
 		.Process(this->DigitalDisplay_Disable)
 		.Process(this->DigitalDisplayTypes)
@@ -1638,9 +1679,7 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->Convert_ComputerToHuman)
 		.Process(this->Convert_ResetMindControl)
 
-		.Process(this->Tint_Color)
-		.Process(this->Tint_Intensity)
-		.Process(this->Tint_VisibleToHouses)
+		.Process(this->Tint)
 
 		.Process(this->RevengeWeapon)
 		.Process(this->RevengeWeapon_AffectsHouse)
@@ -1678,6 +1717,8 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->AdditionalEliteAbilities)
 		.Process(this->VeteranReload)
 		.Process(this->VeteranEmptyReload)
+		.Process(this->VeteranRange)
+		.Process(this->VeteranCritChance)
 
 		.Process(this->Wake)
 		.Process(this->Wake_Grapple)
@@ -1767,7 +1808,6 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->ThreatTypes)
 		.Process(this->CombatDamages)
 
-		.Process(this->VoiceIFVRepair)
 		.Process(this->VoiceWeaponAttacks)
 		.Process(this->VoiceEliteWeaponAttacks)
 
@@ -1801,13 +1841,42 @@ void TechnoTypeExt::Serialize(T& Stm)
 		.Process(this->ExtraThreatCoefficient_InRangeDistance)
 		.Process(this->ExtraThreatCoefficient_Facing)
 		.Process(this->ExtraThreatCoefficient_DistanceToLastTarget)
+			
+		.Process(this->Parasite_AllowWaterExit)
 
 		.Process(this->Convert_Health_AbovePercent)
 		.Process(this->Convert_Health_BelowPercent)
 		.Process(this->Convert_Health)
 
+		.Process(this->ExitThroughRoof)
+		.Process(this->PsychicDetectable)
+
+		.Process(this->CloakAnims)
+		.Process(this->DecloakAnims)
+		.Process(this->Cloak_KickOutParasite)
+
+		.Process(this->RevealHouses)
+
+		.Process(this->SubterraneanSpeed)
+		.Process(this->SubterraneanHeight)
+
+		.Process(this->VoiceEnterGrinder)
+
+		.Process(this->DefaultToGuardArea_Modes)
+		.Process(this->DefaultToGuardArea_AIModes)
+
+		.Process(this->NoAmmoWeapons)
+		.Process(this->NoAmmoWeapons_IgnoreNeverUse)
+		.Process(this->AI_Power)
+		.Process(this->AI_Power_AffectedByEnhancers)
+
 		// Ares 0.2
 		.Process(this->RadarJamRadius)
+		.Process(this->VoiceIFVRepair)
+
+		// Ares 0.6
+		.Process(this->Drain_Local)
+		.Process(this->Drain_Amount)
 
 		// Ares 0.9
 		.Process(this->InhibitorRange)
@@ -1815,7 +1884,8 @@ void TechnoTypeExt::Serialize(T& Stm)
 
 		// Ares 0.A
 		.Process(this->GroupAs)
-			
+		.Process(this->InitialPayload_Types)
+
 		// Ares 0.C
 		.Process(this->NoAmmoWeapon)
 		.Process(this->NoAmmoAmount)
@@ -1833,12 +1903,40 @@ void TechnoTypeExt::LoadFromStream(PhobosStreamReader& Stm)
 {
 	ObjectTypeExt::LoadFromStream(Stm);
 	this->Serialize(Stm);
+
+	if (!this->PsychicDetectable)
+		Phobos::Optimizations::DisablePsychicDetectable = false;
 }
 
 void TechnoTypeExt::SaveToStream(PhobosStreamWriter& Stm)
 {
 	ObjectTypeExt::SaveToStream(Stm);
 	this->Serialize(Stm);
+}
+
+bool TechnoTypeExt::InsigniaDataEntry::Load(PhobosStreamReader& stm, bool registerForChange)
+{
+	return this->Serialize(stm);
+}
+
+bool TechnoTypeExt::InsigniaDataEntry::Save(PhobosStreamWriter& stm) const
+{
+	return const_cast<TechnoTypeExt::InsigniaDataEntry*>(this)->Serialize(stm);
+}
+
+template <typename T>
+bool TechnoTypeExt::InsigniaDataEntry::Serialize(T& stm)
+{
+	return stm
+		.Process(this->Type)
+		.Process(this->Shape)
+		.Process(this->Palette)
+		.Process(this->Palette_Rookie)
+		.Process(this->Palette_Veteran)
+		.Process(this->Palette_Elite)
+		.Process(this->Frame)
+		.Process(this->Frames)
+		.Success();
 }
 
 // =============================

@@ -1,11 +1,15 @@
 #include <Kamikaze.h>
 
 #include <JumpjetLocomotionClass.h>
+#include <WalkLocomotionClass.h>
 
+#include <Ext/Aircraft/Body.h>
 #include <Ext/Anim/Body.h>
+#include <Ext/BulletType/Body.h>
 #include <Ext/House/Body.h>
 #include <Ext/Scenario/Body.h>
 #include <Ext/Unit/Body.h>
+#include <Ext/WeaponType/Body.h>
 #include <Misc/FlyingStrings.h>
 #include <Utilities/AresFunctions.h>
 
@@ -174,6 +178,8 @@ void FootExt::UpdateTypeData(TechnoTypeClass* pCurrentType)
 
 	auto const pNewTypeExt = TechnoTypeExt::Fetch(pCurrentType);
 	this->TypeExtData = pNewTypeExt;
+	pOldTypeExt->Array.Remove(pThis);
+	pNewTypeExt->Array.AddItem(pThis);
 
 	this->UpdateSelfOwnedAttachEffects();
 
@@ -248,6 +254,13 @@ void FootExt::UpdateTypeData(TechnoTypeClass* pCurrentType)
 	{
 		auto& vec = ScenarioExt::Global()->TransportReloaders;
 		vec.erase(std::remove(vec.begin(), vec.end(), this), vec.end());
+	}
+
+	// Remove from DeploysInto units
+	if (pOldType->DeploysInto && !pCurrentType->DeploysInto)
+	{
+		auto& vec = HouseExt::Fetch(pOwner)->OwnedDeployingUnits;
+		vec.erase(std::remove(vec.begin(), vec.end(), pThis), vec.end());
 	}
 
 	// Powered by ststl-s, Fly-Star
@@ -604,8 +617,6 @@ void FootExt::UpdateTypeData(TechnoTypeClass* pCurrentType)
 		pParasiteImUsing = nullptr;
 	}
 
-	auto const abs = pThis->WhatAmI();
-
 	// Update movement sound if still moving while type changed.
 	if (pThis->IsMoveSoundPlaying && pThis->Locomotor->Is_Moving())
 	{
@@ -629,6 +640,8 @@ void FootExt::UpdateTypeData(TechnoTypeClass* pCurrentType)
 			pThis->MoveSoundDelay = 0;
 		}
 	}
+
+	auto const abs = pThis->WhatAmI();
 
 	if (abs == AbstractType::Infantry)
 	{
@@ -734,16 +747,18 @@ void FootExt::UpdateTypeData(TechnoTypeClass* pCurrentType)
 
 				if (isinAir)
 				{
+					const bool inMove = pJJLoco->Is_Really_Moving_Now();
+
 					if (pCurrentType->BalloonHover)
 					{
 						// Makes the jumpjet think it is hovering without actually moving.
 						pJJLoco->State = JumpjetLocomotionClass::State::Hovering;
 						pJJLoco->IsMoving = true;
 
-						if (!pJJLoco->Is_Moving_Now())
+						if (!inMove)
 							pJJLoco->DestinationCoords = pThis->Location;
 					}
-					else if (!pJJLoco->Is_Moving_Now())
+					else if (!inMove)
 					{
 						pJJLoco->Move_To(pThis->Location);
 					}
@@ -810,6 +825,65 @@ void FootExt::UpdateTypeData(TechnoTypeClass* pCurrentType)
 			}
 		}
 	}
+	else
+	{
+		const auto pAircraft = static_cast<AircraftClass*>(pThis);
+		const auto pAircraftExt = AircraftExt::Fetch(pAircraft);
+
+		if (!pAircraft->Type->AirportBound)
+			pAircraft->DockNowHeadingTo = nullptr;
+
+		const auto pNewWeapon = pAircraft->GetWeapon(pAircraft->SelectWeapon(pAircraft->Target))->WeaponType;
+		bool isStrafing = false;
+		bool resetMission = false;
+
+		if (pNewWeapon)
+		{
+			const auto pNewWeaponExt = WeaponTypeExt::Fetch(pNewWeapon);
+
+			if (pNewWeaponExt->Strafing.isset())
+			{
+				isStrafing = pNewWeaponExt->Strafing.Get();
+			}
+			else
+			{
+				const auto pBulletType = pNewWeapon->Projectile;
+
+				if (pBulletType->ROT < 2 && !pBulletType->Inviso && !BulletTypeExt::Fetch(pBulletType)->TrajectoryType)
+					isStrafing = true;
+			}
+
+			if (isStrafing)
+			{
+				if (!pNewWeaponExt->Strafing_TargetCell)
+					pAircraftExt->Strafe_TargetCell = nullptr;
+
+				if (pAircraftExt->Strafe_BombsDroppedThisRound >= pNewWeaponExt->Strafing_Shots.Get(5))
+					resetMission = true;
+			}
+		}
+
+		if (!isStrafing)
+		{
+			pAircraftExt->Strafe_BombsDroppedThisRound = 0;
+			pAircraftExt->Strafe_TargetCell = nullptr;
+		}
+
+		if (!isStrafing || resetMission)
+		{
+			pAircraft->IsLocked = false;
+
+			// mission status might still be incorrect here
+			if (pAircraft->MissionStatus >= (int)AirAttackStatus::FireAtTarget2_Strafe
+				&& pAircraft->MissionStatus <= (int)AirAttackStatus::FireAtTarget5_Strafe)
+			{
+				if (pAircraft->Target && pAircraft->Ammo > 0)
+					pAircraft->MissionStatus = (int)AirAttackStatus::ValidateAZ;
+				else
+					pAircraft->MissionStatus = (int)AirAttackStatus::FlyToPosition;
+			}
+		}
+	}
 
 	// handle AutoTargetOwnPosition
 	if (pOldTypeExt->AutoTargetOwnPosition && !pNewTypeExt->AutoTargetOwnPosition)
@@ -865,6 +939,137 @@ void FootExt::HealthAutoConvertActions()
 		TechnoExt::ConvertToType(pThis, pTypeExt->Convert_Health);
 }
 
+double FootExt::GetCurrentSpeedMultiplier(FootClass* pThis)
+{
+	auto const pExt = FootExt::Fetch(pThis);
+
+	if (Unsorted::CurrentFrame == pExt->SpeedMultiplierFrame)
+		return pExt->CurrentSpeedMultiplier;
+
+	pExt->SpeedMultiplierFrame = Unsorted::CurrentFrame;
+	double houseMultiplier = 1.0;
+	auto const whatAmI = pThis->WhatAmI();
+
+	if (whatAmI == AbstractType::Aircraft)
+		houseMultiplier = pThis->Owner->Type->SpeedAircraftMult;
+	else if (whatAmI == AbstractType::Infantry)
+		houseMultiplier = pThis->Owner->Type->SpeedInfantryMult;
+	else
+		houseMultiplier = pThis->Owner->Type->SpeedUnitsMult;
+
+	pExt->CurrentSpeedMultiplier = pThis->SpeedMultiplier * houseMultiplier * pExt->AE.SpeedMultiplier *
+		(pThis->HasAbility(Ability::Faster) ? RulesClass::Instance->VeteranSpeed : 1.0);
+
+	return pExt->CurrentSpeedMultiplier;
+}
+
+bool FootExt::CannotMove(FootClass* pThis, bool checkSpeedMultiplier)
+{
+	if (pThis->LocomotorSource)
+		return false;
+
+	if ((checkSpeedMultiplier && FootExt::Fetch(pThis)->IsTempImmobilized) || TechnoExt::DriverKilled(pThis))
+		return true;
+
+	const auto pType = pThis->GetTechnoType();
+
+	if (pType->Speed == 0)
+		return true;
+
+	auto landType = pThis->GetCell()->LandType;
+
+	if (landType == LandType::Tunnel && pType->Locomotor != LocomotionClass::CLSIDs::Jumpjet)
+		return false;
+
+	if (pThis->WhatAmI() == AbstractType::Unit)
+	{
+		const auto movementRestrictedTo = static_cast<UnitTypeClass*>(pType)->MovementRestrictedTo;
+
+		if (movementRestrictedTo == LandType::None)
+			return false;
+
+		if (pThis->OnBridge && (landType == LandType::Water || landType == LandType::Beach))
+			landType = LandType::Road;
+
+		if (movementRestrictedTo != landType)
+			return true;
+	}
+
+	return false;
+}
+
+// Check speed multipliers for zero, update things like allowing
+// locomotor to process destination again.
+void FootExt::HandleTemporaryImmobilization()
+{
+	const auto pThis = this->OwnerObject();
+	const bool isZeroSpeed = FootExt::GetCurrentSpeedMultiplier(pThis) <= 0.0;
+	const bool wasZeroSpeed = this->IsTempImmobilized;
+
+	if (isZeroSpeed && !wasZeroSpeed)
+	{
+		// Remember target & destination.
+		auto const pDest = pThis->Destination;
+		pThis->SetDestination(nullptr, false);
+		this->ImmobilizedSuspendedTarget = pThis->Target;
+		this->ImmobilizedSuspendedDestination = pDest;
+		this->IsTempImmobilized = true;
+
+		if (pThis->CurrentMission == Mission::Move)
+			pThis->ForceMission(Mission::Guard);
+	}
+	else if (!isZeroSpeed && wasZeroSpeed)
+	{
+		this->IsTempImmobilized = false;
+
+		// Restore target & destination.
+		if (!pThis->Target && this->ImmobilizedSuspendedTarget)
+			pThis->SetTarget(this->ImmobilizedSuspendedTarget);
+
+		if (!pThis->Destination && this->ImmobilizedSuspendedDestination)
+			pThis->SetDestination(this->ImmobilizedSuspendedDestination, false);
+
+		this->ImmobilizedSuspendedTarget = nullptr;
+		this->ImmobilizedSuspendedDestination = nullptr;
+	}
+}
+
+bool FootExt::CanBeRecruitedFix(FootClass* pThis, HouseClass* pHouse)
+{
+	if (pThis->Team != nullptr ||
+		!pThis->IsAlive ||
+		pThis->Health <= 0 ||
+		pThis->InLimbo ||
+		pThis->IsSinking ||
+		pThis->Owner != pHouse)
+	{
+		return false;
+	}
+
+	if (!(pThis->RecruitableA && pThis->RecruitableB))
+	{
+		return false;
+	}
+
+	const Mission mission = pThis->GetCurrentMission();
+	if (!MissionClass::IsRecruitableMission(mission))
+	{
+		return false;
+	}
+
+	if (pThis->ShouldEnterAbsorber ||
+		pThis->ShouldEnterOccupiable ||
+		pThis->ShouldGarrisonStructure ||
+		pThis->DrainTarget != nullptr ||
+		pThis->BunkerLinkedItem ||
+		pThis->LocomotorSource != nullptr)
+	{
+		return false;
+	}
+
+	return true;
+}
+
 // =============================
 // load / save
 
@@ -876,6 +1081,8 @@ void FootExt::Serialize(T& Stm)
 		.Process(this->LastWarpDistance)
 		.Process(this->JumpjetSpeed)
 		.Process(this->IsInTunnel)
+		.Process(this->IsBurrowed)
+		.Process(this->UndergroundTracked)
 		.Process(this->OriginalPassengerOwner)
 		.Process(this->HasRemainingWarpInDelay)
 		.Process(this->LastWarpInDelay)
@@ -885,6 +1092,11 @@ void FootExt::Serialize(T& Stm)
 		.Process(this->ResetLocomotor)
 		.Process(this->JumpjetStraightAscend)
 		.Process(this->AttackMoveFollowerTempCount)
+		.Process(this->IsTempImmobilized)
+		.Process(this->SpeedMultiplierFrame)
+		.Process(this->CurrentSpeedMultiplier)
+		.Process(this->ImmobilizedSuspendedTarget)
+		.Process(this->ImmobilizedSuspendedDestination)
 		//.Process(this->IsOwnerChangeFromRevertOnExit) Temporary flag, does not need to be serialized.
 		;
 }

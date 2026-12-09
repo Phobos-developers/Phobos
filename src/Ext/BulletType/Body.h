@@ -53,6 +53,7 @@ public:
 
 	Valueable<bool> AAOnly;
 	Nullable<bool> Arcing_AllowElevationInaccuracy;
+	Nullable<bool> Arcing_ConsiderBuildingFoundation;
 	Valueable<WeaponTypeClass*> ReturnWeapon;
 	Nullable<bool> ReturnWeapon_ApplyFirepowerMult;
 
@@ -89,6 +90,9 @@ public:
 
 	Valueable<int> ZAdjust;
 
+	Nullable<bool> MissileKeepTargetCoord;
+	Nullable<int> MissileSafetyAltitude;
+
 	// Ares 0.7
 	Nullable<Leptons> BallisticScatter_Min;
 	Nullable<Leptons> BallisticScatter_Max;
@@ -118,6 +122,7 @@ public:
 		, SubjectToWater_Detonate { true }
 		, AAOnly { false }
 		, Arcing_AllowElevationInaccuracy {}
+		, Arcing_ConsiderBuildingFoundation {}
 		, ReturnWeapon {}
 		, ReturnWeapon_ApplyFirepowerMult {}
 		, SubjectToGround { false }
@@ -148,6 +153,8 @@ public:
 		, BombParachute {}
 		, AU { false }
 		, ZAdjust { 0 }
+		, MissileKeepTargetCoord {}
+		, MissileSafetyAltitude {}
 	{ }
 
 	virtual ~BulletTypeExt() = default;

@@ -289,8 +289,11 @@ void TechnoExt::InitializeState(TechnoTypeClass* pType)
 		if (!pType) return;
 	}
 
+	this->RandomFactor = ScenarioClass::Instance->Random.RandomRanged(0, 15);
+
 	auto const pTypeExt = TechnoTypeExt::Fetch(pType);
 	this->TypeExtData = pTypeExt;
+	pTypeExt->Array.AddItem(pThis);
 
 	auto const pShieldType = pTypeExt->ShieldType && pTypeExt->ShieldType->Strength > 0 ? pTypeExt->ShieldType : nullptr;
 	this->CurrentShieldType = pShieldType;
@@ -299,7 +302,7 @@ void TechnoExt::InitializeState(TechnoTypeClass* pType)
 		this->Shield = std::make_unique<ShieldClass>(pThis);
 
 	this->InitializeAttachEffects();
-	this->InitializeDisplayInfo();
+	this->InitializeDisplayInfo(pType);
 	this->InitializeLaserTrails();
 
 	if (!this->AE.HasTint) // already updated when initializing attach effect
@@ -321,7 +324,7 @@ void TechnoExt::InitializeState(TechnoTypeClass* pType)
 	if (!(pOwner->IsControlledByHuman() && RulesExt::Global()->DistributeTargetingFrame_AIOnly)
 		&& pTypeExt->DistributeTargetingFrame.Get(RulesExt::Global()->DistributeTargetingFrame))
 	{
-		pThis->TargetingTimer.Start(ScenarioClass::Instance->Random.RandomRanged(45, 60));
+		pThis->TargetingTimer.Start(45 + this->RandomFactor);
 	}
 }
 
@@ -382,6 +385,10 @@ DEFINE_HOOK(0x6F6AC4, TechnoClass_Limbo, 0x5)
 {
 	GET(TechnoClass*, pThis, ECX);
 
+	// Ares ResetSpotlights - clear the leftover spotlight once the techno is limboed (e.g. after it entered a transport)
+	if (AresFunctions::SetSpotlight)
+		AresFunctions::SetSpotlight(reinterpret_cast<void*>(pThis->align_154), nullptr);
+
 	auto const pExt = TechnoExt::Fetch(pThis);
 
 	if (pExt->Shield)
@@ -402,7 +409,9 @@ static bool __fastcall TechnoClass_Limbo_Wrapper(TechnoClass* pThis)
 	auto const pExt = TechnoExt::Fetch(pThis);
 	bool markForRedraw = false;
 	bool requiresRecalc = false;
+	bool requiresUpdateAnim = false;
 	std::vector<std::unique_ptr<AttachEffectClass>>::iterator it;
+	std::vector<AEWeaponParams> expireWeapons;
 
 	for (it = pExt->AttachedEffects.begin(); it != pExt->AttachedEffects.end(); )
 	{
@@ -414,15 +423,25 @@ static bool __fastcall TechnoClass_Limbo_Wrapper(TechnoClass* pThis)
 			if (pType->RequiresRecalculation)
 				requiresRecalc = true;
 
-			if (pType->HasTint())
+			if (TintTypeClass::IsEnabled(pType->Tint.get()))
 				markForRedraw = true;
 
 			if (attachEffect->ResetIfRecreatable())
 			{
+				if (attachEffect->ShouldUpdateAnim)
+				{
+					requiresUpdateAnim = true;
+					attachEffect->ShouldUpdateAnim = false;
+				}
+
 				++it;
 				continue;
 			}
 
+			if (pType->RequiresAnimUpdate)
+				requiresUpdateAnim = true;
+
+			attachEffect->AddExpireWeaponParams(ExpireWeaponCondition::Discard, expireWeapons);
 			it = pExt->AttachedEffects.erase(it);
 		}
 		else
@@ -434,10 +453,20 @@ static bool __fastcall TechnoClass_Limbo_Wrapper(TechnoClass* pThis)
 	if (requiresRecalc)
 		pExt->RecalculateStatMultipliers();
 
+	if (requiresUpdateAnim)
+		pExt->UpdateAEAnimDrawingLogic();
+
 	if (markForRedraw)
 	{
 		pExt->OwnerObject()->MarkForRedraw();
 		pExt->UpdateTintValues();
+	}
+
+	auto const coords = pThis->GetCoords();
+
+	for (auto const& info : expireWeapons)
+	{
+		WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pThis);
 	}
 
 	return pThis->TechnoClass::Limbo();
@@ -500,7 +529,7 @@ DEFINE_HOOK(0x4DB218, FootClass_GetMovementSpeed_SpeedMultiplier, 0x6)
 	return 0;
 }
 
-double TechnoExt::CalculateArmorMultipliers(TechnoClass* pThis, WarheadTypeClass* pWarhead, HouseClass* pSourceHouse, bool hitAnim)
+double TechnoExt::CalculateArmorMultipliers(TechnoClass* pThis, WarheadTypeClass* pWarhead, HouseClass* pSourceHouse, bool realHit)
 {
 	auto const pExt = TechnoExt::Fetch(pThis);
 	double mult = pExt->AE.ArmorMultiplier;
@@ -520,6 +549,9 @@ double TechnoExt::CalculateArmorMultipliers(TechnoClass* pThis, WarheadTypeClass
 			if (!type->RestrictedArmorMultiplier)
 				continue;
 
+			if (attachEffect->ArmorMultiplierTimer.InProgress())
+				continue;
+
 			if (type->ArmorMultiplier_Chance < random.RandomDouble())
 				continue;
 
@@ -537,9 +569,14 @@ double TechnoExt::CalculateArmorMultipliers(TechnoClass* pThis, WarheadTypeClass
 
 			mult *= type->ArmorMultiplier;
 
-			// HitAnim
-			if (hitAnim)
+			// HitAnim and Delay
+			if (realHit)
+			{
+				if (type->ArmorMultiplier_Delay > 0)
+					attachEffect->ArmorMultiplierTimer.Start(type->ArmorMultiplier_Delay);
+
 				AnimExt::CreateRandomAnim(type->ArmorMultiplier_HitAnim, pThis->GetCoords(), pThis, nullptr, true, true);
+			}
 		}
 	}
 
@@ -589,23 +626,24 @@ DEFINE_HOOK(0x6FE352, TechnoClass_FirepowerMultiplier, 0x8)       // TechnoClass
 
 static bool __fastcall IsAlly_Wrapper(HouseClass* pTechnoOwner, void* _, HouseClass* pCurrentPlayer)
 {
-	return pCurrentPlayer->IsObserver() || pTechnoOwner->IsAlliedWith(pCurrentPlayer) || (RulesExt::Global()->DisguiseBlinkingVisibility & AffectedHouse::Enemies) != AffectedHouse::None;
+	return pCurrentPlayer->IsObserver() || pTechnoOwner->IsAlliedWith(pCurrentPlayer)
+		|| (HouseTypeExt::Fetch(pTechnoOwner->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility) & AffectedHouse::Enemies) != AffectedHouse::None;
 }
 
 static bool __fastcall IsControlledByCurrentPlayer_Wrapper(HouseClass* pThis)
 {
-	HouseClass* pCurrent = HouseClass::CurrentPlayer;
-	const AffectedHouse visibilityFlags = RulesExt::Global()->DisguiseBlinkingVisibility;
+	const auto pCurrent = HouseClass::CurrentPlayer;
+	const auto visibilityFlags = HouseTypeExt::Fetch(pThis->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility);
 
 	if (SessionClass::IsCampaign() && (pThis->IsHumanPlayer || pThis->IsInPlayerControl))
 	{
-		if ((visibilityFlags & AffectedHouse::Allies) != AffectedHouse::None && pCurrent->IsAlliedWith(pThis))
+		if ((visibilityFlags & AffectedHouse::Allies) != AffectedHouse::None && pThis->IsAlliedWith(pCurrent))
 			return true;
 
 		return (visibilityFlags & AffectedHouse::Owner) != AffectedHouse::None;
 	}
 
-	return pCurrent->IsObserver() || EnumFunctions::CanTargetHouse(visibilityFlags, pCurrent, pThis);
+	return pCurrent->IsObserver() || EnumFunctions::CanTargetHouse(visibilityFlags, pThis, pCurrent);
 }
 
 DEFINE_FUNCTION_JUMP(CALL, 0x4DEDD2, IsAlly_Wrapper);                      // FootClass_GetImage
@@ -928,7 +966,7 @@ DEFINE_HOOK(0x62AB69, ParasiteClass_CanExistOnVictimCell_AllowWaterExit, 0x6)
 
 	GET(TechnoTypeClass*, pType, EAX);
 
-	auto const pTypeExt = static_cast<UnitTypeExt*>(TechnoTypeExt::Fetch(pType));
+	const auto pTypeExt = TechnoTypeExt::Fetch(pType);
 	const auto& globalVal = RulesExt::Global()->Parasite_AllowWaterExit;
 
 	if (pTypeExt->Parasite_AllowWaterExit.isset())
@@ -956,7 +994,7 @@ DEFINE_HOOK(0x655DDD, RadarClass_ProcessPoint_RadarInvisible, 0x6)
 	if (pTypeExt->OwnerObject()->RadarInvisible
 		&& EnumFunctions::CanTargetHouse(pTypeExt->RadarInvisibleToHouse.Get(AffectedHouse::Enemies), pTechno->Owner, HouseClass::CurrentPlayer))
 	{
-			return Invisible;
+		return Invisible;
 	}
 
 	return GoOtherChecks;
@@ -993,7 +1031,7 @@ DEFINE_HOOK(0x5F4021, ObjectClass_Update_FallingDown_ToDead, 0x6)
 		const bool onParachuted = pExt->OnParachuted;
 		pExt->OnParachuted = false;
 
-		if (pThis->IsABomb && pThis->IsAlive)
+		if (pThis->IsABomb && pThis->IsAlive && pThis->Health > 0)
 		{
 			const bool hoverShutdown = pExt->HoverShutdown;
 			pExt->HoverShutdown = false;
@@ -1042,7 +1080,7 @@ DEFINE_HOOK(0x5F4021, ObjectClass_Update_FallingDown_ToDead, 0x6)
 				double ratio = 0.0;
 
 				if (inWater)
-					ratio = pTypeExt->FallingDownDamage_Water.Get(pTypeExt->FallingDownDamage.Get(RulesExt::Global()->FallingDownDamage));
+					ratio = pTypeExt->FallingDownDamage_Water.Get(RulesExt::Global()->FallingDownDamage_Water.Get(pTypeExt->FallingDownDamage.Get(RulesExt::Global()->FallingDownDamage)));
 				else
 					ratio = pTypeExt->FallingDownDamage.Get(RulesExt::Global()->FallingDownDamage);
 
@@ -1194,21 +1232,21 @@ DEFINE_HOOK(0x519FEC, InfantryClass_UpdatePosition_EngineerRepair, 0xA)
 	const int strength = pTargetType->Strength;
 
 	auto repair = [strength, pTarget](int repair)
+	{
+		int repairAmount = strength;
+
+		if (repair > 0)
 		{
-			int repairAmount = strength;
+			repairAmount = std::clamp(pTarget->Health + repair, 0, strength);
+		}
+		else if (repair < 0)
+		{
+			const double percentage = std::clamp(pTarget->GetHealthPercentage() - (static_cast<double>(repair) / 100), 0.0, 1.0);
+			repairAmount = static_cast<int>(std::round(strength * percentage));
+		}
 
-			if (repair > 0)
-			{
-				repairAmount = std::clamp(pTarget->Health + repair, 0, strength);
-			}
-			else if (repair < 0)
-			{
-				const double percentage = std::clamp(pTarget->GetHealthPercentage() - (static_cast<double>(repair) / 100), 0.0, 1.0);
-				repairAmount = static_cast<int>(std::round(strength * percentage));
-			}
-
-			return repairAmount;
-		};
+		return repairAmount;
+	};
 
 	pTarget->Health = Math::min(repair(repairBuilding), repair(repairEngineer));
 	pTarget->EstimatedHealth = pTarget->Health;
@@ -1331,7 +1369,7 @@ DEFINE_HOOK(0x4DF3A6, FootClass_UpdateAttackMove_Follow, 0x6)
 
 #pragma endregion
 
-DEFINE_HOOK(0x708FC0, TechnoClass_ResponseMove_Pickup, 0x5)
+DEFINE_HOOK(0x708FC0, TechnoClass_ResponseMove, 0x5)
 {
 	enum { SkipResponse = 0x709015 };
 
@@ -1358,15 +1396,76 @@ DEFINE_HOOK(0x708FC0, TechnoClass_ResponseMove_Pickup, 0x5)
 			}
 		}
 	}
-	else if (rtti == AbstractType::Unit)
+	else
 	{
-		auto const pUnit = static_cast<UnitClass*>(pThis);
+		auto const pFoot = static_cast<FootClass*>(pThis);
 
-		if (UnitExt::CannotMove(pUnit))
+		if (FootExt::CannotMove(pFoot, true))
 			return SkipResponse;
 	}
 
 	return 0;
+}
+
+DEFINE_HOOK(0x7037F7, TechnoClass_Cloak_CloakAnim, 0x5)
+{
+	GET(TechnoClass* const, pThis, ESI);
+
+	const auto pTypeExt = TechnoExt::Fetch(pThis)->TypeExtData;
+	const auto& cloakAnims = !pTypeExt->CloakAnims.empty() ? pTypeExt->CloakAnims : RulesExt::Global()->CloakAnims;
+	AnimExt::CreateRandomAnim(cloakAnims, pThis->GetCenterCoords(), pThis, pThis->Owner, true);
+	return 0;
+}
+
+DEFINE_HOOK(0x703736, TechnoClass_Uncloak_DecloakAnim, 0x6)
+{
+	GET(TechnoClass* const, pThis, ESI);
+
+	const auto pTypeExt = TechnoExt::Fetch(pThis)->TypeExtData;
+	const auto& decloakAnims = !pTypeExt->DecloakAnims.empty() ? pTypeExt->DecloakAnims : RulesExt::Global()->DecloakAnims;
+	AnimExt::CreateRandomAnim(decloakAnims, pThis->GetCenterCoords(), pThis, pThis->Owner, true);
+	return 0;
+}
+
+DEFINE_HOOK(0x4D9992, FootClass_PointerGotInvalid, 0x7)
+{
+	enum { SkipGameCode = 0x4D99D3 };
+
+	GET(FootClass*, pThis, ESI);
+	GET(AbstractClass*, pAbstract, EDI);
+	GET(FootClass*, pParasiteOwner, EAX);
+	GET(bool, removed, EBX);
+
+	auto const pExt = FootExt::Fetch(pThis);
+
+	if (removed)
+	{
+		if (pExt->ImmobilizedSuspendedTarget == pAbstract)
+			pExt->ImmobilizedSuspendedTarget = nullptr;
+
+		if (pExt->ImmobilizedSuspendedDestination == pAbstract)
+			pExt->ImmobilizedSuspendedDestination = nullptr;
+	}
+
+	if (pParasiteOwner == pAbstract && (pParasiteOwner->Health <= 0 || !Make_Global<char>(0xA8ED5C)))
+	{
+		pThis->ParasiteEatingMe = nullptr;
+		return SkipGameCode;
+	}
+
+	if (!removed)
+	{
+		const auto pTypeExt = pExt->TypeExtData;
+		removed = pTypeExt->Cloak_KickOutParasite.Get(RulesExt::Global()->Cloak_KickOutParasite);
+	}
+
+	if (pParasiteOwner && pParasiteOwner->Health > 0)
+		pParasiteOwner->ParasiteImUsing->PointerExpired(pAbstract, removed);
+
+	if (pThis == pAbstract && removed)
+		pThis->ParasiteEatingMe = nullptr;
+
+	return SkipGameCode;
 }
 
 // Handle disabling deploy action & cursor for vehicles and aircraft.
@@ -1409,7 +1508,7 @@ DEFINE_HOOK(0x71A8BD, TemporalClass_Update_WarpAwayAnim, 0x5)
 		AnimExt::CreateRandomAnim(pExt->WarpAway, pTarget->Location, nullptr, pTarget->Owner);
 		return 0x71A90E;
 	}
-	
+
 	return 0;
 }
 
@@ -1441,7 +1540,7 @@ DEFINE_HOOK(0x728F9A, TunnelLocomotionClass_Process_Track, 0x7)
 	const auto pLoco = static_cast<TunnelLocomotionClass*>(pThis);
 	const auto pTechno = pLoco->LinkedTo;
 	ScenarioExt::Global()->UndergroundTracker.AddUnique(pTechno);
-	UnitExt::Fetch(static_cast<UnitClass*>(pTechno))->UndergroundTracked = true;
+	FootExt::Fetch(pTechno)->UndergroundTracked = true;
 
 	return 0;
 }
@@ -1451,7 +1550,7 @@ DEFINE_HOOK(0x7297F6, TunnelLocomotionClass_ProcessDigging_Track, 0x7)
 	GET(FootClass*, pTechno, ECX);
 
 	ScenarioExt::Global()->UndergroundTracker.Remove(pTechno);
-	UnitExt::Fetch(static_cast<UnitClass*>(pTechno))->UndergroundTracked = false;
+	FootExt::Fetch(pTechno)->UndergroundTracked = false;
 
 	return 0;
 }
@@ -1699,26 +1798,33 @@ DEFINE_HOOK(0x6FBFA3, TechnoClass_Select_SkipLimboDelivery, 0x6)
 
 #pragma region AutoTargetExtension
 
-DEFINE_JUMP(LJMP, 0x700387, 0x7003BD)
-
-DEFINE_HOOK(0x700358, TechnoClass_MouseOverObject_AttackFriendlies, 0x6)
+// Override only the type flags; retain the vanilla Sonic and IvanBomb checks.
+DEFINE_HOOK(0x700391, TechnoClass_MouseOverObject_AttackFriendlies, 0x6)
 {
-	enum { CanAttack = 0x700381, Continue = 0x700385 };
+	GET(TechnoTypeClass* const, pType, EAX);
+	GET(WeaponTypeClass* const, pWeapon, EBP);
 
-	GET(TechnoClass*, pThis, ESI);
-	GET(WeaponTypeClass*, pWeapon, EBP);
-	GET_STACK(const bool, IvanBomb, STACK_OFFSET(0x1C, -0xC));
+	const auto pWeaponExt = WeaponTypeExt::TryFetch(pWeapon);
+	const bool attackFriendlies = pWeaponExt
+		? pWeaponExt->AttackFriendlies.Get(pType->AttackFriendlies)
+		: pType->AttackFriendlies;
 
-	const auto pType = pThis->GetTechnoType();
-	const auto pWeaponTypeExt = WeaponTypeExt::Fetch(pWeapon);
+	R->CL(attackFriendlies);
+	return 0x700397;
+}
 
-	if (pWeaponTypeExt->AttackFriendlies.Get(pType->AttackFriendlies)
-		|| (pWeaponTypeExt->AttackCursorOnFriendlies.Get(pType->AttackCursorOnFriendlies) && !IvanBomb))
-	{
-		return CanAttack;
-	}
+DEFINE_HOOK(0x7003A5, TechnoClass_MouseOverObject_AttackCursorOnFriendlies, 0x6)
+{
+	GET(TechnoTypeClass* const, pType, EAX);
+	GET(WeaponTypeClass* const, pWeapon, EBP);
 
-	return Continue;
+	const auto pWeaponExt = WeaponTypeExt::TryFetch(pWeapon);
+	const bool attackCursorOnFriendlies = pWeaponExt
+		? pWeaponExt->AttackCursorOnFriendlies.Get(pType->AttackCursorOnFriendlies)
+		: pType->AttackCursorOnFriendlies;
+
+	R->CL(attackCursorOnFriendlies);
+	return 0x7003AB;
 }
 
 DEFINE_HOOK_AGAIN(0x6F9CE9, TechnoClass_CheckAutoTarget_AttackFriendlies, 0xA)	// TechnoClass::SelectAutoTarget
@@ -1827,12 +1933,12 @@ static int GetMultiWeaponRange(TechnoClass* pThis, TechnoTypeExt* pTypeExt)
 
 	if (pTypeExt->MultiWeapon)
 	{
-		int selectCount = Math::min(pTypeExt->OwnerObject()->WeaponCount, pTypeExt->MultiWeapon_SelectCount);
+		const int selectCount = Math::min(pTypeExt->OwnerObject()->WeaponCount, pTypeExt->MultiWeapon_SelectCount);
 		range = 0;
 
 		for (int index = selectCount - 1; index >= 0; --index)
 		{
-			int weaponRange = pThis->GetWeaponRange(index);
+			const int weaponRange = pThis->GetWeaponRange(index);
 
 			if (weaponRange > range)
 				range = weaponRange;
@@ -1875,8 +1981,8 @@ static int GetGuardRange(TechnoClass* pThis, int control)
 		}
 		else
 		{
-			int weaponRange0 = pThis->GetWeaponRange(0);
-			int weaponRange1 = pThis->GetWeaponRange(1);
+			const int weaponRange0 = pThis->GetWeaponRange(0);
+			const int weaponRange1 = pThis->GetWeaponRange(1);
 
 			if (weaponRange0 < weaponRange1)
 				range = weaponRange1;
@@ -1888,11 +1994,11 @@ static int GetGuardRange(TechnoClass* pThis, int control)
 	// Game doubles the range likely to make area guard behave better for shorter range units.
 	// From observed results does not seem to affect target scan range otherwise f.ex on guard mission.
 	range *= 2;
-	int maxRange = pTypeExt->MaxGuardRange.Get();
+	const int maxRange = pTypeExt->MaxGuardRange.Get();
 
 	if (control == 2) // Control = 2, used for Patrol mission.
 	{
-		int patrolMinRange = 1792;
+		const int patrolMinRange = 1792;
 
 		if (range >= patrolMinRange)
 		{
@@ -1921,7 +2027,7 @@ DEFINE_HOOK(0x707E63, TechnoClass_GetGuardRange, 0x7)
 	enum { SkipGameCode = 0x707F4B };
 
 	GET(TechnoClass*, pThis, ECX);
-	GET_STACK(int, control, STACK_OFFSET(0xC, 0x4));
+	GET_STACK(const int, control, STACK_OFFSET(0xC, 0x4));
 
 	R->EAX(GetGuardRange(pThis, control));
 
@@ -1935,7 +2041,7 @@ DEFINE_HOOK(0x6F90DE, TechnoClass_GreatestThreat_MultiWeapon, 0x6)
 
 	GET(TechnoClass*, pThis, ESI);
 
-	if (int result = GetMultiWeaponRange(pThis, TechnoExt::Fetch(pThis)->TypeExtData); result != -1)
+	if (const int result = GetMultiWeaponRange(pThis, TechnoExt::Fetch(pThis)->TypeExtData); result != -1)
 	{
 		R->EAX(result);
 		return SkipGameCode;
@@ -1961,7 +2067,7 @@ static int __fastcall Building_GetThreatValue_Wrapper(BuildingClass* pThis)
 		return RulesClass::Instance->ThreatPerOccupant * occupantCount;
 
 	if (auto const pLinked = pThis->BunkerLinkedItem)
-		return pLinked->GetThreatValue();
+		return pLinked->GetTechnoType()->ThreatPosed;
 
 	auto const pType = pThis->Type;
 
@@ -1981,55 +2087,6 @@ DEFINE_FUNCTION_JUMP(VTABLE, 0x7E417C, Building_GetThreatValue_Wrapper);   // Bu
 
 #pragma endregion
 
-DEFINE_HOOK(0x4D4B43, FootClass_Mission_Capture, 0x6)
-{
-	enum { LosesDestination = 0x4D4BD1 };
-
-	GET(InfantryClass*, pThis, EDI);
-
-	if (!pThis || pThis->Target)
-		return 0;
-
-	auto const pBld = specific_cast<BuildingClass*>(pThis->Destination);
-
-	if (!pBld || pBld->IsStrange())
-		return 0;
-
-	auto const pType = pThis->Type;
-
-	if (pType->Engineer)
-		return 0;
-
-	// interaction issues with Ares, no more further checking to make life easier. If someone still try to abuse the bug I won't try to stop them
-	if (pType->Infiltrate && !pThis->Owner->IsAlliedWith(pBld->Owner))
-		return 0;
-
-	if (pType->C4 || pThis->HasAbility(Ability::C4))
-		return 0;
-
-	auto const pBldType = pBld->Type;
-
-	if (pBldType->CanBeOccupied && (pType->Occupier || pType->Assaulter))
-	{
-		// Re-evaluate destination if order to garrison came from TMission.
-		if (pType->Occupier && (pThis->ShouldEnterOccupiable || pThis->ShouldGarrisonStructure) && !pBld->CanBeOccupiedBy(pThis))
-		{
-			if (!(pThis->ShouldEnterOccupiable ? pThis->EnterBattleBunker() : pThis->GarrisonStructure()))
-			{
-				pThis->SetDestination(nullptr, false);
-				return LosesDestination;
-			}
-		}
-
-		return 0;
-	}
-
-	// If you can't do any of these then why are you here?
-	pThis->SetDestination(nullptr, false);
-
-	return LosesDestination;
-}
-
 DEFINE_HOOK(0x4DA230, FootClass_CanBeRecruited, 0x5)
 {
 	enum { SkipGameCode = 0x4DA294 };
@@ -2037,7 +2094,7 @@ DEFINE_HOOK(0x4DA230, FootClass_CanBeRecruited, 0x5)
 	GET(FootClass*, pThis, ECX);
 	GET_STACK(HouseClass*, pHouse, 0x4);
 
-	R->AL(TechnoExt::CanBeRecruitedFix(pThis, pHouse));
+	R->AL(FootExt::CanBeRecruitedFix(pThis, pHouse));
 
 	return SkipGameCode;
 }
@@ -2099,8 +2156,8 @@ DEFINE_HOOK(0x70AFEF, TechnoClass_UpdateSight_DynamicSight2, 0x6)
 
 static AnimTypeClass* GetLandingAnim(TechnoClass* pTechno)
 {
-	auto const pType = pTechno->GetTechnoType();
-	auto const pTypeExt = AircraftTypeExt::Fetch(static_cast<AircraftTypeClass*>(pType));
+	auto const pType = static_cast<AircraftClass*>(pTechno)->Type;
+	auto const pTypeExt = AircraftTypeExt::Fetch(pType);
 
 	if (pTypeExt->LandingAnim.isset())
 		return pTypeExt->LandingAnim.Get();
@@ -2126,8 +2183,8 @@ static AnimTypeClass* GetLandingAnim(TechnoClass* pTechno)
 DEFINE_HOOK(0x4CEB59, FlyLocomotionClass_ProcessLanding_ForceDropship, 0x6)
 {
 	GET(FlyLocomotionClass*, pLoco, ESI);
-	auto const pType = pLoco->LinkedTo->GetTechnoType();
-	const bool force = AircraftTypeExt::Fetch(static_cast<AircraftTypeClass*>(pType))->LandingAnim.isset() || RulesExt::Global()->DefaultLandingAnim != nullptr;
+	auto const pType = static_cast<AircraftClass*>(pLoco->LinkedTo)->Type;
+	const bool force = AircraftTypeExt::Fetch(pType)->LandingAnim.isset() || RulesExt::Global()->DefaultLandingAnim != nullptr;
 
 	R->CL(force || pType->IsDropship);
 	return 0x4CEB5F;
@@ -2151,11 +2208,11 @@ DEFINE_HOOK(0x4CEC31, FlyLocomotionClass_ProcessLanding_CarryallAnim, 0x5)
 
 DEFINE_HOOK(0x4CF8B1, FlyLocomotionClass_Draw_Point_NoWobbles, 0x6)
 {
-    enum { Continue = 0x4CF8B7 };
-    GET(TechnoTypeClass*, pType, EAX);
+	enum { Continue = 0x4CF8B7 };
+	GET(TechnoTypeClass*, pType, EAX);
 
 	auto const pTypeExt = AircraftTypeExt::Fetch(static_cast<AircraftTypeClass*>(pType));
-    R->CL(pTypeExt->FlyNoWobbles.Get(RulesExt::Global()->FlyNoWobbles.Get(pType->IsDropship)));
+	R->CL(pTypeExt->FlyNoWobbles.Get(RulesExt::Global()->FlyNoWobbles.Get(pType->IsDropship)));
 
 	return Continue;
 }
@@ -2271,7 +2328,7 @@ int WarpPerStep::TemporalClassFake::_GetWarpPerStep(int helperCount)
 			weaponIdx = reinterpret_cast<WarpPerStep::DummyExtHere*>(*(uintptr_t*)((char*)pOwner + 0x154))->WeaponIndex_Warp;
 		else
 			weaponIdx = pOwner->SelectWeapon(nullptr);
-		
+
 		const auto pWeapon = pOwner->GetWeapon(weaponIdx)->WeaponType;
 		int warpPerStep = pWeapon->Damage;
 
@@ -2414,3 +2471,196 @@ DEFINE_FUNCTION_JUMP(VTABLE, 0x7F5F40, CrewTemp::TechnoClassFake::_GetCrewCount)
 DEFINE_FUNCTION_JUMP(VTABLE, 0x7E418C, CrewTemp::BuildingClassFake::_GetCrewCount) // BuildingClass
 
 #pragma endregion
+
+// UnitClass::UpdateRotation
+// Allow turret turn to target immediately
+DEFINE_JUMP(LJMP, 0x7369A5, 0x7369B3)
+
+DEFINE_HOOK(0x6FFD4C, TechnoClass_ClickedMission_VoiceSpecialAttack, 0x6)
+{
+	enum { SkipVoice = 0x6FFDA5, VoiceEnter = 0x6FFD11 };
+
+	GET(TechnoClass* const, pThis, ESI);
+	GET(const Mission, mission, EDI);
+	GET_STACK(ObjectClass* const, pTarget, STACK_OFFSET(0x98, 0xC));
+
+	auto const pBuilding = abstract_cast<BuildingClass*>(pTarget);
+
+	if (pBuilding && mission == Mission::Eaten)
+	{
+		auto const pBuildingType = pBuilding->Type;
+
+		if (pBuildingType->Grinding)
+		{
+			GET(TechnoTypeClass* const, pType, EAX);
+
+			auto const pTypeExt = TechnoTypeExt::Fetch(pType);
+
+			if (pTypeExt->VoiceEnterGrinder.isset())
+			{
+				const int vocIndex = pTypeExt->VoiceEnterGrinder.Get();
+
+				if (vocIndex != -1)
+					pThis->QueueVoice(vocIndex);
+
+				return SkipVoice;
+			}
+		}
+		else if (pBuildingType->Passengers > 0 ||
+			(AresHelper::CanUseAres && BuildingTypeExt::Fetch(pBuildingType)->Tunnel))
+		{
+			const auto RulesExt = RulesExt::Global();
+			const bool noQueueUpToEnter = TechnoTypeExt::Fetch(pBuildingType)->NoQueueUpToEnter.Get(
+				RulesExt->NoQueueUpToEnter_Buildings.Get(RulesExt->NoQueueUpToEnter));
+
+			if (noQueueUpToEnter)
+			{
+				bool canEnter = false;
+
+				switch (pThis->WhatAmI())
+				{
+				case AbstractType::Infantry:
+					canEnter = pBuildingType->InfantryAbsorb;
+					break;
+				case AbstractType::Unit:
+					canEnter = pBuildingType->UnitAbsorb;
+					break;
+				default:
+					break;
+				}
+
+				if (canEnter)
+					return VoiceEnter;
+			}
+		}
+	}
+
+	return 0;
+}
+
+DEFINE_HOOK_AGAIN(0x70B1F2, TechnoClass_RevealHouses, 0x6)	// TechnoClass::vt_entry_48C
+DEFINE_HOOK_AGAIN(0x70B15A, TechnoClass_RevealHouses, 0x6)	// TechnoClass::UpdateSight
+DEFINE_HOOK(0x70AF22, TechnoClass_RevealHouses, 0x6)		// TechnoClass::See
+{
+	const DWORD address = R->Origin();
+	auto const pPlayer = HouseClass::CurrentPlayer;
+	bool canShow = false;
+
+	if (pPlayer)
+	{
+		auto const pTechno = address == 0x70B1F2 ? R->ECX<TechnoClass*>() : R->ESI<TechnoClass*>();
+		auto const pHouse = pTechno->Owner;
+
+		auto const pTypeExt = TechnoExt::Fetch(pTechno)->TypeExtData;
+		auto const pHouseTypeExt = HouseTypeExt::Fetch(pHouse->Type);
+
+		auto const visibleToHouses = pTypeExt->RevealHouses.Get(pHouseTypeExt->RevealHouses.Get(RulesExt::Global()->RevealHouses));
+		canShow = EnumFunctions::CanTargetHouse(visibleToHouses, pHouse, pPlayer);
+	}
+
+	switch (address)
+	{
+	case 0x70B1F2:
+		R->ESI(canShow ? pPlayer : nullptr);
+		break;
+	case 0x70B15A:
+		R->EDX(canShow ? pPlayer : nullptr);
+		return 0x70B160;
+	default:
+		R->EDX(canShow ? pPlayer : nullptr);
+		return 0x70AF28;
+	}
+
+	return 0;
+}
+
+DEFINE_HOOK(0x5F5B03, ObjectClass_SpawnParachuted_ShouldUseCellDrawer, 0x7)
+{
+	enum { SkipGameCode = 0x5F5B36, Continue = 0x5F5B0A };
+
+	GET(ObjectClass* const, pThis, ESI);
+	GET(AnimClass* const, pAnim, EDI);
+
+	if (!pAnim->Owner)
+		pAnim->Owner = pThis->GetOwningHouse();
+
+	if (!pAnim->Type->ShouldUseCellDrawer)
+		return SkipGameCode;
+
+	R->EAX(pThis->WhatAmI());
+	return Continue;
+}
+
+// After the driver is killed, the vehicle will no longer perform any missions other than `Harmless`.
+#pragma region DriverKilledFix
+
+DEFINE_HOOK_AGAIN(0x708412, TechnoClass_BeAttacked_DriverKilled, 0x6)	// Unit
+DEFINE_HOOK(0x7081DC, TechnoClass_BeAttacked_DriverKilled, 0x6)			// Infantry
+{
+	GET(FootClass*, pThis, ESI);
+
+	if (TechnoExt::DriverKilled(pThis))
+	{
+		R->AL(false);
+		return R->Origin() + 0x6;
+	}
+
+	return 0;
+}
+
+static void __fastcall TechnoClass_Guard_ForceMission_DriverKilled(TechnoClass* pThis, void*, Mission mission)
+{
+	pThis->ForceMission(TechnoExt::DriverKilledMission(pThis, mission));
+}
+
+DEFINE_FUNCTION_JUMP(CALL6, 0x70F87B, TechnoClass_Guard_ForceMission_DriverKilled)
+
+static bool __fastcall UnitClass_EnterIdleMode_QueueMission_DriverKilled(UnitClass* pThis, void*, Mission mission, bool start_mission)
+{
+	return pThis->QueueMission(TechnoExt::DriverKilledMission(pThis, mission), start_mission);
+}
+
+DEFINE_FUNCTION_JUMP(CALL6, 0x738D1B, UnitClass_EnterIdleMode_QueueMission_DriverKilled)
+
+// If you encounter a problem that you really can't solve, you can restore it here.
+/*
+static bool __fastcall UnitClass_QueueMission(UnitClass* pThis, void*, Mission mission, bool start_mission)
+{
+	return pThis->MissionClass::QueueMission(TechnoExt::DriverKilledMission(pThis, mission), start_mission);
+}
+
+static void __fastcall UnitClass_ForceMission(UnitClass* pThis, void*, Mission mission)
+{
+	pThis->MissionClass::ForceMission(TechnoExt::DriverKilledMission(pThis, mission));
+}
+
+DEFINE_FUNCTION_JUMP(VTABLE, 0x7F5E58, UnitClass_QueueMission)
+DEFINE_FUNCTION_JUMP(VTABLE, 0x7F5E60, UnitClass_ForceMission)
+*/
+
+#pragma endregion
+
+// Non-Arcing weapons add extra range in rangefinding checks based on building foundation size.
+// Lack of this in the Arcing code path presumably causes the odd movement they might
+// experience when targeting larger buildings.
+DEFINE_HOOK(0x6F7457, TechnoClass_InRange_ArcingBuildingTargetFix, 0x8)
+{
+	GET(BulletTypeClass*, pBulletType, EAX);
+	GET(int, range, EDI);
+	GET_BASE(AbstractClass*, pTarget, 0xC);
+
+	if (BulletTypeExt::Fetch(pBulletType)->Arcing_ConsiderBuildingFoundation.Get(RulesExt::Global()->Arcing_ConsiderBuildingFoundation))
+	{
+		if (const auto pBuilding = abstract_cast<BuildingClass*>(pTarget))
+		{
+			constexpr int multiplier = Unsorted::LeptonsPerCell / 4;
+			const auto pType = pBuilding->Type;
+			const int width = pType->GetFoundationWidth();
+			const int height = pType->GetFoundationHeight(false);
+			range += (width + height) * multiplier;
+		}
+	}
+
+	R->EDI(range);
+	return 0;
+}

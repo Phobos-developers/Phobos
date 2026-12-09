@@ -49,7 +49,7 @@ void AnimTypeExt::ProcessDestroyAnims(UnitClass* pThis, HouseClass* pKiller)
 			auto const pAnimTypeExt = AnimTypeExt::Fetch(pAnim->Type);
 			auto const pAnimExt = AnimExt::Fetch(pAnim);
 
-			AnimExt::SetAnimOwnerHouseKind(pAnim, pInvoker, pThis->Owner);
+			AnimExt::SetAnimOwnerHouseKind(pAnim, pInvoker, pThis->Owner, true);
 
 			pAnimExt->SetInvoker(pThis);
 			pAnimExt->FromDeathUnit = true;
@@ -80,6 +80,14 @@ void AnimTypeExt::LoadFromINIFile(CCINIClass* pINI)
 
 	this->Palette.LoadFromINI(pINI, pID, "CustomPalette");
 	this->XDrawOffset.Read(exINI, pID, "XDrawOffset");
+	this->XDrawOffset_ApplyBracketWidth.Read(exINI, pID, "XDrawOffset.ApplyBracketWidth");
+	this->XDrawOffset_InvertBracketShift.Read(exINI, pID, "XDrawOffset.InvertBracketShift");
+	this->XDrawOffset_BracketAdjust.Read(exINI, pID, "XDrawOffset.BracketAdjust");
+	this->XDrawOffset_BracketAdjust_Buildings.Read(exINI, pID, "XDrawOffset.BracketAdjust.Buildings");
+	this->YDrawOffset_ApplyBracketHeight.Read(exINI, pID, "YDrawOffset.ApplyBracketHeight");
+	this->YDrawOffset_InvertBracketShift.Read(exINI, pID, "YDrawOffset.InvertBracketShift");
+	this->YDrawOffset_BracketAdjust.Read(exINI, pID, "YDrawOffset.BracketAdjust");
+	this->YDrawOffset_BracketAdjust_Buildings.Read(exINI, pID, "YDrawOffset.BracketAdjust.Buildings");
 	this->HideIfNoOre_Threshold.Read(exINI, pID, "HideIfNoOre.Threshold");
 	this->Layer_UseObjectLayer.Read(exINI, pID, "Layer.UseObjectLayer");
 	this->AttachedAnimPosition.Read(exINI, pID, "AttachedAnimPosition");
@@ -95,6 +103,7 @@ void AnimTypeExt::LoadFromINIFile(CCINIClass* pINI)
 	this->SplashAnims_PickRandom.Read(exINI, pID, "SplashAnims.PickRandom");
 	this->AttachedSystem.Read<true>(exINI, pID, "AttachedSystem");
 	this->AltPalette_ApplyLighting.Read(exINI, pID, "AltPalette.ApplyLighting");
+	this->AltPalette_UseInvokerFallback.Read(exINI, pID, "AltPalette.UseInvokerFallback");
 	this->MakeInfantryOwner.Read(exINI, pID, "MakeInfantryOwner");
 	this->ExtraShadow.Read(exINI, pID, "ExtraShadow");
 	this->DetachedReport.Read(exINI, pID, "DetachedReport");
@@ -144,6 +153,14 @@ void AnimTypeExt::Serialize(T& Stm)
 		.Process(this->Palette)
 		.Process(this->CreateUnitType)
 		.Process(this->XDrawOffset)
+		.Process(this->XDrawOffset_ApplyBracketWidth)
+		.Process(this->XDrawOffset_InvertBracketShift)
+		.Process(this->XDrawOffset_BracketAdjust)
+		.Process(this->XDrawOffset_BracketAdjust_Buildings)
+		.Process(this->YDrawOffset_ApplyBracketHeight)
+		.Process(this->YDrawOffset_InvertBracketShift)
+		.Process(this->YDrawOffset_BracketAdjust)
+		.Process(this->YDrawOffset_BracketAdjust_Buildings)
 		.Process(this->HideIfNoOre_Threshold)
 		.Process(this->Layer_UseObjectLayer)
 		.Process(this->AttachedAnimPosition)
@@ -159,6 +176,7 @@ void AnimTypeExt::Serialize(T& Stm)
 		.Process(this->SplashAnims_PickRandom)
 		.Process(this->AttachedSystem)
 		.Process(this->AltPalette_ApplyLighting)
+		.Process(this->AltPalette_UseInvokerFallback)
 		.Process(this->MakeInfantryOwner)
 		.Process(this->ExtraShadow)
 		.Process(this->DetachedReport)
@@ -241,6 +259,8 @@ AnimTypeExt::ExtContainer::~ExtContainer() = default;
 DEFINE_HOOK(0x42784B, AnimTypeClass_CTOR, 0x5)
 {
 	GET(AnimTypeClass*, pItem, EAX);
+
+	pItem->ShouldUseCellDrawer = RulesExt::Global()->Anim_ShouldUseCellDrawer;
 
 	AnimTypeExt::ExtMap.TryAllocate(pItem);
 	return 0;

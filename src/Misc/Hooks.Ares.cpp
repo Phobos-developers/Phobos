@@ -4,6 +4,7 @@
 
 #include <Ext/Aircraft/Body.h>
 #include <Ext/Building/Body.h>
+#include <Ext/HouseType/Body.h>
 #include <Ext/WarheadType/Body.h>
 #include <Ext/Sidebar/Body.h>
 #include <Ext/EBolt/Body.h>
@@ -11,6 +12,7 @@
 #include <Ext/CaptureManager/Body.h>
 #include <Ext/Scenario/Body.h>
 #include <Ext/Rules/Body.h>
+#include <Ext/WeaponType/Body.h>
 
 #include <New/Entity/Ares/RadarJammerClass.h>
 
@@ -119,7 +121,12 @@ static bool __fastcall ApplyPermaMC_Wrapper(WarheadTypeClass** pExt_Ares, void*,
 static bool __fastcall PermaMC_FreeUnit_SetContext(CaptureManagerClass* pManager, void*, TechnoClass* pTechno)
 {
 	PermaMCTemp::Selected = pTechno->IsSelected;
-	return CaptureManagerExt::FreeUnit(pManager, pTechno, WarheadTypeExt::Fetch(PermaMCTemp::Warhead)->RemoveMindControl_Silent.Get(RulesExt::Global()->MindControl_Permanent_ReplaceSilent));
+
+	const bool silent = PermaMCTemp::Warhead
+		? WarheadTypeExt::Fetch(PermaMCTemp::Warhead)->RemoveMindControl_Silent.Get(RulesExt::Global()->MindControl_Permanent_ReplaceSilent)
+		: RulesExt::Global()->MindControl_Permanent_ReplaceSilent;
+
+	return CaptureManagerExt::FreeUnit(pManager, pTechno, silent);
 }
 
 static bool __fastcall PermaMC_SetOwningHouse_Select(TechnoClass* pTechno, void*, HouseClass* pHouse, bool announce)
@@ -245,6 +252,158 @@ static bool __fastcall AresHouseExt_UpdateKeepAlive(AresHouseExt* pExt_Ares, voi
 
 #pragma endregion
 
+#pragma region AresGetCrew
+
+static InfantryTypeClass* __fastcall AresHouseExt_GetCrew(HouseClass** pExt_Ares, void*)
+{
+	auto const pTypeExt = HouseTypeExt::Fetch((*pExt_Ares)->Type);
+
+	if (pTypeExt->Crew.isset())
+		return pTypeExt->Crew.Get();
+
+	return AresFunctions::GetCrew(pExt_Ares);
+}
+
+#pragma endregion
+
+#pragma region AresDriverKilled
+
+namespace AresDriverKilledTemp
+{
+	WeaponTypeExt* Ext = nullptr;
+}
+
+static bool __fastcall ApplyAbductor_Init(WeaponTypeClass** pExt_Ares, void*, TechnoClass* pFirer, FootClass* pTarget)
+{
+	AresDriverKilledTemp::Ext = WeaponTypeExt::Fetch(*pExt_Ares);
+	const bool result = AresFunctions::ApplyAbductor(pExt_Ares, pFirer, pTarget);
+	AresDriverKilledTemp::Ext = nullptr;
+
+	return result;
+}
+
+struct AresTechnoExt
+{
+	char _pad0[0x34];
+	TemporalClass* OriginalTemporal;
+	char _pad1[0x64];
+	bool DriverKilled;
+};
+
+static_assert(offsetof(AresTechnoExt, OriginalTemporal) == 0x34);
+static_assert(offsetof(AresTechnoExt, DriverKilled) == 0x9C);
+
+static auto GetAresTechnoExt(TechnoClass* pTechno)
+{
+	return reinterpret_cast<AresTechnoExt*>(pTechno->align_154);
+}
+
+static bool __fastcall ApplyAbductor_DriverKilled(TechnoClass* pTechno, void*, HouseClass* pHouse, bool announce)
+{
+	if (TechnoExt::DriverKilled(pTechno))
+	{
+		if (AresDriverKilledTemp::Ext->Abductor_ChangeOwner_IgnoreDriverKilled)
+			return false;
+
+		auto const pExt_Ares = GetAresTechnoExt(pTechno);
+
+		if (AresDriverKilledTemp::Ext->Abductor_ChangeOwner_ResetDriverKilled)
+			pExt_Ares->DriverKilled = pHouse->IsNeutral();
+	}
+
+	return pTechno->SetOwningHouse(pHouse, announce);
+}
+
+#pragma endregion
+
+#pragma region AresGunnerTemporalSlot
+
+static DWORD _cdecl AresUnitClass_ReceiveGunner_Temporal(REGISTERS* R)
+{
+	GET(UnitClass*, pUnit, ESI);
+	if (pUnit->TemporalImUsing)
+	{
+		auto const pExt = GetAresTechnoExt(pUnit);
+		pUnit->TemporalImUsing->LetGo();
+		auto const pParked = std::exchange(pUnit->TemporalImUsing, nullptr);
+		auto const pDisplaced = std::exchange(pExt->OriginalTemporal, pParked);
+
+		if (pDisplaced && pDisplaced != pParked && pDisplaced->Owner == pUnit)
+		{
+			if (pDisplaced->Target)
+				pDisplaced->LetGo();
+			GameDelete(pDisplaced);
+		}
+	}
+	return 0;
+}
+
+DEFINE_HOOK(0x4694B4, BulletClass_Detonate_CheckTemporalController, 0x6)
+{
+	enum { SkipTemporalFire = 0x4694C6 };
+
+	GET(BulletClass*, pBullet, ESI);
+	auto const pFirer = pBullet->Owner;
+
+	if (pFirer->TemporalImUsing)
+		return 0;
+
+	GET(TechnoClass*, pTarget, EDI);
+	if (!AresHelper::CanUseAres || !pTarget || pTarget == pFirer)
+		return SkipTemporalFire;
+
+	auto const pUnit = abstract_cast<UnitClass*>(pFirer);
+	if (!pUnit || !pUnit->Type->Gunner || pUnit->CurrentTurretNumber)
+		return SkipTemporalFire;
+
+	auto const pExt = GetAresTechnoExt(pUnit);
+	auto const pTemporal = pExt->OriginalTemporal;
+	if (!pTemporal || pTemporal->Owner != pUnit)
+		return SkipTemporalFire;
+
+	pUnit->TemporalImUsing = pTemporal;
+	return 0; // Replay the native Fire call.
+}
+
+DEFINE_HOOK(0x7464F4, UnitClass_RemoveGunner_KeepVehicleTemporal, 0x6)
+{
+	GET(UnitClass*, pUnit, EDI);
+	if (!AresHelper::CanUseAres || !pUnit->Type->Gunner)
+		return 0;
+
+	auto const pExt = GetAresTechnoExt(pUnit);
+	if (!pExt->OriginalTemporal)
+		return 0;
+
+	if (pUnit->TemporalImUsing && pUnit->TemporalImUsing != pExt->OriginalTemporal)
+		return 0; // Vanilla returns the borrowed controller to the gunner.
+
+	auto const pTemporal = std::exchange(pExt->OriginalTemporal, nullptr);
+	pUnit->TemporalImUsing = pTemporal;
+
+	// Vanilla's skipped LetGo would leave this controller attached.
+	if (pTemporal->Target)
+		pTemporal->LetGo();
+
+	return 0x746592;
+}
+
+DEFINE_HOOK(0x735780, UnitClass_DTOR_ReleaseGunnerTemporalAlias, 0x6)
+{
+	GET(UnitClass*, pUnit, ECX);
+	if (!AresHelper::CanUseAres || !pUnit->TemporalImUsing)
+		return 0;
+
+	auto const pExt = GetAresTechnoExt(pUnit);
+	// Avoid double deletion when Ares' slot aliases the active controller.
+	if (pExt->OriginalTemporal == pUnit->TemporalImUsing)
+		pExt->OriginalTemporal = nullptr;
+
+	return 0;
+}
+
+#pragma endregion
+
 DEFINE_HOOK(0x440580, BuildingClass_Unlimbo_UnitDeliveryFix, 0x5)
 {
 	if (UnitDeliveryTemp::Placing)
@@ -275,6 +434,7 @@ void Apply_Ares3_0_Patches()
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x17536, AresHelper::AresBaseAddress + 0x1754D);
 
 	// SpawnSurvivor fix:
+	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x464C0, GET_OFFSET(TechnoExt::SpawnSurvivors)); // Customize replace tag
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x445E0, GET_OFFSET(TechnoExt::EjectRandomly));
 
 	// KillDriver re-implementation and enhancement
@@ -383,6 +543,16 @@ void Apply_Ares3_0_Patches()
 
 	// Ares' `KeepAlive` adds global tags.
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x21F70, GET_OFFSET(AresHouseExt_UpdateKeepAlive));
+
+	// Add a new custom crew for a country.
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x4C836, GET_OFFSET(AresHouseExt_GetCrew));
+
+	// A unit whose driver has been killed will no longer change sides.
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x537CC, GET_OFFSET(ApplyAbductor_Init));
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x5652E, GET_OFFSET(ApplyAbductor_Init));
+	Patch::Apply_CALL6(AresHelper::AresBaseAddress + 0x54DC0, GET_OFFSET(ApplyAbductor_DriverKilled));
+
+	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x4C110, GET_OFFSET(AresUnitClass_ReceiveGunner_Temporal));
 }
 
 void Apply_Ares3_0p1_Patches()
@@ -396,6 +566,7 @@ void Apply_Ares3_0p1_Patches()
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x17C26, AresHelper::AresBaseAddress + 0x17C3D);
 
 	// SpawnSurvivor fix:
+	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x47030, GET_OFFSET(TechnoExt::SpawnSurvivors)); // Customize replace tag
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x450C0, GET_OFFSET(TechnoExt::EjectRandomly));
 
 	// KillDriver re-implementation and enhancement
@@ -504,4 +675,14 @@ void Apply_Ares3_0p1_Patches()
 
 	// Ares' `KeepAlive` adds global tags.
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x229F0, GET_OFFSET(AresHouseExt_UpdateKeepAlive));
+
+	// Add a new custom crew for a country.
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x4D496, GET_OFFSET(AresHouseExt_GetCrew));
+
+	// A unit whose driver has been killed will no longer change sides.
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x5447C, GET_OFFSET(ApplyAbductor_Init));
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x571DE, GET_OFFSET(ApplyAbductor_Init));
+	Patch::Apply_CALL6(AresHelper::AresBaseAddress + 0x55A70, GET_OFFSET(ApplyAbductor_DriverKilled));
+
+	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x4CD70, GET_OFFSET(AresUnitClass_ReceiveGunner_Temporal));
 }

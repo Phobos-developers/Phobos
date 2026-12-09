@@ -4,6 +4,7 @@
 #include <Ext/Anim/Body.h>
 #include <Ext/House/Body.h>
 #include <Ext/SWType/Body.h>
+#include <Ext/TechnoType/Body.h>
 #include <Ext/WarheadType/Body.h>
 
 #pragma region Update
@@ -292,11 +293,7 @@ DEFINE_HOOK(0x44FBBF, CreateBuildingFromINIFile_AfterCTOR_BeforeUnlimbo, 0x8)
 	if (auto const pExt = BuildingExt::TryFetch(pBld))
 	{
 		pExt->IsCreatedFromMapFile = true;
-
-		GET_STACK(bool, hasPower, STACK_OFFSET(0xEC, -0xDC));
-
-		if (hasPower)
-			pExt->HasPowerFromMapFile = true;
+		pExt->HasPowerFromMapFile = true;
 	}
 
 	return 0;
@@ -394,7 +391,7 @@ DEFINE_HOOK(0x441553, BuildingClass_Unlimbo_AddOwned, 0x6)
 	const auto pTypeExt = BuildingTypeExt::Fetch(pThis->Type);
 	const auto pOwnerExt = HouseExt::Fetch(pThis->Owner);
 
-	if (!pTypeExt->PowerPlantEnhancer_Buildings.empty() && (pTypeExt->PowerPlantEnhancer_Amount != 0 || pTypeExt->PowerPlantEnhancer_Factor != 1.0f))
+	if (!pTypeExt->PowerPlantEnhancer_AffectTypes.empty() && (pTypeExt->PowerPlantEnhancer_Amount != 0 || pTypeExt->PowerPlantEnhancer_Factor != 1.0f))
 		pOwnerExt->PowerPlantEnhancers.push_back(pThis);
 
 	return 0;
@@ -407,7 +404,7 @@ DEFINE_HOOK(0x448A78, BuildingClass_SetOwningHouse_RemoveOwned, 0x6)
 	const auto pTypeExt = BuildingTypeExt::Fetch(pThis->Type);
 	const auto pOwnerExt = HouseExt::Fetch(pOwner);
 
-	if (!pTypeExt->PowerPlantEnhancer_Buildings.empty() && (pTypeExt->PowerPlantEnhancer_Amount != 0 || pTypeExt->PowerPlantEnhancer_Factor != 1.0f))
+	if (!pTypeExt->PowerPlantEnhancer_AffectTypes.empty() && (pTypeExt->PowerPlantEnhancer_Amount != 0 || pTypeExt->PowerPlantEnhancer_Factor != 1.0f))
 	{
 		auto& vec = pOwnerExt->PowerPlantEnhancers;
 		vec.erase(std::remove(vec.begin(), vec.end(), pThis), vec.end());
@@ -423,7 +420,7 @@ DEFINE_HOOK(0x449197, BuildingClass_SetOwningHouse_AddOwned, 0x6)
 	const auto pTypeExt = BuildingTypeExt::Fetch(pThis->Type);
 	const auto pNewOwnerExt = HouseExt::Fetch(pNewOwner);
 
-	if (!pTypeExt->PowerPlantEnhancer_Buildings.empty() && (pTypeExt->PowerPlantEnhancer_Amount != 0 || pTypeExt->PowerPlantEnhancer_Factor != 1.0f))
+	if (!pTypeExt->PowerPlantEnhancer_AffectTypes.empty() && (pTypeExt->PowerPlantEnhancer_Amount != 0 || pTypeExt->PowerPlantEnhancer_Factor != 1.0f))
 		pNewOwnerExt->PowerPlantEnhancers.push_back(pThis);
 
 	return 0;
@@ -907,6 +904,11 @@ DEFINE_HOOK(0x4400F9, BuildingClass_AI_UpdateOverpower, 0x6)
 	if (!pThis->Type->Overpowerable)
 		return SkipGameCode;
 
+	// Oct 29, 2026 - Starkku: Moved to here from now-removed
+	// hook BuildingClass_UpdateDelayedFiring_PrefiringMar2 that
+	// shared same address.
+	BuildingExt::Fetch(pThis)->IsFiringNow = false;
+
 	int overPower = 0;
 
 	for (int idx = pThis->Overpowerers.Count - 1; idx >= 0; idx--)
@@ -1025,13 +1027,6 @@ DEFINE_HOOK(0x440045, BuildingClass_UpdateDelayedFiring_PrefiringMark1, 0x6)
 	return 0;
 }
 
-DEFINE_HOOK(0x4400F9, BuildingClass_UpdateDelayedFiring_PrefiringMar2, 0x7)
-{
-	GET(BuildingClass*, pThis, ESI);
-	BuildingExt::Fetch(pThis)->IsFiringNow = false;
-	return 0;
-}
-
 #pragma endregion
 
 #pragma region ProductionAnim
@@ -1041,10 +1036,104 @@ static __inline bool AllowBuildingProductionAnim(BuildingTypeClass* pType)
 	if (pType->ConstructionYard)
 		return true;
 
-	if (pType->Factory == AbstractType::BuildingType && GeneralUtils::IsValidString(pType->BuildingAnim[(int)BuildingAnimSlot::Production].Anim))
+	if (pType->Factory == AbstractType::BuildingType && GeneralUtils::IsValidString(pType->GetBuildingAnim(BuildingAnimSlot::Production).Anim))
 		return true;
 
 	return false;
+}
+
+static bool IsRoofExitTechno(TechnoTypeClass* pType)
+{
+	return TechnoTypeExt::Fetch(pType)->ExitThroughRoof.Get(pType->JumpJet || pType->BalloonHover);
+}
+
+static bool IsRoofExitBuildingUnit(BuildingClass* pBuilding)
+{
+	const auto pUnit = pBuilding->GetNthLink();
+	return pUnit && IsRoofExitTechno(pUnit->GetTechnoType());
+}
+
+DEFINE_HOOK(0x43D0CF, BuildingClass_DrawDoorAnim_ExitThroughRoof, 0x6)
+{
+	enum { UseRoof = 0x43D0D9, UseGate = 0x43D0E7 };
+
+	GET(TechnoTypeClass*, pType, EAX);
+
+	return TechnoTypeExt::Fetch(pType)->ExitThroughRoof.Get(pType->JumpJet) ? UseRoof : UseGate; // 0x43D0CF, JumpJet Only
+}
+
+DEFINE_HOOK(0x43D363, BuildingClass_DrawUnderDoorAnim_ExitThroughRoof, 0x6)
+{
+	enum { MarkRoof = 0x43D381, Skip = 0x43D386 };
+
+	GET(TechnoTypeClass*, pType, EAX);
+
+	return IsRoofExitTechno(pType) ? MarkRoof : Skip;
+}
+
+static AnimTypeClass* PickRoofProductionAnim(BuildingTypeExt* pTypeExt, bool isDamaged, bool garrisoned)
+{
+	if (garrisoned && pTypeExt->RoofProductionAnimGarrisoned.Get() != nullptr)
+		return pTypeExt->RoofProductionAnimGarrisoned.Get();
+
+	if (isDamaged && pTypeExt->RoofProductionAnimDamaged.Get() != nullptr)
+		return pTypeExt->RoofProductionAnimDamaged.Get();
+
+	return pTypeExt->RoofProductionAnim.Get();
+}
+
+static void PlayRoofProductionAnim(BuildingClass* pBuilding, BuildingTypeExt* pTypeExt, bool isDamaged, bool garrisoned)
+{
+	const char* animName = nullptr;
+
+	if (auto pAnimType = PickRoofProductionAnim(pTypeExt, isDamaged, garrisoned))
+	{
+		animName = pAnimType->get_ID();
+	}
+	else
+	{
+		// Fall back to the plain ProductionAnim only, so the roof line stays independent
+		// of the ProductionAnimDamaged/Garrisoned branches.
+		animName = pBuilding->Type->GetBuildingAnim(BuildingAnimSlot::Production).Anim;
+	}
+
+	if (!GeneralUtils::IsValidString(animName))
+		return;
+
+	// The roof anim needs its own placement and power values without affecting
+	// the plain line, so apply them only for the duration of this PlayAnim
+	// call.
+	auto& prodAnim = pBuilding->Type->GetBuildingAnim(BuildingAnimSlot::Production);
+
+	const Point2D savedPosition = prodAnim.Position;
+	const int savedZAdjust = prodAnim.ZAdjust;
+	const int savedYSort = prodAnim.YSort;
+	const bool savedPowered = prodAnim.Powered;
+	const bool savedPoweredLight = prodAnim.PoweredLight;
+	const bool savedPoweredEffect = prodAnim.PoweredEffect;
+	const bool savedPoweredSpecial = prodAnim.PoweredSpecial;
+
+	prodAnim.Position.X = pTypeExt->RoofProductionAnimX.Get(savedPosition.X);
+	prodAnim.Position.Y = pTypeExt->RoofProductionAnimY.Get(savedPosition.Y);
+	prodAnim.ZAdjust = pTypeExt->RoofProductionAnimZAdjust.Get(savedZAdjust);
+	prodAnim.YSort = pTypeExt->RoofProductionAnimYSort.Get(savedYSort);
+	prodAnim.Powered = pTypeExt->RoofProductionAnimPowered.Get(savedPowered);
+	prodAnim.PoweredLight = pTypeExt->RoofProductionAnimPoweredLight.Get(savedPoweredLight);
+	prodAnim.PoweredEffect = pTypeExt->RoofProductionAnimPoweredEffect.Get(savedPoweredEffect);
+	prodAnim.PoweredSpecial = pTypeExt->RoofProductionAnimPoweredSpecial.Get(savedPoweredSpecial);
+
+	auto pExt = BuildingExt::Fetch(pBuilding);
+	pExt->IsPlayingRoofProductionAnim = true;
+	pBuilding->PlayAnim(animName, BuildingAnimSlot::Production, isDamaged, garrisoned, 0);
+	pExt->IsPlayingRoofProductionAnim = false;
+
+	prodAnim.Position = savedPosition;
+	prodAnim.ZAdjust = savedZAdjust;
+	prodAnim.YSort = savedYSort;
+	prodAnim.Powered = savedPowered;
+	prodAnim.PoweredLight = savedPoweredLight;
+	prodAnim.PoweredEffect = savedPoweredEffect;
+	prodAnim.PoweredSpecial = savedPoweredSpecial;
 }
 
 DEFINE_HOOK(0x43CC73, BuildingClass_ReceiveMessage_ProductionAnim, 0x6)
@@ -1069,22 +1158,69 @@ DEFINE_HOOK(0x44B7AE, BuildingClass_Mission_Repair_ProductionAnim, 0x6)
 	return SkipGameCode;
 }
 
+// isRoofExit tells whether the produced unit leaves through the roof hatch;
+// each caller decides it from its own reliable source.
+static bool TryPlayRoofProductionAnim(BuildingClass* pBuilding, bool isDamaged, bool isRoofExit)
+{
+	if (!isRoofExit)
+		return false;
+
+	auto pTypeExt = BuildingTypeExt::Fetch(pBuilding->Type);
+	const bool garrisoned = pBuilding->GetOccupantCount() > 0;
+
+	const auto& prodAnim = pBuilding->Type->GetBuildingAnim(BuildingAnimSlot::Production);
+	if (BuildingTypeExt::IsPoweredAnimBlocked(pBuilding,
+		pTypeExt->RoofProductionAnimPowered.Get(prodAnim.Powered),
+		pTypeExt->RoofProductionAnimPoweredLight.Get(prodAnim.PoweredLight),
+		pTypeExt->RoofProductionAnimPoweredEffect.Get(prodAnim.PoweredEffect),
+		pTypeExt->RoofProductionAnimPoweredSpecial.Get(prodAnim.PoweredSpecial)))
+		return true;
+
+	PlayRoofProductionAnim(pBuilding, pTypeExt, isDamaged, garrisoned);
+	return true;
+}
+
+DEFINE_HOOK(0x44DDF0, BuildingClass_Unload_RoofProductionAnim, 0x6)
+{
+	enum { SkipGameCode = 0x44E267 };
+
+	GET(BuildingClass*, pBuilding, EBP);
+
+	return TryPlayRoofProductionAnim(pBuilding, false, IsRoofExitBuildingUnit(pBuilding)) ? SkipGameCode : 0;
+}
+
+DEFINE_HOOK(0x44DDDE, BuildingClass_Unload_RoofProductionAnim_Damaged, 0x6)
+{
+	enum { SkipGameCode = 0x44E267 };
+
+	GET(BuildingClass*, pBuilding, EBP);
+
+	return TryPlayRoofProductionAnim(pBuilding, true, IsRoofExitBuildingUnit(pBuilding)) ? SkipGameCode : 0;
+}
+
 DEFINE_HOOK(0x444D11, BuildingClass_ExitObject_ProductionAnimForInfantryFactory, 0x6)
 {
 	GET(BuildingClass*, pThis, ESI);
+	// The roof check must use the unit that is actually leaving the factory.
+	GET(TechnoClass*, pUnit, EDI);
 
 	auto const pType = pThis->Type;
 
 	if (pType->Factory == AbstractType::InfantryType)
 	{
-		bool isDamaged = false;
-		auto anim = pType->BuildingAnim[(int)BuildingAnimSlot::Production].Anim;
+		const bool isDamaged = pThis->GetHealthPercentage() <= RulesClass::Instance->ConditionYellow;
 
-		if (pThis->GetHealthPercentage() <= RulesClass::Instance->ConditionYellow)
+		if (pUnit && IsRoofExitTechno(pUnit->GetTechnoType()))
 		{
-			isDamaged = true;
-			anim = pType->BuildingAnim[(int)BuildingAnimSlot::Production].Damaged;
+			pThis->DestroyNthAnim(BuildingAnimSlot::Idle);
+			TryPlayRoofProductionAnim(pThis, isDamaged, true);
+			return 0;
 		}
+
+		auto anim = pType->GetBuildingAnim(BuildingAnimSlot::Production).Anim;
+
+		if (isDamaged)
+			anim = pType->GetBuildingAnim(BuildingAnimSlot::Production).Damaged;
 
 		if (GeneralUtils::IsValidString(anim))
 		{
@@ -1121,7 +1257,7 @@ DEFINE_HOOK(0x45670D, BuildingClass_GetRadialIndicatorRange_Extras, 0x7)
 	GET(BuildingClass*, pThis, ESI);
 	const auto pTypeExt = BuildingTypeExt::Fetch(pThis->Type);
 
-	if (!pTypeExt->PowerPlantEnhancer_Buildings.empty() && (pTypeExt->PowerPlantEnhancer_Amount != 0 || pTypeExt->PowerPlantEnhancer_Factor != 1.0f))
+	if (!pTypeExt->PowerPlantEnhancer_AffectTypes.empty() && (pTypeExt->PowerPlantEnhancer_Amount != 0 || pTypeExt->PowerPlantEnhancer_Factor != 1.0f))
 	{
 		R->EAX(pTypeExt->PowerPlantEnhancer_Range.Get() / Unsorted::LeptonsPerCell);
 		return ApplyRange;
@@ -1305,6 +1441,7 @@ DEFINE_HOOK(0x4593C7, BuildingClass_DestroyTankBunker, 0x6)
 	if (pThis->Type->GetFoundationWidth() % 2)
 	{
 		EjectBunkeredUnit(pThis, pUnit);
+		R->EBX(0);
 		return SkipGameCode;
 	}
 
@@ -1338,6 +1475,28 @@ DEFINE_HOOK(0x44C976, BuildingClass_Mission_Repair_TankBunker, 0x5)
 
 	if (pType->Bunker && (pThis->TankBunkerState > TankBunkerState::Idle && pThis->TankBunkerState < TankBunkerState::Bunkered))
 		R->EAX(BuildingTypeExt::Fetch(pType)->BunkerStateUpdateDelay.Get(RulesExt::Global()->BunkerStateUpdateDelay));
+
+	return 0;
+}
+
+// Prevent other deploy functionality if unit is bunkered or bunkering.
+DEFINE_HOOK(0x73D63B, UnitClass_Mission_Unload_TankBunker, 0x6)
+{
+	enum { ReturnFromFunction = 0x73E289 };
+
+	GET(UnitClass*, pThis, ESI);
+
+	if (pThis->BunkerLinkedItem)
+	{
+		auto const pCell = pThis->GetCell();
+
+		if (auto const pBuilding = pCell->GetBuilding())
+			pBuilding->EmptyBunker();
+
+		pThis->ForceMission(Mission::Guard);
+
+		return ReturnFromFunction;
+	}
 
 	return 0;
 }

@@ -8,10 +8,12 @@
 #include <New/Type/LaserTrailTypeClass.h>
 #include <New/Type/DigitalDisplayTypeClass.h>
 #include <New/Type/SelectBoxTypeClass.h>
+#include <New/Type/InsigniaTypeClass.h>
 #include <New/Type/Affiliated/InterceptorTypeClass.h>
 #include <New/Type/Affiliated/PassengerDeletionTypeClass.h>
 #include <New/Type/Affiliated/DroppodTypeClass.h>
 #include <New/Type/Affiliated/TiberiumEaterTypeClass.h>
+#include <New/Type/Affiliated/TintTypeClass.h>
 #include <New/Type/Affiliated/CreateUnitTypeClass.h>
 
 class Matrix3D;
@@ -33,6 +35,8 @@ public:
 		return static_cast<TechnoTypeClass*>(this->GetAttachedObject());
 	}
 
+	DynamicVectorClass<TechnoClass*> Array;
+
 	Valueable<bool> HealthBar_Hide;
 	Valueable<bool> HealthBar_HidePips;
 	Valueable<bool> HealthBar_Permanent;
@@ -40,6 +44,9 @@ public:
 	Valueable<CSFText> UIDescription;
 	Valueable<bool> LowSelectionPriority;
 	Valueable<bool> LowDeployPriority;
+	Valueable<int> TypeCyclePriority;
+	Valueable<bool> HighDeployPriority;
+	ValueableVector<TechnoTypeClass*> DeployForbidTypes;
 	std::vector<PhobosFixedString<0x20>> WeaponGroupAs;
 	Nullable<AffectedHouse> RadarJamHouses;
 	Nullable<int> RadarJamDelay;
@@ -102,6 +109,9 @@ public:
 	Valueable<bool> AutoDeath_TechnosExist_Any;
 	Nullable<bool> AutoDeath_TechnosExist_AllowLimboed;
 	Valueable<AffectedHouse> AutoDeath_TechnosExist_Houses;
+	Valueable<PowerStatus> AutoDeath_PlayerPowerState;
+	Valueable<int> AutoDeath_PlayerMoney_Max;
+	Valueable<int> AutoDeath_PlayerMoney_Min;
 
 	NullableIdx<VocClass> SellSound;
 	NullableIdx<VoxClass> EVA_Sold;
@@ -154,6 +164,7 @@ public:
 	Nullable<bool> OpenTopped_CheckTransportDisableWeapons;
 	Nullable<bool> OpenTopped_DecloakToFire;
 	Nullable<bool> OpenTopped_FireWhileMoving;
+	Nullable<bool> OpenTopped_FireWhileMoving_BasedOnDestination;
 	Nullable<int> OpenTransport_RangeBonus;
 	Nullable<float> OpenTransport_DamageMultiplier;
 	Nullable<bool> OpenTransport_FireWhileMoving;
@@ -166,6 +177,7 @@ public:
 	Nullable<bool> AllowWeaponSelectAgainstWalls;
 
 	Nullable<bool> JumpjetRotateOnCrash;
+	Valueable<int> CrashROT;
 	Nullable<int> ShadowSizeCharacteristicHeight;
 
 	Valueable<CSFText> EnemyUIName;
@@ -208,22 +220,82 @@ public:
 	Nullable<bool> Explodes_KillPassengers;
 	Nullable<bool> DriverKilled_KeptPassengers;
 	Nullable<bool> DriverKilled_KillPassengers;
+	Nullable<AffectedSurvivor> Survivors_ReplaceTagTo;
 	Nullable<int> DeployFireWeapon;
 	Valueable<TargetZoneScanType> TargetZoneScanType;
 
 	Nullable<Leptons> AreaGuardRange;
 	Valueable<Leptons> MaxGuardRange;
 
-	Promotable<SHPStruct*> Insignia;
-	Valueable<Vector3D<int>> InsigniaFrames;
-	Promotable<int> InsigniaFrame;
+	struct InsigniaDataEntry
+	{
+		Valueable<InsigniaTypeClass*> Type;
+		Promotable<SHPStruct*> Shape;
+		CustomPalette Palette;
+		CustomPalette Palette_Rookie;
+		CustomPalette Palette_Veteran;
+		CustomPalette Palette_Elite;
+		Promotable<int> Frame;
+		Valueable<Vector3D<int>> Frames;
+
+		InsigniaDataEntry()
+			: Type { nullptr }
+			, Shape { nullptr }
+			, Palette { CustomPalette::PaletteMode::Temperate }
+			, Palette_Rookie { CustomPalette::PaletteMode::Temperate }
+			, Palette_Veteran { CustomPalette::PaletteMode::Temperate }
+			, Palette_Elite { CustomPalette::PaletteMode::Temperate }
+			, Frame { -1 }
+			, Frames { { -1, -1, -1 } }
+		{ }
+
+		SHPStruct* GetShape(TechnoClass* pTechno) const
+		{
+			const auto pType = this->Type.Get();
+			return (pType ? pType->Shape : this->Shape).Get(pTechno);
+		}
+
+		ConvertClass* GetPalette(Rank rank) const
+		{
+			const auto pType = this->Type.Get();
+			const auto pDefault = (pType ? pType->Palette : this->Palette).GetConvert();
+
+			switch (rank)
+			{
+			case Rank::Elite:
+				return (pType ? pType->Palette_Elite : this->Palette_Elite).GetOrDefaultConvert(pDefault);
+
+			case Rank::Veteran:
+				return (pType ? pType->Palette_Veteran : this->Palette_Veteran).GetOrDefaultConvert(pDefault);
+
+			default:
+				return (pType ? pType->Palette_Rookie : this->Palette_Rookie).GetOrDefaultConvert(pDefault);
+			}
+		}
+
+		int GetFrame(TechnoClass* pTechno) const
+		{
+			const auto pType = this->Type.Get();
+			return (pType ? pType->Frame : this->Frame).Get(pTechno);
+		}
+
+		Vector3D<int> GetFrames() const
+		{
+			return this->Type ? Vector3D<int> {-1, -1, -1} : this->Frames;
+		}
+
+		bool Load(PhobosStreamReader& stm, bool registerForChange);
+		bool Save(PhobosStreamWriter& stm) const;
+
+	private:
+		template <typename T>
+		bool Serialize(T& stm);
+	};
+
+	InsigniaDataEntry InsigniaData;
+	std::vector<InsigniaDataEntry> Insignia_WeaponData;
+	std::vector<InsigniaDataEntry> Insignia_PassengersData;
 	Nullable<bool> Insignia_ShowEnemy;
-	std::vector<Promotable<SHPStruct*>> Insignia_Weapon;
-	std::vector<Promotable<int>> InsigniaFrame_Weapon;
-	std::vector<Valueable<Vector3D<int>>> InsigniaFrames_Weapon;
-	std::vector<Promotable<SHPStruct*>> Insignia_Passengers;
-	std::vector<Promotable<int>> InsigniaFrame_Passengers;
-	std::vector<Valueable<Vector3D<int>>> InsigniaFrames_Passengers;
 
 	Valueable<bool> DigitalDisplay_Disable;
 	ValueableVector<DigitalDisplayTypeClass*> DigitalDisplayTypes;
@@ -248,9 +320,7 @@ public:
 	Valueable<TechnoTypeClass*> Convert_ComputerToHuman;
 	Nullable<bool> Convert_ResetMindControl;
 
-	Nullable<ColorStruct> Tint_Color;
-	Valueable<double> Tint_Intensity;
-	Valueable<AffectedHouse> Tint_VisibleToHouses;
+	std::unique_ptr<TintTypeClass> Tint;
 
 	Valueable<WeaponTypeClass*> RevengeWeapon;
 	Valueable<AffectedHouse> RevengeWeapon_AffectsHouse;
@@ -289,6 +359,8 @@ public:
 	std::bitset<AdditionalAbilityCount> AdditionalEliteAbilities;
 	Nullable<double> VeteranReload;
 	Nullable<double> VeteranEmptyReload;
+	Nullable<double> VeteranRange;
+	Nullable<double> VeteranCritChance;
 
 	Nullable<AnimTypeClass*> Wake;
 	Nullable<AnimTypeClass*> Wake_Grapple;
@@ -386,7 +458,6 @@ public:
 	Vector2D<ThreatType> ThreatTypes;
 	Vector2D<int> CombatDamages;
 
-	ValueableIdx<VocClass> VoiceIFVRepair;
 	ValueableVector<int> VoiceWeaponAttacks;
 	ValueableVector<int> VoiceEliteWeaponAttacks;
 
@@ -423,14 +494,44 @@ public:
 	Nullable<double> ExtraThreatCoefficient_Facing;
 	Nullable<double> ExtraThreatCoefficient_DistanceToLastTarget;
 
+	Nullable<bool> Parasite_AllowWaterExit;
+
 	Nullable<Powerup> DropCrate;
 
 	Valueable<double> Convert_Health_AbovePercent;
 	Valueable<double> Convert_Health_BelowPercent;
 	Nullable<TechnoTypeClass*> Convert_Health;
 
+	Nullable<bool> ExitThroughRoof;
+	Valueable<bool> PsychicDetectable;
+
+	ValueableVector<AnimTypeClass*> CloakAnims;
+	ValueableVector<AnimTypeClass*> DecloakAnims;
+	Nullable<bool> Cloak_KickOutParasite;
+
+	int SubterraneanSpeed;
+	Nullable<int> SubterraneanHeight;
+
+	NullableIdx<VocClass> VoiceEnterGrinder;
+
+	Nullable<AffectedHouse> RevealHouses;
+
+	ValueableVector<int> DefaultToGuardArea_Modes;
+	ValueableVector<int> DefaultToGuardArea_AIModes;
+
+	ValueableVector<int> NoAmmoWeapons;
+	Valueable<bool> NoAmmoWeapons_IgnoreNeverUse;
+
+	Nullable<int> AI_Power;
+	Nullable<bool> AI_Power_AffectedByEnhancers;
+
 	// Ares 0.2
 	Valueable<int> RadarJamRadius;
+	ValueableIdx<VocClass> VoiceIFVRepair;
+
+	// Ares 0.6
+	Valueable<bool> Drain_Local;
+	Valueable<int> Drain_Amount;
 
 	// Ares 0.9
 	Nullable<int> InhibitorRange;
@@ -438,6 +539,7 @@ public:
 
 	// Ares 0.A
 	PhobosFixedString<0x20> GroupAs;
+	ValueableVector<TechnoTypeClass*> InitialPayload_Types;
 
 	// Ares 0.C
 	Valueable<int> NoAmmoWeapon;
@@ -452,6 +554,8 @@ public:
 	Nullable<bool> KeepAlive;
 
 	TechnoTypeExt(TechnoTypeClass* OwnerObject) : ObjectTypeExt(OwnerObject)
+		, Array {}
+
 		, HealthBar_Hide { false }
 		, HealthBar_HidePips { false }
 		, HealthBar_Permanent { false }
@@ -459,6 +563,9 @@ public:
 		, UIDescription {}
 		, LowSelectionPriority { false }
 		, LowDeployPriority { false }
+		, TypeCyclePriority { 0 }
+		, HighDeployPriority { false }
+		, DeployForbidTypes {}
 		, WeaponGroupAs {}
 		, RadarJamHouses {}
 		, RadarJamDelay {}
@@ -535,6 +642,7 @@ public:
 		, OpenTopped_CheckTransportDisableWeapons {}
 		, OpenTopped_DecloakToFire {}
 		, OpenTopped_FireWhileMoving {}
+		, OpenTopped_FireWhileMoving_BasedOnDestination {}
 		, OpenTransport_RangeBonus {}
 		, OpenTransport_DamageMultiplier {}
 		, OpenTransport_FireWhileMoving {}
@@ -545,6 +653,7 @@ public:
 		, NoSecondaryWeaponFallback_AllowAA { false }
 		, AllowWeaponSelectAgainstWalls {}
 		, JumpjetRotateOnCrash {}
+		, CrashROT { -1 }
 		, ShadowSizeCharacteristicHeight { }
 
 		, AutoDeath_Behavior { }
@@ -564,6 +673,9 @@ public:
 		, AutoDeath_TechnosExist_Any { true }
 		, AutoDeath_TechnosExist_AllowLimboed {}
 		, AutoDeath_TechnosExist_Houses { AffectedHouse::Owner }
+		, AutoDeath_PlayerPowerState { PowerStatus::None }
+		, AutoDeath_PlayerMoney_Max { -1 }
+		, AutoDeath_PlayerMoney_Min { -1 }
 
 		, SellSound {}
 		, EVA_Sold {}
@@ -618,22 +730,17 @@ public:
 		, Explodes_KillPassengers {}
 		, DriverKilled_KeptPassengers {}
 		, DriverKilled_KillPassengers {}
+		, Survivors_ReplaceTagTo {}
 		, DeployFireWeapon {}
 		, TargetZoneScanType { TargetZoneScanType::Same }
 
 		, AreaGuardRange {}
 		, MaxGuardRange { Leptons(4096) }
 
-		, Insignia {}
-		, InsigniaFrames { { -1, -1, -1 } }
-		, InsigniaFrame { -1 }
+		, InsigniaData {}
+		, Insignia_WeaponData {}
+		, Insignia_PassengersData {}
 		, Insignia_ShowEnemy {}
-		, Insignia_Weapon {}
-		, InsigniaFrame_Weapon {}
-		, InsigniaFrames_Weapon {}
-		, Insignia_Passengers {}
-		, InsigniaFrame_Passengers {}
-		, InsigniaFrames_Passengers {}
 
 		, DigitalDisplay_Disable { false }
 		, DigitalDisplayTypes {}
@@ -661,9 +768,7 @@ public:
 		, Convert_ComputerToHuman { }
 		, Convert_ResetMindControl {}
 
-		, Tint_Color {}
-		, Tint_Intensity { 0.0 }
-		, Tint_VisibleToHouses { AffectedHouse::All }
+		, Tint {}
 
 		, RevengeWeapon {}
 		, RevengeWeapon_AffectsHouse { AffectedHouse::All }
@@ -702,6 +807,8 @@ public:
 		, AdditionalEliteAbilities {}
 		, VeteranReload {}
 		, VeteranEmptyReload {}
+		, VeteranRange {}
+		, VeteranCritChance {}
 
 		, Wake { }
 		, Wake_Grapple { }
@@ -789,7 +896,6 @@ public:
 		, ThreatTypes { ThreatType::Normal,ThreatType::Normal }
 		, CombatDamages { 0,0 }
 
-		, VoiceIFVRepair { -1 }
 		, VoiceWeaponAttacks {}
 		, VoiceEliteWeaponAttacks {}
 
@@ -823,6 +929,8 @@ public:
 		, ExtraThreatCoefficient_InRangeDistance {}
 		, ExtraThreatCoefficient_Facing {}
 		, ExtraThreatCoefficient_DistanceToLastTarget {}
+			
+		, Parasite_AllowWaterExit {}
 
 		, DropCrate {}
 
@@ -830,20 +938,50 @@ public:
 		, Convert_Health_BelowPercent { -1.0 }
 		, Convert_Health {}
 
+		, PsychicDetectable { true }
+
+		, ExitThroughRoof {}
+
+		, CloakAnims {}
+		, DecloakAnims {}
+		, Cloak_KickOutParasite {}
+
+		, SubterraneanSpeed { -1 }
+		, SubterraneanHeight {}
+
+		, VoiceEnterGrinder {}
+
+		, RevealHouses {}
+
+		, DefaultToGuardArea_Modes {}
+		, DefaultToGuardArea_AIModes {}
+
+		, NoAmmoWeapons {}
+		, NoAmmoWeapons_IgnoreNeverUse { true }
+
+		, AI_Power {}
+		, AI_Power_AffectedByEnhancers {}
+
 		// Ares 0.2
 		, RadarJamRadius { 0 }
+		, VoiceIFVRepair { -1 }
+
+		// Ares 0.6
+		, Drain_Local { false }
+		, Drain_Amount { 0 }
 
 		// Ares 0.9
 		, InhibitorRange {}
 		, DesignatorRange {}
-			
+
 		// Ares 0.A
 		, GroupAs { NONE_STR }
-			
+		, InitialPayload_Types {}
+
 		// Ares 0.C
 		, NoAmmoWeapon { -1 }
 		, NoAmmoAmount { 0 }
-			
+
 		// Ares 2.0
 		, Passengers_BySize { true }
 		, Convert_Deploy { }
@@ -862,6 +1000,7 @@ public:
 	void ApplyTurretOffset(Matrix3D* mtx, double factor = 1.0);
 	void CalculateSpawnerRange();
 	bool IsSecondary(int nWeaponIndex) const;
+	const std::string GetGunnerID(int idx) const;
 
 	int SelectForceWeapon(TechnoClass* pThis, AbstractClass* pTarget) const;
 	int SelectMultiWeapon(TechnoClass* const pThis, AbstractClass* const pTarget) const;
