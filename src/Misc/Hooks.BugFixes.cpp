@@ -1044,7 +1044,8 @@ DEFINE_HOOK(0x5B11DD, MechLocomotionClass_ProcessMoving_SlowdownDistance, 0x9)
 	return distance >= pLinkedTo->GetCurrentSpeed() ? KeepMoving : CloseEnough;
 }
 
-DEFINE_JUMP(LJMP, 0x517FF5, 0x518016); // Warhead with InfDeath=9 versus infantry in air
+// Skip the InfDeath=9 height check without overwriting Ares' resume address at 0x517FF9.
+DEFINE_PATCH(0x518000, 0xEB); // JNE -> JMP to 0x518016
 
 // Fixes docks not repairing docked aircraft unless they enter the dock first e.g just built ones.
 // Also potential edge cases with unusual docking offsets, original had a distance check for 64 leptons which is replaced with IsInAir here.

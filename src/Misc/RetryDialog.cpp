@@ -5,6 +5,7 @@
 #include <CCToolTip.h>
 #include <GameOptionsClass.h>
 #include <EvadeClass.h>
+#include <Unsorted.h>
 
 namespace RetryDialogFlag
 {
@@ -46,7 +47,6 @@ DEFINE_HOOK(0x686092, DoLose_RetryDialogForCampaigns, 0x7)
 			if (!bIsAboutToLoad)
 				continue;
 
-			ThemeClass::Instance.Stop();
 			break;
 		}
 
@@ -70,17 +70,29 @@ DEFINE_HOOK(0x558F4E, LoadOptionClass_Dialog_CenterListBox, 0x5)
 		GET(HWND, hListBox, EAX);
 		GET(HWND, hDialog, EDI);
 
-		HWND hLoadButton = GetDlgItem(hDialog, 1039);
+		HWND hLoadButton = Imports::GetDlgItem(hDialog, 1039);
 
+		// The coordinate space GetWindowRect returns in is not guaranteed: DirectDraw
+		// wrappers such as cnc-ddraw may replace it, and do not necessarily do so in
+		// the same way for every entry point. Subtracting the dialog origin cancels
+		// the shared coordinate offset.
+		// Dialog 0xB7 has no border or caption, so its window origin coincides
+		// with its client origin.
 		RECT buttonRect;
-		GetWindowRect(hLoadButton, &buttonRect);
+		RECT dialogRect;
+
+		if (!Imports::GetWindowRect(hLoadButton, &buttonRect))
+			return 0;
+
+		if (!Imports::GetWindowRect(hDialog, &dialogRect))
+			return 0;
 
 		float scaleX = static_cast<float>(buttonRect.right - buttonRect.left) / 108;
 		float scaleY = static_cast<float>(buttonRect.bottom - buttonRect.top) / 22;
-		int X = buttonRect.left - static_cast<int>(346 * scaleX);
-		int Y = buttonRect.top - static_cast<int>(44 * scaleY);
+		int X = (buttonRect.left - dialogRect.left) - static_cast<int>(346 * scaleX);
+		int Y = (buttonRect.top - dialogRect.top) - static_cast<int>(44 * scaleY);
 
-		SetWindowPos(hListBox, NULL, X, Y, NULL, NULL, SWP_NOSIZE | SWP_NOZORDER);
+		Imports::SetWindowPos(hListBox, NULL, X, Y, NULL, NULL, SWP_NOSIZE | SWP_NOZORDER);
 	}
 
 	return 0;

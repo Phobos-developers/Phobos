@@ -403,6 +403,7 @@ DEFINE_HOOK(0x67E685, LoadGame_PostSwizzle_Phobos, 0x5)
 	// with the restored extensions in place, the owners left over are the objects the
 	// game created itself while loading; they get their extensions now
 	PhobosTypeRegistry::AllocatePendingExtensions();
+	ScenarioLightingState::Restore();
 	return 0;
 }
 

@@ -28,6 +28,15 @@ DEFINE_HOOK(0x4696CE, BulletClass_Detonate_ImbueLocomotor, 0x6)
 
 	GET(BulletClass* const, pBullet, ESI);
 	GET(FootClass* const, pTarget, EDI);
+	const auto pTargetUnit = abstract_cast<UnitClass*, true>(pTarget);
+
+	if (pTargetUnit
+		&& (pTargetUnit->Deploying || pTargetUnit->Undeploying || (pTargetUnit->Type->IsSimpleDeployer && pTargetUnit->CurrentMission == Mission::Unload)))
+		return SkipGameCode;
+
+	if (pTarget->GetTechnoType()->JumpJet && pTarget->Locomotor && pTarget->Locomotor->Is_Moving_Now())
+		return SkipGameCode;
+
 	const auto pWH = pBullet->WH;
 
 	WarheadTypeExt::LocomotorWarhead = pWH;
