@@ -138,35 +138,50 @@ DEFINE_HOOK(0x6F683C, TechnoClass_DrawHealthBar_Units, 0x7)
 
 int GetPipCount(double healthPercent, int maxCount)
 {
-	int pipCount = (int)std::floor(healthPercent * maxCount);
-	double healthPercentPerPip = 1.0 / maxCount;
-	double lastPipHealthPercent = healthPercent - healthPercentPerPip * pipCount;
-	int lastPipPercent = (int)(std::round(100 * (lastPipHealthPercent / healthPercentPerPip)));
-	if (lastPipPercent >= 25)
-		pipCount += 1;
-	return std::clamp(pipCount, 0, maxCount);
+	if (maxCount <= 0)
+		return 0;
+
+	const double pipCount = healthPercent * maxCount;
+	// floor(100 * N + 0.5) >= 25 can be derived into N >= 0.245, so floor(x) + (N >= 0.245) == floor(x + 0.755)
+	return static_cast<int>(std::clamp(pipCount + 0.755, 0.0, static_cast<double>(maxCount)));
+
+	// Original logic, which can be simplified to the logic above
+	// int pipCount = (int)std::floor(healthPercent * maxCount);
+	// const double healthPercentPerPip = 1.0 / maxCount;
+	// const double lastPipHealthPercent = healthPercent - healthPercentPerPip * pipCount;
+	// const int lastPipPercent = (int)(std::round(100 * (lastPipHealthPercent / healthPercentPerPip)));
 }
 
 BlitterFlags GetTranslucency(double healthPercent, int maxCount)
 {
-	double healthPercentPerPip = 1.0 / maxCount;
-	double pipHealthPercent = healthPercent - healthPercentPerPip * (GetPipCount(healthPercent, maxCount) - 1);
-	pipHealthPercent = std::clamp(pipHealthPercent, 0.0, healthPercentPerPip);
-	int pipPercent = (int)(std::round(100 * (pipHealthPercent / healthPercentPerPip)));
-	BlitterFlags flags = BlitterFlags::None;
+	if (maxCount <= 0)
+		return BlitterFlags::None;
 
-	if (pipPercent == 100)
-		flags |= BlitterFlags::None;
-	else if (pipPercent >= 75)
-		flags |= BlitterFlags::TransLucent25;
-	else if (pipPercent >= 50)
-		flags |= BlitterFlags::TransLucent50;
-	else if (pipPercent >= 25)
-		flags |= BlitterFlags::TransLucent75;
-	else
-		Debug::Log("Health bar pip drawing translucency calculation incorrect.\n");
+	const double pipCount = healthPercent * maxCount;
 
-	return flags;
+	if (pipCount >= maxCount)
+		return BlitterFlags::None;
+
+	// floor(100 * N + 0.5) >= 25 can be derived into N >= 0.245, so floor(x) + (N >= 0.245) == floor(x + 0.755)
+	const double bound = pipCount + 0.755;
+	const double pipFraction = bound - std::floor(bound);
+
+	// Original logic, which can be simplified to the logic above
+	// const double healthPercentPerPip = 1.0 / maxCount;
+	// double pipHealthPercent = healthPercent - healthPercentPerPip * (GetPipCount(healthPercent, maxCount) - 1);
+	// pipHealthPercent = std::clamp(pipHealthPercent, 0.0, healthPercentPerPip);
+	// const int pipPercent = (int)(std::round(100 * (pipHealthPercent / healthPercentPerPip)));
+
+	if (pipFraction >= 0.75)
+		return BlitterFlags::None;
+
+	if (pipFraction >= 0.5)
+		return BlitterFlags::TransLucent25;
+
+	if (pipFraction >= 0.25)
+		return BlitterFlags::TransLucent50;
+
+	return BlitterFlags::TransLucent75;
 }
 
 DEFINE_HOOK(0x6F6604, TechnoClass_DrawHealthBar_PipCount1, 0x6)
@@ -177,7 +192,7 @@ DEFINE_HOOK(0x6F6604, TechnoClass_DrawHealthBar_PipCount1, 0x6)
 	GET(TechnoClass* const, pThis, ESI);
 	GET(const int, maxCount, EBX);
 
-	int pipCount = GetPipCount(pThis->GetHealthPercentage(), maxCount);
+	const int pipCount = GetPipCount(pThis->GetHealthPercentage(), maxCount);
 	R->EBP(pipCount);
 	R->Stack(STACK_OFFSET(0x4C, -0x3C), pipCount);
 	return 0;
@@ -191,7 +206,7 @@ DEFINE_HOOK(0x6F69A7, TechnoClass_DrawHealthBar_PipCount2, 0xA)
 	GET(TechnoClass* const, pThis, ESI);
 	GET(const int, maxCount, EBX);
 
-	int pipCount = GetPipCount(pThis->GetHealthPercentage(), maxCount);
+	const int pipCount = GetPipCount(pThis->GetHealthPercentage(), maxCount);
 	R->Stack(STACK_OFFSET(0x4C, 0x4), pipCount);
 	return 0;
 }
@@ -203,11 +218,12 @@ DEFINE_HOOK(0x6F66A1, TechnoClass_DrawHealthBar_DrawPip1, 0x5)
 
 	GET(TechnoClass* const, pThis, ESI);
 	GET(const int, maxCount, EBX);
-	GET_STACK(int, pipIdx, STACK_OFFSET(0x74, -0x34));
+	GET_STACK(const int, pipIdx, STACK_OFFSET(0x74, -0x34));
 	REF_STACK(BlitterFlags, flags, 0);
 
 	if (pipIdx == 1)
 		flags |= GetTranslucency(pThis->GetHealthPercentage(), maxCount);
+
 	return 0;
 }
 
@@ -220,8 +236,8 @@ DEFINE_HOOK(0x6F6A31, TechnoClass_DrawHealthBar_DrawPip2, 0x5)
 	GET(const int, pipIdx, EBX);
 	REF_STACK(BlitterFlags, flags, 0);
 
-	double healthPercent = pThis->GetHealthPercentage();
-	int maxCount = pThis->WhatAmI() == AbstractType::Infantry ? 8 : 17;
+	const double healthPercent = pThis->GetHealthPercentage();
+	const int maxCount = pThis->WhatAmI() == AbstractType::Infantry ? 8 : 17;
 
 	if (pipIdx == GetPipCount(healthPercent, maxCount) - 1)
 		flags |= GetTranslucency(healthPercent, maxCount);
