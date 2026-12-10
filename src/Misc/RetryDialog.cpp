@@ -12,6 +12,12 @@ namespace RetryDialogFlag
 	bool IsCalledFromRetryDialog = false;
 }
 
+// Use direct references instead of Imports:: reference objects to avoid the
+// deprecated implicit conversion (C4996).
+DEFINE_REFERENCE(Imports::FP_GetDlgItem const, GetDlgItem_Import, 0x7E14A8);
+DEFINE_REFERENCE(Imports::FP_GetWindowRect const, GetWindowRect_Import, 0x7E13BC);
+DEFINE_REFERENCE(Imports::FP_SetWindowPos const, SetWindowPos_Import, 0x7E13F0);
+
 DEFINE_HOOK(0x686092, DoLose_RetryDialogForCampaigns, 0x7)
 {
 	enum { OK = 0x6860F6, Cancel = 0x6860EE, LoadGame = 0x686231 };
@@ -70,7 +76,7 @@ DEFINE_HOOK(0x558F4E, LoadOptionClass_Dialog_CenterListBox, 0x5)
 		GET(HWND, hListBox, EAX);
 		GET(HWND, hDialog, EDI);
 
-		HWND hLoadButton = Imports::GetDlgItem(hDialog, 1039);
+		HWND hLoadButton = GetDlgItem_Import(hDialog, 1039);
 
 		// The coordinate space GetWindowRect returns in is not guaranteed: DirectDraw
 		// wrappers such as cnc-ddraw may replace it, and do not necessarily do so in
@@ -81,10 +87,10 @@ DEFINE_HOOK(0x558F4E, LoadOptionClass_Dialog_CenterListBox, 0x5)
 		RECT buttonRect;
 		RECT dialogRect;
 
-		if (!Imports::GetWindowRect(hLoadButton, &buttonRect))
+		if (!GetWindowRect_Import(hLoadButton, &buttonRect))
 			return 0;
 
-		if (!Imports::GetWindowRect(hDialog, &dialogRect))
+		if (!GetWindowRect_Import(hDialog, &dialogRect))
 			return 0;
 
 		float scaleX = static_cast<float>(buttonRect.right - buttonRect.left) / 108;
@@ -92,7 +98,7 @@ DEFINE_HOOK(0x558F4E, LoadOptionClass_Dialog_CenterListBox, 0x5)
 		int X = (buttonRect.left - dialogRect.left) - static_cast<int>(346 * scaleX);
 		int Y = (buttonRect.top - dialogRect.top) - static_cast<int>(44 * scaleY);
 
-		Imports::SetWindowPos(hListBox, NULL, X, Y, NULL, NULL, SWP_NOSIZE | SWP_NOZORDER);
+		SetWindowPos_Import(hListBox, NULL, X, Y, NULL, NULL, SWP_NOSIZE | SWP_NOZORDER);
 	}
 
 	return 0;
