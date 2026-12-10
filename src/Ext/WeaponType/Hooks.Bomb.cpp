@@ -53,6 +53,7 @@ DEFINE_HOOK(0x438D44, BombListClass_AI_Visibility, 0x5)
 		visibility = RulesExt::Global()->IvanBomb_Visibility;
 
 	bool visible = false;
+	const auto coord = pBomb->Target->GetCoords();
 
 	if (EnumFunctions::CanTargetHouse(visibility, pBomb->OwnerHouse, pCurrent)
 		|| std::ranges::any_of(pBombList->Detectors, [=](TechnoClass* pDetector)
@@ -61,7 +62,7 @@ DEFINE_HOOK(0x438D44, BombListClass_AI_Visibility, 0x5)
 				return false;
 
 			const int sight = pDetector->GetTechnoType()->BombSight * Unsorted::LeptonsPerCell;
-			return pDetector->GetCoords().DistanceFromSquared(pBomb->Target->GetCoords()) <= static_cast<double>(sight) * sight;
+			return pDetector->GetCoords().DistanceFromSquared(coord) <= static_cast<double>(sight) * sight;
 		})
 	)
 	{
