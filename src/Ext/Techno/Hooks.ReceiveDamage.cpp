@@ -381,11 +381,14 @@ DEFINE_HOOK(0x702050, TechnoClass_ReceiveDamage_AttachEffectExpireWeapon, 0x6)
 		}
 	}
 
-	auto const coords = pThis->GetCoords();
-
-	for (auto const& info : expireWeapons)
+	if (expireWeapons.size() > 0)
 	{
-		WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pThis);
+		auto const coords = pThis->GetCoords();
+
+		for (auto const& info : expireWeapons)
+		{
+			WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pThis);
+		}
 	}
 
 	return 0;

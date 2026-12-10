@@ -626,23 +626,24 @@ DEFINE_HOOK(0x6FE352, TechnoClass_FirepowerMultiplier, 0x8)       // TechnoClass
 
 static bool __fastcall IsAlly_Wrapper(HouseClass* pTechnoOwner, void* _, HouseClass* pCurrentPlayer)
 {
-	return pCurrentPlayer->IsObserver() || pTechnoOwner->IsAlliedWith(pCurrentPlayer) || (RulesExt::Global()->DisguiseBlinkingVisibility & AffectedHouse::Enemies) != AffectedHouse::None;
+	return pCurrentPlayer->IsObserver() || pTechnoOwner->IsAlliedWith(pCurrentPlayer)
+		|| (HouseTypeExt::Fetch(pTechnoOwner->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility) & AffectedHouse::Enemies) != AffectedHouse::None;
 }
 
 static bool __fastcall IsControlledByCurrentPlayer_Wrapper(HouseClass* pThis)
 {
-	HouseClass* pCurrent = HouseClass::CurrentPlayer;
-	const AffectedHouse visibilityFlags = RulesExt::Global()->DisguiseBlinkingVisibility;
+	const auto pCurrent = HouseClass::CurrentPlayer;
+	const auto visibilityFlags = HouseTypeExt::Fetch(pThis->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility);
 
 	if (SessionClass::IsCampaign() && (pThis->IsHumanPlayer || pThis->IsInPlayerControl))
 	{
-		if ((visibilityFlags & AffectedHouse::Allies) != AffectedHouse::None && pCurrent->IsAlliedWith(pThis))
+		if ((visibilityFlags & AffectedHouse::Allies) != AffectedHouse::None && pThis->IsAlliedWith(pCurrent))
 			return true;
 
 		return (visibilityFlags & AffectedHouse::Owner) != AffectedHouse::None;
 	}
 
-	return pCurrent->IsObserver() || EnumFunctions::CanTargetHouse(visibilityFlags, pCurrent, pThis);
+	return pCurrent->IsObserver() || EnumFunctions::CanTargetHouse(visibilityFlags, pThis, pCurrent);
 }
 
 DEFINE_FUNCTION_JUMP(CALL, 0x4DEDD2, IsAlly_Wrapper);                      // FootClass_GetImage
@@ -954,8 +955,8 @@ DEFINE_HOOK(0x6298CC, ParasiteClass_AI_GrippleAnim, 0x5)
 
 	GET_STACK(WarheadTypeClass*, pWarhead, STACK_OFFSET(0x68, -0x4C));
 	const auto pWHExt = WarheadTypeExt::Fetch(pWarhead);
-
-	R->EAX(pWHExt->Parasite_GrappleAnim.Get(RulesExt::Global()->Parasite_GrappleAnim.isset() ? RulesExt::Global()->Parasite_GrappleAnim.Get() : AnimTypeClass::FindIndex("SQDG")));
+	static const int defaultGrappleAnim = AnimTypeClass::FindIndex("SQDG"); // Resolve it only once
+	R->EAX(pWHExt->Parasite_GrappleAnim.Get(RulesExt::Global()->Parasite_GrappleAnim.Get(defaultGrappleAnim)));
 	return SkipGameCode;
 }
 
@@ -2553,8 +2554,8 @@ DEFINE_HOOK(0x70AF22, TechnoClass_RevealHouses, 0x6)		// TechnoClass::See
 		auto const pTypeExt = TechnoExt::Fetch(pTechno)->TypeExtData;
 		auto const pHouseTypeExt = HouseTypeExt::Fetch(pHouse->Type);
 
-		const AffectedHouse affectHouses = pTypeExt->RevealHouses.Get(pHouseTypeExt->RevealHouses.Get(RulesExt::Global()->RevealHouses));
-		canShow = EnumFunctions::CanTargetHouse(affectHouses, pHouse, pPlayer);
+		auto const visibleToHouses = pTypeExt->RevealHouses.Get(pHouseTypeExt->RevealHouses.Get(RulesExt::Global()->RevealHouses));
+		canShow = EnumFunctions::CanTargetHouse(visibleToHouses, pHouse, pPlayer);
 	}
 
 	switch (address)

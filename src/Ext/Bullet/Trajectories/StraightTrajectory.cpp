@@ -265,7 +265,7 @@ void StraightTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 	// TODO If I could calculate this before firing, perhaps it can solve the problem of one frame delay and not so correct turret orientation.
 	if (pType->LeadTimeCalculate)
 	{
-		if (const auto pTarget = pBullet->Target)
+		if (const auto pTarget = abstract_cast<FootClass*>(pBullet->Target))
 		{
 			theTargetCoords = pTarget->GetCoords();
 			theSourceCoords = pBullet->Location;

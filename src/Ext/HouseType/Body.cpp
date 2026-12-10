@@ -25,6 +25,7 @@ void HouseTypeExt::LoadFromINIFile(CCINIClass* pINI)
 	this->Crew.Read<true>(exINI, pSection, "Crew");
 
 	this->RevealHouses.Read<false, true>(exINI, pSection, "RevealHouses");
+	this->DisguiseBlinkingVisibility.Read<false, true>(exINI, pSection, "DisguiseBlinkingVisibility");
 
 	this->Academy_AllowCountryFilter.Read(exINI, pSection, "Academy.AllowCountryFilter");
 }
@@ -38,6 +39,7 @@ void HouseTypeExt::Serialize(T& Stm)
 		.Process(this->AttachEffects_AttachOnOwnerChange)
 		.Process(this->Crew)
 		.Process(this->RevealHouses)
+		.Process(this->DisguiseBlinkingVisibility)
 		.Process(this->Academy_AllowCountryFilter)
 		;
 }

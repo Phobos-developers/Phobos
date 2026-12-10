@@ -1207,7 +1207,7 @@ bool __fastcall TechnoExt::ApplyKillDriver(TechnoClass** pData, void*, HouseClas
 	pThis->SetDestination(nullptr, false);
 
 	// Thank you to NetsuNegi for the guidance.
-	if (!pThis->IsAttackedByLocomotor)
+	if (!pThis->LocomotorSource)
 		pThis->StopMoving();
 
 	auto pTag = pThis->AttachedTag;
@@ -1307,6 +1307,84 @@ Mission TechnoExt::DriverKilledMission(TechnoClass* pThis, Mission mission)
 	// After the driver is killed, the vehicle will no longer perform any missions other than `Harmless`.
 	return TechnoExt::DriverKilled(pThis) ? Mission::Harmless : mission;
 }
+
+#pragma region SelfHealHelper
+
+namespace
+{
+	int CalculateSelfHealCount(HouseClass* pOwner, bool infantryHeal)
+	{
+		auto const pRules = RulesExt::Global();
+		const bool hasCap = infantryHeal ? pRules->InfantryGainSelfHealCap.isset() : pRules->UnitsGainSelfHealCap.isset();
+		const int cap = std::max(infantryHeal ? pRules->InfantryGainSelfHealCap.Get() : pRules->UnitsGainSelfHealCap.Get(), 1);
+
+		auto healCount = [infantryHeal](HouseClass* pHouse)
+			{
+				return infantryHeal ? pHouse->InfantrySelfHeal : pHouse->UnitsSelfHeal;
+			};
+
+		int count = healCount(pOwner);
+
+		if (hasCap && count >= cap)
+			return cap;
+
+		const bool isCampaign = SessionClass::IsCampaign();
+		const bool fromPlayer = pRules->GainSelfHealFromPlayerControl && isCampaign && (pOwner->IsHumanPlayer || pOwner->IsInPlayerControl);
+		const bool fromAllies = pRules->GainSelfHealFromAllies;
+
+		if (fromPlayer || fromAllies)
+		{
+			auto checkHouse = [fromPlayer, fromAllies, isCampaign, pOwner](HouseClass* pHouse)
+				{
+					if (pHouse == pOwner)
+						return false;
+
+					return (fromPlayer && (pHouse->IsHumanPlayer || pHouse->IsInPlayerControl))
+						|| (fromAllies && (!isCampaign || (!pHouse->IsHumanPlayer && !pHouse->IsInPlayerControl)) && pHouse->IsAlliedWith(pOwner));
+				};
+
+			for (auto const pHouse : HouseClass::Array)
+			{
+				if (checkHouse(pHouse))
+				{
+					count += healCount(pHouse);
+
+					if (hasCap && count >= cap)
+						return cap;
+				}
+			}
+		}
+
+		return count;
+	}
+}
+
+int TechnoExt::GetSelfHealCount(HouseClass* pOwner, bool infantryHeal)
+{
+	static int cachedFrame = -1;
+	static std::vector<int> cachedCounts[2];
+	const int houseCount = HouseClass::Array.Count;
+	const int houseIndex = pOwner->ArrayIndex;
+
+	if (cachedFrame != Unsorted::CurrentFrame || static_cast<int>(cachedCounts[0].size()) != houseCount)
+	{
+		cachedFrame = Unsorted::CurrentFrame;
+		cachedCounts[0].assign(houseCount, -1);
+		cachedCounts[1].assign(houseCount, -1);
+	}
+
+	if (houseIndex < 0 || houseIndex >= houseCount || HouseClass::Array[houseIndex] != pOwner)
+		return CalculateSelfHealCount(pOwner, infantryHeal);
+
+	int& count = cachedCounts[infantryHeal ? 1 : 0][houseIndex];
+
+	if (count < 0)
+		count = CalculateSelfHealCount(pOwner, infantryHeal);
+
+	return count;
+}
+
+#pragma endregion
 
 // =============================
 // load / save
