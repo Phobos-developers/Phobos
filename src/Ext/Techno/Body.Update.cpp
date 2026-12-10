@@ -684,55 +684,10 @@ void TechnoExt::ApplyGainedSelfHeal(TechnoClass* pThis)
 
 		int amount = 0;
 
-		auto countSelfHealing = [pThis](const bool infantryHeal)
-			{
-				auto const pOwner = pThis->Owner;
-				const bool hasCap = infantryHeal ? RulesExt::Global()->InfantryGainSelfHealCap.isset() : RulesExt::Global()->UnitsGainSelfHealCap.isset();
-				const int cap = std::max(infantryHeal ? RulesExt::Global()->InfantryGainSelfHealCap.Get() : RulesExt::Global()->UnitsGainSelfHealCap.Get(), 1);
-
-				auto healCount = [infantryHeal](HouseClass* pHouse)
-					{
-						return (infantryHeal ? pHouse->InfantrySelfHeal : pHouse->UnitsSelfHeal);
-					};
-				int count = healCount(pOwner);
-
-				if (hasCap && count >= cap)
-					return cap;
-
-				const bool isCampaign = SessionClass::IsCampaign();
-				const bool fromPlayer = RulesExt::Global()->GainSelfHealFromPlayerControl && isCampaign && (pOwner->IsHumanPlayer || pOwner->IsInPlayerControl);
-				const bool fromAllies = RulesExt::Global()->GainSelfHealFromAllies;
-
-				if (fromPlayer || fromAllies)
-				{
-					auto checkHouse = [fromPlayer, fromAllies, isCampaign, pOwner](HouseClass* pHouse)
-						{
-							if (pHouse == pOwner)
-								return false;
-
-							return (fromPlayer && (pHouse->IsHumanPlayer || pHouse->IsInPlayerControl)) // pHouse->IsControlledByCurrentPlayer()
-								|| (fromAllies && (!isCampaign || (!pHouse->IsHumanPlayer && !pHouse->IsInPlayerControl)) && pHouse->IsAlliedWith(pOwner));
-						};
-
-					for (auto const pHouse : HouseClass::Array)
-					{
-						if (checkHouse(pHouse))
-						{
-							count += healCount(pHouse);
-
-							if (hasCap && count >= cap)
-								return cap;
-						}
-					}
-				}
-
-				return count;
-			};
-
 		if (selfHealType == SelfHealGainType::Infantry)
-			amount = RulesClass::Instance->SelfHealInfantryAmount * countSelfHealing(true);
+			amount = RulesClass::Instance->SelfHealInfantryAmount * GetSelfHealCount(pThis->Owner, true);
 		else
-			amount = RulesClass::Instance->SelfHealUnitAmount * countSelfHealing(false);
+			amount = RulesClass::Instance->SelfHealUnitAmount * GetSelfHealCount(pThis->Owner, false);
 
 		if (amount)
 		{

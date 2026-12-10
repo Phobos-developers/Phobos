@@ -23,50 +23,13 @@ void TechnoExt::DrawSelfHealPips(TechnoClass* pThis, Point2D* pLocation, Rectang
 	auto const pType = pTypeExt->OwnerObject();
 	const bool isOrganic = (whatAmI == AbstractType::Infantry || (pType->Organic && whatAmI == AbstractType::Unit));
 
-	auto hasSelfHeal = [pThis](const bool infantryHeal)
-		{
-			auto const pOwner = pThis->Owner;
-
-			auto haveHeal = [infantryHeal](HouseClass* pHouse)
-				{
-					return (infantryHeal ? pHouse->InfantrySelfHeal > 0 : pHouse->UnitsSelfHeal > 0);
-				};
-
-			if (haveHeal(pOwner))
-				return true;
-
-			const bool isCampaign = SessionClass::IsCampaign();
-			const bool fromPlayer = RulesExt::Global()->GainSelfHealFromPlayerControl && isCampaign && (pOwner->IsHumanPlayer || pOwner->IsInPlayerControl);
-			const bool fromAllies = RulesExt::Global()->GainSelfHealFromAllies;
-
-			if (fromPlayer || fromAllies)
-			{
-				auto checkHouse = [fromPlayer, fromAllies, isCampaign, pOwner](HouseClass* pHouse)
-					{
-						if (pHouse == pOwner)
-							return false;
-
-						return (fromPlayer && (pHouse->IsHumanPlayer || pHouse->IsInPlayerControl)) // pHouse->IsControlledByCurrentPlayer()
-							|| (fromAllies && (!isCampaign || (!pHouse->IsHumanPlayer && !pHouse->IsInPlayerControl)) && pHouse->IsAlliedWith(pOwner));
-					};
-
-				for (auto const pHouse : HouseClass::Array)
-				{
-					if (checkHouse(pHouse) && haveHeal(pHouse))
-						return true;
-				}
-			}
-
-			return false;
-		};
-
-	if ((hasInfantrySelfHeal || (isOrganic && !hasUnitSelfHeal)) && hasSelfHeal(true))
+	if ((hasInfantrySelfHeal || (isOrganic && !hasUnitSelfHeal)) && TechnoExt::GetSelfHealCount(pThis->Owner, true) > 0)
 	{
 		drawPip = true;
 		selfHealFrames = RulesClass::Instance->SelfHealInfantryFrames;
 		isInfantryHeal = true;
 	}
-	else if ((hasUnitSelfHeal || (whatAmI == AbstractType::Unit && !isOrganic)) && hasSelfHeal(false))
+	else if ((hasUnitSelfHeal || (whatAmI == AbstractType::Unit && !isOrganic)) && TechnoExt::GetSelfHealCount(pThis->Owner, false) > 0)
 	{
 		drawPip = true;
 		selfHealFrames = RulesClass::Instance->SelfHealUnitFrames;
