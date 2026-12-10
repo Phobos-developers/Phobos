@@ -127,7 +127,9 @@ DEFINE_HOOK(0x43FB23, BuildingClass_AI_Radiation, 0x5)
 	if (pBuilding->Type->ImmuneToRadiation || pBuilding->InLimbo || pBuilding->IsBeingWarpedOut() || pBuilding->TemporalTargetingMe)
 		return 0;
 
-	if (RulesExt::Global()->UseGlobalRadApplicationDelay)
+	const bool globalDelay = RulesExt::Global()->UseGlobalRadApplicationDelay;
+
+	if (globalDelay)
 	{
 		const int delay = RulesExt::Global()->RadApplicationDelay_Building;
 
@@ -174,7 +176,7 @@ DEFINE_HOOK(0x43FB23, BuildingClass_AI_Radiation, 0x5)
 			if (!pRadType->GetWarhead())
 				continue;
 
-			if (!RulesExt::Global()->UseGlobalRadApplicationDelay)
+			if (!globalDelay)
 			{
 				const int delay = pRadType->GetBuildingApplicationDelay();
 
@@ -253,10 +255,10 @@ DEFINE_HOOK(0x4DA59F, FootClass_AI_Radiation, 0x0)
 	enum { Continue = 0x4DA63B, ReturnFromFunction = 0x4DAF00 };
 
 	GET(FootClass* const, pFoot, ESI);
+	const bool globalDelay = RulesExt::Global()->UseGlobalRadApplicationDelay;
 
 	if (pFoot->IsInPlayfield && !pFoot->TemporalTargetingMe
-		&& (!RulesExt::Global()->UseGlobalRadApplicationDelay
-			|| Unsorted::CurrentFrame % RulesClass::Instance->RadApplicationDelay == 0))
+		&& (!globalDelay || Unsorted::CurrentFrame % RulesClass::Instance->RadApplicationDelay == 0))
 	{
 		const auto pCell = pFoot->GetCell();
 		const auto pCellExt = CellExt::Fetch(pCell);
@@ -283,7 +285,7 @@ DEFINE_HOOK(0x4DA59F, FootClass_AI_Radiation, 0x0)
 			if (!pRadType->GetWarhead())
 				continue;
 
-			if (!RulesExt::Global()->UseGlobalRadApplicationDelay)
+			if (!globalDelay)
 			{
 				const int delay = pRadType->GetApplicationDelay();
 

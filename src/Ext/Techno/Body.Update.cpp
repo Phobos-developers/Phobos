@@ -70,13 +70,15 @@ void TechnoExt::ApplyInterceptor()
 	const auto pWeapon = pThis->GetWeapon(pInterceptorType->Weapon)->WeaponType; // Interceptor weapon is always fixed
 	const auto pWH = pWeapon->Warhead;
 	const auto pOwner = pThis->Owner;
+	const bool defaultInterceptable = RulesExt::Global()->ProjectileInterceptable;
+	const bool defaultCylindrical = RulesExt::Global()->Interceptor_GuardRange_IsCylindrical;
 
 	for (auto const pBullet : BulletClass::Array)
 	{
 		const auto pBulletExt = BulletExt::Fetch(pBullet);
 		const auto pBulletTypeExt = pBulletExt->TypeExtData;
 
-		if (!pBulletTypeExt->Interceptable.Get(RulesExt::Global()->ProjectileInterceptable) || pBullet->SpawnNextAnim)
+		if (!pBulletTypeExt->Interceptable.Get(defaultInterceptable) || pBullet->SpawnNextAnim)
 			continue;
 
 		const bool isTargetedOrLocked = static_cast<bool>(pBulletExt->InterceptedStatus & (InterceptedStatus::Targeted | InterceptedStatus::Locked));
@@ -87,7 +89,7 @@ void TechnoExt::ApplyInterceptor()
 
 		auto bulletLoc = pBullet->Location;
 
-		if (pInterceptorType->GuardRange_IsCylindrical.Get(RulesExt::Global()->Interceptor_GuardRange_IsCylindrical))
+		if (pInterceptorType->GuardRange_IsCylindrical.Get(defaultCylindrical))
 			bulletLoc.Z = location.Z;
 
 		const auto distanceSq = bulletLoc.DistanceFromSquared(location);
@@ -1010,11 +1012,14 @@ void TechnoExt::UpdateAttachEffects()
 	if (requiresUpdateAnim)
 		this->UpdateAEAnimDrawingLogic();
 
-	auto const coords = pThis->GetCoords();
-
-	for (auto const& info : expireWeapons)
+	if (expireWeapons.size() > 0)
 	{
-		WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pThis);
+		auto const coords = pThis->GetCoords();
+
+		for (auto const& info : expireWeapons)
+		{
+			WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pThis);
+		}
 	}
 }
 
@@ -1056,13 +1061,6 @@ void TechnoExt::UpdateSelfOwnedAttachEffects()
 		}
 	}
 
-	auto const coords = pThis->GetCoords();
-
-	for (auto const& info : expireWeapons)
-	{
-		WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pThis);
-	}
-
 	if (requiresRecalc)
 		this->RecalculateStatMultipliers();
 
@@ -1071,6 +1069,17 @@ void TechnoExt::UpdateSelfOwnedAttachEffects()
 
 	// Add new ones.
 	AttachEffectClass::Attach(pThis, pThis->Owner, pThis, pThis, pTypeExt->AttachEffects, true, true);
+
+	// Handle ExpiredWeapon at last to cover the new AE stats
+	if (expireWeapons.size() > 0)
+	{
+		auto const coords = pThis->GetCoords();
+
+		for (auto const& info : expireWeapons)
+		{
+			WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pThis);
+		}
+	}
 }
 
 // Updates CumulativeAnimations AE's on techno.

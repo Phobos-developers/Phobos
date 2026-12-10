@@ -218,23 +218,25 @@ void TechnoExt::DrawInsignia(TechnoClass* pThis, Point2D* pLocation, RectangleSt
 
 	if (frameIndex != -1 && pShapeFile)
 	{
+		auto const pRules = RulesExt::Global();
+
 		switch (pThis->WhatAmI())
 		{
 		case AbstractType::Infantry:
-			offset += RulesExt::Global()->DrawInsignia_AdjustPos_Infantry;
+			offset += pRules->DrawInsignia_AdjustPos_Infantry;
 			break;
 		case AbstractType::Building:
-			if (RulesExt::Global()->DrawInsignia_AdjustPos_BuildingsAnchor.isset())
-				offset = GetBuildingSelectBracketPosition(pThis, pTechnoType, RulesExt::Global()->DrawInsignia_AdjustPos_BuildingsAnchor) + RulesExt::Global()->DrawInsignia_AdjustPos_Buildings;
+			if (pRules->DrawInsignia_AdjustPos_BuildingsAnchor.isset())
+				offset = GetBuildingSelectBracketPosition(pThis, pTechnoType, pRules->DrawInsignia_AdjustPos_BuildingsAnchor) + pRules->DrawInsignia_AdjustPos_Buildings;
 			else
-				offset += RulesExt::Global()->DrawInsignia_AdjustPos_Buildings;
+				offset += pRules->DrawInsignia_AdjustPos_Buildings;
 			break;
 		default:
-			offset += RulesExt::Global()->DrawInsignia_AdjustPos_Units;
+			offset += pRules->DrawInsignia_AdjustPos_Units;
 			break;
 		}
 
-		offset.Y += RulesExt::Global()->DrawInsignia_UsePixelSelectionBracketDelta ? pTechnoType->PixelSelectionBracketDelta : 0;
+		offset.Y += pRules->DrawInsignia_UsePixelSelectionBracketDelta ? pTechnoType->PixelSelectionBracketDelta : 0;
 		DSurface::Temp->DrawSHP(pPalette, pShapeFile, frameIndex, &offset, pBounds, BlitterFlags(0xE00), 0, -2, ZGradient::Ground, 1000, 0, 0, 0, 0, 0);
 	}
 }
