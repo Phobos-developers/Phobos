@@ -78,6 +78,11 @@ DEFINE_HOOK(0x736480, UnitClass_AI, 0x6)
 		pThis->CurrentFiringFrame = animCounter;
 	}
 
+	auto const pTypeExt = static_cast<UnitTypeExt*>(pExt->TypeExtData);
+
+	if (pTypeExt->MultiWeapon_ChangeTurret && pExt->MultiWeaponTurretResetTimer.Completed())
+		pThis->CurrentTurretNumber = pTypeExt->MultiWeapon_IdleTurretIndex.Get(pTypeExt->GetMultiWeaponTurretIndex(0));
+
 	return 0;
 }
 

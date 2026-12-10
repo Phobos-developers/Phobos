@@ -25,6 +25,8 @@ public:
 	std::vector<RecoilData> ExtraTurretRecoil;
 	std::vector<RecoilData> ExtraBarrelRecoil;
 
+	CDTimerClass MultiWeaponTurretResetTimer;
+
 	explicit UnitExt(UnitClass* const OwnerObject) : FootExt(OwnerObject)
 		, SubterraneanHarvStatus { 0 }
 		, SubterraneanHarvRallyPoint { nullptr }
@@ -35,6 +37,7 @@ public:
 		, UnitAutoDeployTimer {}
 		, ExtraTurretRecoil {}
 		, ExtraBarrelRecoil {}
+		, MultiWeaponTurretResetTimer {}
 	{ }
 
 	virtual ~UnitExt() override;
