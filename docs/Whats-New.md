@@ -2074,6 +2074,7 @@ PreserveCSFWhitespace=false      ; boolean
 - [Techno power overrides for AI budgeting](New-or-Enhanced-Logics.md#ai-power-budgeting) (by Noble_Fish)
 - [Control of AI base plan rebuilding](New-or-Enhanced-Logics.md#ai-base-plan-rebuilding) (by Noble_Fish)
 - [AI script action to `10105 Reapir Building at Waypoint`](AI-Scripting-and-Mapping.md#reapir-building-at-waypoint) (by FlyStar)
+- [Refine the drawing of the health bar with pip transparency fade](New-or-Enhanced-Logics.md#extended-health-bar-drawing-logic) (by TaranDahl)
 
 #### Vanilla fixes:
 - Fixed the bug that buildings with passengers cannot unload via the Deploy hotkey or command bar button (by Noble_Fish)
