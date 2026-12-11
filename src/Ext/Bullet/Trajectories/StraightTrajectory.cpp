@@ -303,8 +303,9 @@ void StraightTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 					}
 					else
 					{
-						const auto travelTimeM = static_cast<int>((minusFactor - sqrt(squareFactor)) / baseFactor);
-						const auto travelTimeP = static_cast<int>((minusFactor + sqrt(squareFactor)) / baseFactor);
+						const auto invBaseFactor = 1.0 / baseFactor;
+						const auto travelTimeM = static_cast<int>((minusFactor - sqrt(squareFactor)) * invBaseFactor);
+						const auto travelTimeP = static_cast<int>((minusFactor + sqrt(squareFactor)) * invBaseFactor);
 
 						if (travelTimeM > 0 && travelTimeP > 0)
 							travelTime = travelTimeM < travelTimeP ? travelTimeM : travelTimeP;
@@ -336,11 +337,14 @@ void StraightTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 		rotateAngle = Math::atan2(theTargetCoords.Y - theSourceCoords.Y , theTargetCoords.X - theSourceCoords.X);
 	}
 
+	const double cosRotateAngle = Math::cos(rotateAngle);
+	const double sinRotateAngle = Math::sin(rotateAngle);
+
 	// Add the fixed offset value
 	if (this->OffsetCoord != CoordStruct::Empty)
 	{
-		theTargetCoords.X += static_cast<int>(this->OffsetCoord.X * Math::cos(rotateAngle) + this->OffsetCoord.Y * Math::sin(rotateAngle));
-		theTargetCoords.Y += static_cast<int>(this->OffsetCoord.X * Math::sin(rotateAngle) - this->OffsetCoord.Y * Math::cos(rotateAngle));
+		theTargetCoords.X += static_cast<int>(this->OffsetCoord.X * cosRotateAngle + this->OffsetCoord.Y * sinRotateAngle);
+		theTargetCoords.Y += static_cast<int>(this->OffsetCoord.X * sinRotateAngle - this->OffsetCoord.Y * cosRotateAngle);
 		theTargetCoords.Z += this->OffsetCoord.Z;
 	}
 
@@ -387,8 +391,8 @@ void StraightTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 
 		BulletVelocity rotationAxis
 		{
-			axis.X * Math::cos(rotateAngle) + axis.Y * Math::sin(rotateAngle),
-			axis.X * Math::sin(rotateAngle) - axis.Y * Math::cos(rotateAngle),
+			axis.X * cosRotateAngle + axis.Y * sinRotateAngle,
+			axis.X * sinRotateAngle - axis.Y * cosRotateAngle,
 			static_cast<double>(axis.Z)
 		};
 

@@ -323,6 +323,7 @@ DEFINE_HOOK(0x70A1F6, TechnoClass_DrawPips_Tiberium, 0x6)
 
 	bool isWeeder = false;
 	auto const whatAmI = pThis->WhatAmI();
+	auto const pRules = RulesExt::Global();
 
 	switch (whatAmI)
 	{
@@ -341,28 +342,31 @@ DEFINE_HOOK(0x70A1F6, TechnoClass_DrawPips_Tiberium, 0x6)
 		const int fullWeedFrames = whatAmI == AbstractType::Building
 			? static_cast<int>(pThis->Owner->GetWeedStoragePercentage() * maxPips + 0.5)
 			: static_cast<int>(pThis->Tiberium.GetTotalAmount() / totalStorage * maxPips + 0.5);
+		const auto frame = pRules->Pips_Tiberiums_WeedFrame;
+		const auto emptyFrame = pRules->Pips_Tiberiums_WeedEmptyFrame;
 
 		for (int i = 0; i < maxPips; i++)
 		{
 			if (i < fullWeedFrames)
-				pipsToDraw.push_back(RulesExt::Global()->Pips_Tiberiums_WeedFrame);
+				pipsToDraw.push_back(frame);
 			else
-				pipsToDraw.push_back(RulesExt::Global()->Pips_Tiberiums_WeedEmptyFrame);
+				pipsToDraw.push_back(emptyFrame);
 		}
 	}
 	else
 	{
 		const int count = TiberiumClass::Array.Count;
 		std::vector<int> tiberiumPipCounts(count);
+		const auto& tiberiums = pThis->Tiberium;
 
 		for (size_t i = 0; i < tiberiumPipCounts.size(); i++)
 		{
-			tiberiumPipCounts[i] = static_cast<int>(pThis->Tiberium.GetAmount(i) / totalStorage * maxPips + 0.5);
+			tiberiumPipCounts[i] = static_cast<int>(tiberiums.GetAmount(i) / totalStorage * maxPips + 0.5);
 		}
 
-		auto const rawPipOrder = RulesExt::Global()->Pips_Tiberiums_DisplayOrder.empty() ? std::vector<int>{ 0, 2, 3, 1 } : RulesExt::Global()->Pips_Tiberiums_DisplayOrder;
-		auto const& pipFrames = RulesExt::Global()->Pips_Tiberiums_Frames;
-		int const emptyFrame = RulesExt::Global()->Pips_Tiberiums_EmptyFrame;
+		auto const rawPipOrder = pRules->Pips_Tiberiums_DisplayOrder.empty() ? std::vector<int>{ 0, 2, 3, 1 } : pRules->Pips_Tiberiums_DisplayOrder;
+		auto const& pipFrames = pRules->Pips_Tiberiums_Frames;
+		int const emptyFrame = pRules->Pips_Tiberiums_EmptyFrame;
 
 		std::vector<int> pipOrder;
 		pipOrder.reserve(count);

@@ -9,6 +9,7 @@ class ShieldTypeClass final : public Enumerable<ShieldTypeClass>
 {
 public:
 	Valueable<int> Strength;
+	double InvStrength;
 	Nullable<int> InitialStrength;
 	Nullable<double> ConditionYellow;
 	Nullable<double> ConditionRed;
@@ -66,6 +67,7 @@ public:
 public:
 	ShieldTypeClass(const char* const pTitle) : Enumerable<ShieldTypeClass>(pTitle)
 		, Strength { 0 }
+		, InvStrength { 0.0 }
 		, InitialStrength { }
 		, ConditionYellow { }
 		, ConditionRed { }

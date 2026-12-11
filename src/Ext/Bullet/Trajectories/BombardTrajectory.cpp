@@ -305,8 +305,10 @@ void BombardTrajectory::CalculateTargetCoords(BulletClass* pBullet)
 	// Add the fixed offset value
 	if (this->OffsetCoord != CoordStruct::Empty)
 	{
-		pBullet->TargetCoords.X += static_cast<int>(this->OffsetCoord.X * Math::cos(this->RotateAngle) + this->OffsetCoord.Y * Math::sin(this->RotateAngle));
-		pBullet->TargetCoords.Y += static_cast<int>(this->OffsetCoord.X * Math::sin(this->RotateAngle) - this->OffsetCoord.Y * Math::cos(this->RotateAngle));
+		const auto cosRotateAngle = Math::cos(this->RotateAngle);
+		const auto sinRotateAngle = Math::sin(this->RotateAngle);
+		pBullet->TargetCoords.X += static_cast<int>(this->OffsetCoord.X * cosRotateAngle + this->OffsetCoord.Y * sinRotateAngle);
+		pBullet->TargetCoords.Y += static_cast<int>(this->OffsetCoord.X * sinRotateAngle - this->OffsetCoord.Y * cosRotateAngle);
 		pBullet->TargetCoords.Z += this->OffsetCoord.Z;
 	}
 
@@ -379,8 +381,9 @@ CoordStruct BombardTrajectory::CalculateBulletLeadTime(BulletClass* pBullet)
 						}
 						else
 						{
-							const auto travelTimeM = static_cast<int>((minusFactor - sqrt(squareFactor)) / baseFactor);
-							const auto travelTimeP = static_cast<int>((minusFactor + sqrt(squareFactor)) / baseFactor);
+							const auto invBaseFactor = 1.0 / baseFactor;
+							const auto travelTimeM = static_cast<int>((minusFactor - sqrt(squareFactor)) * invBaseFactor);
+							const auto travelTimeP = static_cast<int>((minusFactor + sqrt(squareFactor)) * invBaseFactor);
 
 							if (travelTimeM > 0 && travelTimeP > 0)
 								travelTime = travelTimeM < travelTimeP ? travelTimeM : travelTimeP;
@@ -412,11 +415,13 @@ void BombardTrajectory::CalculateDisperseBurst(BulletClass* pBullet)
 	if (!this->UseDisperseBurst && std::abs(pType->RotateCoord) > 1e-10 && this->CountOfBurst > 1)
 	{
 		const auto axis = pType->AxisOfRotation.Get();
+		const auto cosRotateAngle = Math::cos(this->RotateAngle);
+		const auto sinRotateAngle = Math::sin(this->RotateAngle);
 
 		BulletVelocity rotationAxis
 		{
-			axis.X * Math::cos(this->RotateAngle) + axis.Y * Math::sin(this->RotateAngle),
-			axis.X * Math::sin(this->RotateAngle) - axis.Y * Math::cos(this->RotateAngle),
+			axis.X * cosRotateAngle + axis.Y * sinRotateAngle,
+			axis.X * sinRotateAngle - axis.Y * cosRotateAngle,
 			static_cast<double>(axis.Z)
 		};
 

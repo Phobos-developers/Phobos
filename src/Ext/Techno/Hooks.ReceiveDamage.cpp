@@ -32,12 +32,13 @@ DEFINE_HOOK(0x701900, TechnoClass_ReceiveDamage_Shield, 0x6)
 		return 0;
 	}
 
+	const auto pRules = RulesExt::Global();
 	const auto pExt = TechnoExt::Fetch(pThis);
 	const auto pSourceHouse = pAttacker ? pAttacker->Owner : args->SourceHouse;
 	const auto pTargetHouse = pThis->Owner;
 
 	// Apply warhead effects
-	if (damage && !pWHExt->ApplyPerTargetEffectsOnDetonate.Get(RulesExt::Global()->ApplyPerTargetEffectsOnDetonate))
+	if (damage && !pWHExt->ApplyPerTargetEffectsOnDetonate.Get(pRules->ApplyPerTargetEffectsOnDetonate))
 	{
 		const auto pOldInvoker = std::exchange(pWHExt->DamageAreaInvoker, pAttacker);
 		pWHExt->Crit_Active = false;
@@ -61,20 +62,20 @@ DEFINE_HOOK(0x701900, TechnoClass_ReceiveDamage_Shield, 0x6)
 		if (pAttacker && pAttacker->Berzerk)
 		{
 			if (!pSourceHouse || !pTargetHouse || !pSourceHouse->IsAlliedWith(pTargetHouse))
-				multiplier *= pWHExt->DamageEnemiesMultiplier_Berzerk.Get(RulesExt::Global()->DamageEnemiesMultiplier_Berzerk.Get(RulesExt::Global()->DamageEnemiesMultiplier));
+				multiplier *= pWHExt->DamageEnemiesMultiplier_Berzerk.Get(pRules->DamageEnemiesMultiplier_Berzerk.Get(pRules->DamageEnemiesMultiplier));
 			else if (pSourceHouse != pTargetHouse)
-				multiplier *= pWHExt->DamageAlliesMultiplier_Berzerk.Get(RulesExt::Global()->DamageAlliesMultiplier_Berzerk.Get(!pWHExt->AffectsEnemies ? RulesExt::Global()->DamageAlliesMultiplier_NotAffectsEnemies.Get(RulesExt::Global()->DamageAlliesMultiplier) : RulesExt::Global()->DamageAlliesMultiplier));
+				multiplier *= pWHExt->DamageAlliesMultiplier_Berzerk.Get(pRules->DamageAlliesMultiplier_Berzerk.Get(!pWHExt->AffectsEnemies ? pRules->DamageAlliesMultiplier_NotAffectsEnemies.Get(pRules->DamageAlliesMultiplier) : pRules->DamageAlliesMultiplier));
 			else
-				multiplier *= pWHExt->DamageOwnerMultiplier_Berzerk.Get(RulesExt::Global()->DamageOwnerMultiplier_Berzerk.Get(!pWHExt->AffectsEnemies ? RulesExt::Global()->DamageOwnerMultiplier_NotAffectsEnemies.Get(RulesExt::Global()->DamageOwnerMultiplier) : RulesExt::Global()->DamageOwnerMultiplier));
+				multiplier *= pWHExt->DamageOwnerMultiplier_Berzerk.Get(pRules->DamageOwnerMultiplier_Berzerk.Get(!pWHExt->AffectsEnemies ? pRules->DamageOwnerMultiplier_NotAffectsEnemies.Get(pRules->DamageOwnerMultiplier) : pRules->DamageOwnerMultiplier));
 		}
 		else
 		{
 			if (!pSourceHouse || !pTargetHouse || !pSourceHouse->IsAlliedWith(pTargetHouse))
-				multiplier *= pWHExt->DamageEnemiesMultiplier.Get(RulesExt::Global()->DamageEnemiesMultiplier);
+				multiplier *= pWHExt->DamageEnemiesMultiplier.Get(pRules->DamageEnemiesMultiplier);
 			else if (pSourceHouse != pTargetHouse)
-				multiplier *= pWHExt->DamageAlliesMultiplier.Get(!pWHExt->AffectsEnemies ? RulesExt::Global()->DamageAlliesMultiplier_NotAffectsEnemies.Get(RulesExt::Global()->DamageAlliesMultiplier) : RulesExt::Global()->DamageAlliesMultiplier);
+				multiplier *= pWHExt->DamageAlliesMultiplier.Get(!pWHExt->AffectsEnemies ? pRules->DamageAlliesMultiplier_NotAffectsEnemies.Get(pRules->DamageAlliesMultiplier) : pRules->DamageAlliesMultiplier);
 			else
-				multiplier *= pWHExt->DamageOwnerMultiplier.Get(!pWHExt->AffectsEnemies ? RulesExt::Global()->DamageOwnerMultiplier_NotAffectsEnemies.Get(RulesExt::Global()->DamageOwnerMultiplier) : RulesExt::Global()->DamageOwnerMultiplier);
+				multiplier *= pWHExt->DamageOwnerMultiplier.Get(!pWHExt->AffectsEnemies ? pRules->DamageOwnerMultiplier_NotAffectsEnemies.Get(pRules->DamageOwnerMultiplier) : pRules->DamageOwnerMultiplier);
 		}
 
 		if (multiplier != 1.0)
@@ -86,11 +87,11 @@ DEFINE_HOOK(0x701900, TechnoClass_ReceiveDamage_Shield, 0x6)
 	}
 
 	// Raise Combat Alert
-	if (RulesExt::Global()->CombatAlert && damage > 1)
+	if (pRules->CombatAlert && damage > 1)
 	{
 		auto raiseCombatAlert = [&]()
 		{
-			if (!pTargetHouse->IsControlledByCurrentPlayer() || (RulesExt::Global()->CombatAlert_SuppressIfAllyDamage && pTargetHouse->IsAlliedWith(pSourceHouse)))
+			if (!pTargetHouse->IsControlledByCurrentPlayer() || (pRules->CombatAlert_SuppressIfAllyDamage && pTargetHouse->IsAlliedWith(pSourceHouse)))
 				return;
 
 			const auto pHouseExt = HouseExt::Fetch(pTargetHouse);
@@ -101,17 +102,17 @@ DEFINE_HOOK(0x701900, TechnoClass_ReceiveDamage_Shield, 0x6)
 			const auto pTypeExt = pExt->TypeExtData;
 			const auto pType = pTypeExt->OwnerObject();
 
-			if (!pTypeExt->CombatAlert.Get(RulesExt::Global()->CombatAlert_Default.Get(!pType->Insignificant && !pType->Spawned)) || !pThis->IsInPlayfield)
+			if (!pTypeExt->CombatAlert.Get(pRules->CombatAlert_Default.Get(!pType->Insignificant && !pType->Spawned)) || !pThis->IsInPlayfield)
 				return;
 
 			const auto pBuilding = abstract_cast<BuildingClass*, true>(pThis);
 
-			if (RulesExt::Global()->CombatAlert_IgnoreBuilding && pBuilding && (pTypeExt->CombatAlert_NotBuilding.isset() ? !pTypeExt->CombatAlert_NotBuilding.Get() : !pBuilding->Type->IsVehicle()))
+			if (pRules->CombatAlert_IgnoreBuilding && pBuilding && (pTypeExt->CombatAlert_NotBuilding.isset() ? !pTypeExt->CombatAlert_NotBuilding.Get() : !pBuilding->Type->IsVehicle()))
 				return;
 
 			const auto coordInMap = pThis->GetCoords();
 
-			if (RulesExt::Global()->CombatAlert_SuppressIfInScreen)
+			if (pRules->CombatAlert_SuppressIfInScreen)
 			{
 				const auto pTactical = TacticalClass::Instance;
 				const auto coordInScreen = pTactical->CoordsToScreen(coordInMap) - pTactical->TacticalPos;
@@ -121,17 +122,17 @@ DEFINE_HOOK(0x701900, TechnoClass_ReceiveDamage_Shield, 0x6)
 					return;
 			}
 
-			pHouseExt->CombatAlertTimer.Start(RulesExt::Global()->CombatAlert_Interval);
+			pHouseExt->CombatAlertTimer.Start(pRules->CombatAlert_Interval);
 			RadarEventClass::Create(RadarEventType::Combat, CellClass::Coord2Cell(coordInMap));
 			int index = -1;
 
-			if (!RulesExt::Global()->CombatAlert_MakeAVoice) // No one want to play two sound at a time, I guess?
+			if (!pRules->CombatAlert_MakeAVoice) // No one want to play two sound at a time, I guess?
 				return;
-			else if (pTypeExt->CombatAlert_UseFeedbackVoice.Get(RulesExt::Global()->CombatAlert_UseFeedbackVoice) && pType->VoiceFeedback.Count > 0) // Use VoiceFeedback first
+			else if (pTypeExt->CombatAlert_UseFeedbackVoice.Get(pRules->CombatAlert_UseFeedbackVoice) && pType->VoiceFeedback.Count > 0) // Use VoiceFeedback first
 				VocClass::PlayGlobal(pType->VoiceFeedback.GetItem(0), 0x2000, 1.0f);
-			else if (pTypeExt->CombatAlert_UseAttackVoice.Get(RulesExt::Global()->CombatAlert_UseAttackVoice) && pType->VoiceAttack.Count > 0) // Use VoiceAttack then
+			else if (pTypeExt->CombatAlert_UseAttackVoice.Get(pRules->CombatAlert_UseAttackVoice) && pType->VoiceAttack.Count > 0) // Use VoiceAttack then
 				VocClass::PlayGlobal(pType->VoiceAttack.GetItem(0), 0x2000, 1.0f);
-			else if (pTypeExt->CombatAlert_UseEVA.Get(RulesExt::Global()->CombatAlert_UseEVA)) // Use Eva finally
+			else if (pTypeExt->CombatAlert_UseEVA.Get(pRules->CombatAlert_UseEVA)) // Use Eva finally
 				index = pTypeExt->CombatAlert_EVA.Get(VoxClass::FindIndex((const char*)"EVA_UnitsInCombat"));
 
 			if (index != -1)

@@ -236,11 +236,18 @@ void ParabolaTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 		rotateAngle = Math::atan2(theTargetCoords.Y - theSourceCoords.Y , theTargetCoords.X - theSourceCoords.X);
 	}
 
+	bool angleCalculated = false;
+	double cosRotateAngle = 0.0;
+	double sinRotateAngle = 0.0;
+
 	// Add the fixed offset value
 	if (this->OffsetCoord != CoordStruct::Empty)
 	{
-		theTargetCoords.X += static_cast<int>(this->OffsetCoord.X * Math::cos(rotateAngle) + this->OffsetCoord.Y * Math::sin(rotateAngle));
-		theTargetCoords.Y += static_cast<int>(this->OffsetCoord.X * Math::sin(rotateAngle) - this->OffsetCoord.Y * Math::cos(rotateAngle));
+		angleCalculated = true;
+		cosRotateAngle = Math::cos(rotateAngle);
+		sinRotateAngle = Math::sin(rotateAngle);
+		theTargetCoords.X += static_cast<int>(this->OffsetCoord.X * cosRotateAngle + this->OffsetCoord.Y * sinRotateAngle);
+		theTargetCoords.Y += static_cast<int>(this->OffsetCoord.X * sinRotateAngle - this->OffsetCoord.Y * cosRotateAngle);
 		theTargetCoords.Z += this->OffsetCoord.Z;
 	}
 
@@ -278,10 +285,16 @@ void ParabolaTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 	{
 		const auto axis = pType->AxisOfRotation.Get();
 
+		if (!angleCalculated)
+		{
+			cosRotateAngle = Math::cos(rotateAngle);
+			sinRotateAngle = Math::sin(rotateAngle);
+		}
+
 		BulletVelocity rotationAxis
 		{
-			axis.X * Math::cos(rotateAngle) + axis.Y * Math::sin(rotateAngle),
-			axis.X * Math::sin(rotateAngle) - axis.Y * Math::cos(rotateAngle),
+			axis.X * cosRotateAngle + axis.Y * sinRotateAngle,
+			axis.X * sinRotateAngle - axis.Y * cosRotateAngle,
 			static_cast<double>(axis.Z)
 		};
 
@@ -354,8 +367,9 @@ void ParabolaTrajectory::CalculateBulletVelocityLeadTime(BulletClass* pBullet, C
 			break;
 
 		// Step 4: Calculate the horizontal component of the projectile velocity
-		pBullet->Velocity.X = destinationCoords.X / meetTime;
-		pBullet->Velocity.Y = destinationCoords.Y / meetTime;
+		const auto invMeetTime = 1.0 / meetTime;
+		pBullet->Velocity.X = destinationCoords.X * invMeetTime;
+		pBullet->Velocity.Y = destinationCoords.Y * invMeetTime;
 
 		// Step 5: Determine the maximum height that the projectile should reach
 		const auto sourceHeight = pSourceCoords->Z;
@@ -387,12 +401,13 @@ void ParabolaTrajectory::CalculateBulletVelocityLeadTime(BulletClass* pBullet, C
 			break;
 
 		// Step 5: Calculate each horizontal component of the projectile velocity
-		pBullet->Velocity.X = destinationCoords.X / meetTime;
-		pBullet->Velocity.Y = destinationCoords.Y / meetTime;
+		const auto invMeetTime = 1.0 / meetTime;
+		pBullet->Velocity.X = destinationCoords.X * invMeetTime;
+		pBullet->Velocity.Y = destinationCoords.Y * invMeetTime;
 
 		// Step 6: Calculate whole horizontal component of the projectile velocity
 		const auto horizontalDistance = Point2D { destinationCoords.X, destinationCoords.Y }.Magnitude();
-		const auto horizontalVelocity = horizontalDistance / meetTime;
+		const auto horizontalVelocity = horizontalDistance * invMeetTime;
 
 		// Step 7: Calculate the vertical component of the projectile velocity
 		pBullet->Velocity.Z = horizontalVelocity * Math::tan(radian) + gravity / 2;
@@ -572,8 +587,9 @@ void ParabolaTrajectory::CalculateBulletVelocityRightNow(BulletClass* pBullet, C
 		const auto meetTime = sqrt(2 * (maxHeight - sourceHeight) / gravity) + sqrt(2 * (maxHeight - targetHeight) / gravity);
 
 		// Step 4: Calculate the horizontal component of the projectile velocity
-		pBullet->Velocity.X = distanceCoords.X / meetTime;
-		pBullet->Velocity.Y = distanceCoords.Y / meetTime;
+		const auto invMeetTime = 1.0 / meetTime;
+		pBullet->Velocity.X = distanceCoords.X * invMeetTime;
+		pBullet->Velocity.Y = distanceCoords.Y * invMeetTime;
 		break;
 	}
 	case ParabolaFireMode::Angle: // Fixed fire angle and aim at the target
@@ -758,8 +774,9 @@ double ParabolaTrajectory::SolveFixedSpeedMeetTime(CoordStruct* pSourceCrd, Coor
 
 	if (delta >= 1e-10)
 	{
-		const auto timeP = (-factor + sqrt(delta)) / divisor;
-		const auto timeM = (-factor - sqrt(delta)) / divisor;
+		const auto invDivisor = 1.0 / divisor;
+		const auto timeP = (-factor + sqrt(delta)) * invDivisor;
+		const auto timeM = (-factor - sqrt(delta)) * invDivisor;
 
 		if (timeM > 1e-10 && timeP > 1e-10)
 			return timeM < timeP ? timeM : timeP;
@@ -807,7 +824,8 @@ double ParabolaTrajectory::CheckFixedHeightEquation(CoordStruct* pSourceCrd, Coo
 	const auto maxHeight = meetHeight > pSourceCrd->Z ? this->ThrowHeight + meetHeight : this->ThrowHeight + pSourceCrd->Z;
 
 	// Calculate the difference between these two times
-	return sqrt((maxHeight - pSourceCrd->Z) * 2 / gravity) + sqrt((maxHeight - meetHeight) * 2 / gravity) - meetTime;
+	const auto invGravity = 1.0 / gravity;
+	return sqrt((maxHeight - pSourceCrd->Z) * 2 * invGravity) + sqrt((maxHeight - meetHeight) * 2 * invGravity) - meetTime;
 }
 
 double ParabolaTrajectory::SearchFixedAngleMeetTime(CoordStruct* pSourceCrd, CoordStruct* pTargetCrd, CoordStruct* pOffsetCrd, double radian, double gravity)
@@ -836,7 +854,7 @@ double ParabolaTrajectory::SearchFixedAngleMeetTime(CoordStruct* pSourceCrd, Coo
 	return -1.0;
 }
 
-double ParabolaTrajectory::CheckFixedAngleEquation(CoordStruct* pSourceCrd, CoordStruct* pTargetCrd, CoordStruct* pOffsetCrd, double meetTime, double radian, double gravity)
+double ParabolaTrajectory::CheckFixedAngleEquation(CoordStruct* pSourceCrd, CoordStruct* pTargetCrd, CoordStruct* pOffsetCrd, double meetTime, double tanRadian, double gravity)
 {
 	// Using the estimated time to obtain the predicted location of the target
 	const auto distanceCoords = (*pTargetCrd - this->LastTargetCoord) * meetTime + *pTargetCrd + *pOffsetCrd - *pSourceCrd;
@@ -848,16 +866,17 @@ double ParabolaTrajectory::CheckFixedAngleEquation(CoordStruct* pSourceCrd, Coor
 	const auto horizontalVelocity = horizontalDistance / meetTime;
 
 	// Calculate the vertical velocity
-	const auto verticalVelocity = horizontalVelocity * Math::tan(radian);
+	const auto verticalVelocity = horizontalVelocity * tanRadian;
 
 	// Calculate the time of the rising phase
-	const auto upTime = verticalVelocity / gravity;
+	const auto invGravity = 1.0 / gravity;
+	const auto upTime = verticalVelocity * invGravity;
 
 	// Calculate the maximum height that the projectile can reach
 	const auto maxHeight = 0.5 * verticalVelocity * upTime;
 
 	// Calculate the time of the descent phase
-	const auto downTime = sqrt(2 * (maxHeight - distanceCoords.Z) / gravity);
+	const auto downTime = sqrt(2 * (maxHeight - distanceCoords.Z) * invGravity);
 
 	// Calculate the difference between the actual flight time of the projectile obtained and the initially estimated time
 	return upTime + downTime - meetTime;
@@ -1069,7 +1088,8 @@ bool ParabolaTrajectory::BulletDetonateLastCheck(BulletClass* pBullet, CellClass
 		const auto cellDist = CellClass::Coord2Cell(pBullet->Location) - CellClass::Coord2Cell(futureCoords);
 		const auto cellPace = CellStruct { static_cast<short>(std::abs(cellDist.X)), static_cast<short>(std::abs(cellDist.Y)) };
 		const auto largePace = static_cast<size_t>(std::max(cellPace.X, cellPace.Y));
-		const auto stepCoord = largePace ? velocityCoords * (1.0 / largePace) : CoordStruct::Empty;
+		const auto invLargePace = largePace ? 1.0 / largePace : 0.0;
+		const auto stepCoord = largePace ? velocityCoords * invLargePace : CoordStruct::Empty;
 		auto curCoord = pBullet->Location + stepCoord;
 
 		for (size_t i = 1; i <= largePace; ++i)
@@ -1083,14 +1103,14 @@ bool ParabolaTrajectory::BulletDetonateLastCheck(BulletClass* pBullet, CellClass
 					return true;
 
 				this->LastVelocity = pBullet->Velocity;
-				this->BulletDetonateEffectuate(pBullet, (static_cast<double>(i - 0.5) / largePace));
+				this->BulletDetonateEffectuate(pBullet, (static_cast<double>(i - 0.5) * invLargePace));
 				break;
 			}
 
 			// Impact on the wall?
 			if (pBullet->Type->SubjectToWalls && pCell->OverlayTypeIndex != -1 && OverlayTypeClass::Array.GetItem(pCell->OverlayTypeIndex)->Wall)
 			{
-				pBullet->Velocity *= static_cast<double>(i) / largePace;
+				pBullet->Velocity *= static_cast<double>(i) * invLargePace;
 				this->ShouldDetonate = true;
 				return false;
 			}
