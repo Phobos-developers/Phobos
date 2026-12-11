@@ -142,14 +142,9 @@ int GetPipCount(double healthPercent, int maxCount)
 		return 0;
 
 	const double pipCount = healthPercent * maxCount;
-	// floor(100 * N + 0.5) >= 25 can be derived into N >= 0.245, so floor(x) + (N >= 0.245) == floor(x + 0.755)
+	// set N = pipCount - floor(pipCount), the translucency will be decided by 100 * N + 0.5 comparing with 0.25/0.5/0.75
+	// floor(100 * N + 0.5) >= 25 can be derived into N >= 0.245, so floor(pipCount) + (N >= 0.245) == floor(pipCount + 0.755)
 	return static_cast<int>(std::clamp(pipCount + 0.755, 0.0, static_cast<double>(maxCount)));
-
-	// Original logic, which can be simplified to the logic above
-	// int pipCount = (int)std::floor(healthPercent * maxCount);
-	// const double healthPercentPerPip = 1.0 / maxCount;
-	// const double lastPipHealthPercent = healthPercent - healthPercentPerPip * pipCount;
-	// const int lastPipPercent = (int)(std::round(100 * (lastPipHealthPercent / healthPercentPerPip)));
 }
 
 BlitterFlags GetTranslucency(double healthPercent, int maxCount)
@@ -162,15 +157,10 @@ BlitterFlags GetTranslucency(double healthPercent, int maxCount)
 	if (pipCount >= maxCount)
 		return BlitterFlags::None;
 
-	// floor(100 * N + 0.5) >= 25 can be derived into N >= 0.245, so floor(x) + (N >= 0.245) == floor(x + 0.755)
+	// set N = pipCount - floor(pipCount), the translucency will be decided by 100 * N + 0.5 comparing with 0.25/0.5/0.75
+	// floor(100 * N + 0.5) >= 25 can be derived into N >= 0.245, so floor(pipCount) + (N >= 0.245) == floor(pipCount + 0.755)
 	const double bound = pipCount + 0.755;
 	const double pipFraction = bound - std::floor(bound);
-
-	// Original logic, which can be simplified to the logic above
-	// const double healthPercentPerPip = 1.0 / maxCount;
-	// double pipHealthPercent = healthPercent - healthPercentPerPip * (GetPipCount(healthPercent, maxCount) - 1);
-	// pipHealthPercent = std::clamp(pipHealthPercent, 0.0, healthPercentPerPip);
-	// const int pipPercent = (int)(std::round(100 * (pipHealthPercent / healthPercentPerPip)));
 
 	if (pipFraction >= 0.75)
 		return BlitterFlags::None;
