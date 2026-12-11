@@ -833,11 +833,12 @@ double ParabolaTrajectory::SearchFixedAngleMeetTime(CoordStruct* pSourceCrd, Coo
 	// Similar to method SearchVelocity, no further elaboration will be provided
 	const auto delta = 1e-5;
 	auto meetTime = 512 * Math::sin(radian) / gravity;
+	const auto tanRadian = Math::tan(radian);
 
 	for (int i = 0; i < 10; ++i)
 	{
-		const auto differential = this->CheckFixedAngleEquation(pSourceCrd, pTargetCrd, pOffsetCrd, meetTime, radian, gravity);
-		const auto dDifferential = (this->CheckFixedAngleEquation(pSourceCrd, pTargetCrd, pOffsetCrd, (meetTime + delta), radian, gravity) - differential) / delta;
+		const auto differential = this->CheckFixedAngleEquation(pSourceCrd, pTargetCrd, pOffsetCrd, meetTime, tanRadian, gravity);
+		const auto dDifferential = (this->CheckFixedAngleEquation(pSourceCrd, pTargetCrd, pOffsetCrd, (meetTime + delta), tanRadian, gravity) - differential) / delta;
 
 		if (std::abs(dDifferential) < 1e-10)
 			return meetTime;
