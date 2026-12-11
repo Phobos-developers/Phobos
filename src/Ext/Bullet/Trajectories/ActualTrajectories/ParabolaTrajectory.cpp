@@ -479,11 +479,13 @@ void ParabolaTrajectory::CalculateBulletVelocityLeadTime(const CoordStruct& sour
 		this->MovingVelocity.Z = sqrt(2 * gravity * (maxHeight - sourceHeight)) + gravity / 2;
 
 		// Step 6: Calculate the total time it takes for the projectile to meet the target using the heights of the ascending and descending phases
-		const double time = sqrt(2 * (maxHeight - sourceHeight) / gravity) + sqrt(2 * (maxHeight - targetHeight) / gravity);
+		const double invGravity = 1.0 / gravity;
+		const double time = sqrt(2 * (maxHeight - sourceHeight) * invGravity) + sqrt(2 * (maxHeight - targetHeight) * invGravity);
 
 		// Step 7: Calculate the horizontal component of the projectile velocity
-		this->MovingVelocity.X = destinationCoords.X / time;
-		this->MovingVelocity.Y = destinationCoords.Y / time;
+		const double invTime = 1.0 / time;
+		this->MovingVelocity.X = destinationCoords.X * invTime;
+		this->MovingVelocity.Y = destinationCoords.Y * invTime;
 		return;
 	}
 	case ParabolaFireMode::Angle: // Fixed fire angle and aim at the target
@@ -511,12 +513,13 @@ void ParabolaTrajectory::CalculateBulletVelocityLeadTime(const CoordStruct& sour
 		}
 
 		// Step 6: Calculate each horizontal component of the projectile velocity
-		this->MovingVelocity.X = destinationCoords.X / meetTime;
-		this->MovingVelocity.Y = destinationCoords.Y / meetTime;
+		const double invMeetTime = 1.0 / meetTime;
+		this->MovingVelocity.X = destinationCoords.X * invMeetTime;
+		this->MovingVelocity.Y = destinationCoords.Y * invMeetTime;
 
 		// Step 7: Calculate whole horizontal component of the projectile velocity
 		const double horizontalDistance = BulletExt::Get2DDistance(destinationCoords);
-		const double horizontalVelocity = horizontalDistance / meetTime;
+		const double horizontalVelocity = horizontalDistance * invMeetTime;
 
 		// Step 8: Calculate the vertical component of the projectile velocity
 		this->MovingVelocity.Z = horizontalVelocity * Math::tan(radian) + gravity / 2;
@@ -679,11 +682,13 @@ void ParabolaTrajectory::CalculateBulletVelocityRightNow(const CoordStruct& sour
 		this->MovingVelocity.Z = sqrt(2 * gravity * (maxHeight - sourceHeight));
 
 		// Step 3: Calculate the total time it takes for the projectile to meet the target using the heights of the ascending and descending phases
-		const double time = sqrt(2 * (maxHeight - sourceHeight) / gravity) + sqrt(2 * (maxHeight - targetHeight) / gravity);
+		const double invGravity = 1.0 / gravity;
+		const double time = sqrt(2 * (maxHeight - sourceHeight) * invGravity) + sqrt(2 * (maxHeight - targetHeight) * invGravity);
 
 		// Step 4: Calculate the horizontal component of the projectile velocity
-		this->MovingVelocity.X = distanceCoords.X / time;
-		this->MovingVelocity.Y = distanceCoords.Y / time;
+		const double invTime = 1.0 / time;
+		this->MovingVelocity.X = distanceCoords.X * invTime;
+		this->MovingVelocity.Y = distanceCoords.Y * invTime;
 		break;
 	}
 	case ParabolaFireMode::Angle: // Fixed fire angle and aim at the target
@@ -839,6 +844,7 @@ double ParabolaTrajectory::SolveFixedSpeedMeetTime(const CoordStruct& source, co
 	const double destinationSq = destinationCrd.MagnitudeSquared();
 	const double speedSq = horizontalSpeed * horizontalSpeed;
 	const double divisor = targetSpeedSq - speedSq;
+	const double invDivisor = 1.0 / divisor;
 	const double factor = targetSpeedCrd * destinationCrd;
 	const double cosTheta = factor / (sqrt(targetSpeedSq * destinationSq) + BulletExt::Epsilon);
 
@@ -851,12 +857,12 @@ double ParabolaTrajectory::SolveFixedSpeedMeetTime(const CoordStruct& source, co
 
 	// Check if there is no solution
 	if (delta < BulletExt::Epsilon)
-		return (delta >= -BulletExt::Epsilon) ? (-factor / divisor) + (factor > 0 ? 1.0 : 0) : -1.0;
+		return (delta >= -BulletExt::Epsilon) ? (-factor * invDivisor) + (factor > 0 ? 1.0 : 0) : -1.0;
 
 	// Quadratic formula
 	const double sqrtDelta = sqrt(delta);
-	const double timeP = (-factor + sqrtDelta) / divisor;
-	const double timeM = (-factor - sqrtDelta) / divisor;
+	const double timeP = (-factor + sqrtDelta) * invDivisor;
+	const double timeM = (-factor - sqrtDelta) * invDivisor;
 
 	// When the target is moving away, provide an additional frame of correction
 	if (timeM > BulletExt::Epsilon)
@@ -902,18 +908,20 @@ double ParabolaTrajectory::CheckFixedHeightEquation(const CoordStruct& source, c
 	const int maxHeight = meetHeight > source.Z ? this->ThrowHeight + meetHeight : this->ThrowHeight + source.Z;
 
 	// Calculate the difference between these two times
-	return sqrt((maxHeight - source.Z) * 2 / gravity) + sqrt((maxHeight - meetHeight) * 2 / gravity) - meetTime;
+	const double invGravity = 1.0 / gravity;
+	return sqrt((maxHeight - source.Z) * 2 * invGravity) + sqrt((maxHeight - meetHeight) * 2 * invGravity) - meetTime;
 }
 
 double ParabolaTrajectory::SearchFixedAngleMeetTime(const CoordStruct& source, const CoordStruct& target, const CoordStruct& offset, const double radian, const double gravity)
 {
 	// Similar to method SearchVelocity, no further elaboration will be provided
 	double meetTime = 512 * Math::sin(radian) / gravity;
+	const double tanRadian = Math::tan(radian);
 
 	for (int i = 0; i < ParabolaTrajectory::Attempts; ++i)
 	{
-		const double differential = this->CheckFixedAngleEquation(source, target, offset, meetTime, radian, gravity);
-		const double dDifferential = (this->CheckFixedAngleEquation(source, target, offset, (meetTime + ParabolaTrajectory::Delta), radian, gravity) - differential) / ParabolaTrajectory::Delta;
+		const double differential = this->CheckFixedAngleEquation(source, target, offset, meetTime, tanRadian, gravity);
+		const double dDifferential = (this->CheckFixedAngleEquation(source, target, offset, (meetTime + ParabolaTrajectory::Delta), tanRadian, gravity) - differential) / ParabolaTrajectory::Delta;
 
 		if (std::abs(dDifferential) < BulletExt::Epsilon)
 			return meetTime;
@@ -930,7 +938,7 @@ double ParabolaTrajectory::SearchFixedAngleMeetTime(const CoordStruct& source, c
 	return -1.0;
 }
 
-double ParabolaTrajectory::CheckFixedAngleEquation(const CoordStruct& source, const CoordStruct& target, const CoordStruct& offset, const double meetTime, const double radian, const double gravity)
+double ParabolaTrajectory::CheckFixedAngleEquation(const CoordStruct& source, const CoordStruct& target, const CoordStruct& offset, const double meetTime, const double tanRadian, const double gravity)
 {
 	// Using the estimated time to obtain the predicted location of the target
 	const auto distanceCoords = (target - this->LastTargetCoord) * meetTime + target + offset - source;
@@ -942,16 +950,17 @@ double ParabolaTrajectory::CheckFixedAngleEquation(const CoordStruct& source, co
 	const double horizontalVelocity = horizontalDistance / meetTime;
 
 	// Calculate the vertical velocity
-	const double verticalVelocity = horizontalVelocity * Math::tan(radian);
+	const double verticalVelocity = horizontalVelocity * tanRadian;
 
 	// Calculate the time of the rising phase
-	const double upTime = verticalVelocity / gravity;
+	const double invGravity = 1.0 / gravity;
+	const double upTime = verticalVelocity * invGravity;
 
 	// Calculate the maximum height that the projectile can reach
 	const double maxHeight = 0.5 * verticalVelocity * upTime;
 
 	// Calculate the time of the descent phase
-	const double downTime = sqrt(2 * (maxHeight - distanceCoords.Z) / gravity);
+	const double downTime = sqrt(2 * (maxHeight - distanceCoords.Z) * invGravity);
 
 	// Calculate the difference between the actual flight time of the projectile obtained and the initially estimated time
 	return upTime + downTime - meetTime;

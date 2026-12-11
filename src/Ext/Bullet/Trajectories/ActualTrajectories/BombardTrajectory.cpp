@@ -289,8 +289,9 @@ CoordStruct BombardTrajectory::CalculateMiddleCoords()
 		}
 		else
 		{
-			scatterX = vectorY / vectorModule * length;
-			scatterY = vectorX / vectorModule * length;
+			const double invVectorModule = 1.0 / vectorModule;
+			scatterX = vectorY * invVectorModule * length;
+			scatterY = vectorX * invVectorModule * length;
 
 			if (ScenarioClass::Instance->Random.RandomRanged(0, 1))
 				scatterX = -scatterX;
@@ -386,8 +387,9 @@ CoordStruct BombardTrajectory::CalculateBulletLeadTime()
 				{
 					const double minusFactor = -(horizonDistance * targetSpeed);
 					const double factor = sqrt(squareFactor);
-					const int travelTimeM = static_cast<int>((minusFactor - factor) / baseFactor);
-					const int travelTimeP = static_cast<int>((minusFactor + factor) / baseFactor);
+					const double invBaseFactor = 1.0 / baseFactor;
+					const int travelTimeM = static_cast<int>((minusFactor - factor) * invBaseFactor);
+					const int travelTimeP = static_cast<int>((minusFactor + factor) * invBaseFactor);
 
 					if (travelTimeM > 0)
 						return extraOffsetCoord * this->GetLeadTime((travelTimeP > 0 ? Math::min(travelTimeM, travelTimeP) : travelTimeM) + extraTime);

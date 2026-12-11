@@ -91,7 +91,7 @@ private:
 	double SearchFixedHeightMeetTime(const CoordStruct& source, const CoordStruct& target, const CoordStruct& offset, const double gravity);
 	double CheckFixedHeightEquation(const CoordStruct& source, const CoordStruct& target, const CoordStruct& offset, const double meetTime, const double gravity);
 	double SearchFixedAngleMeetTime(const CoordStruct& source, const CoordStruct& target, const CoordStruct& offset, const double radian, const double gravity);
-	double CheckFixedAngleEquation(const CoordStruct& source, const CoordStruct& target, const CoordStruct& offset, const double meetTime, const double radian, const double gravity);
+	double CheckFixedAngleEquation(const CoordStruct& source, const CoordStruct& target, const CoordStruct& offset, const double meetTime, const double tanRadian, const double gravity);
 	bool CalculateBulletVelocityAfterBounce(CellClass* const pCell, const CoordStruct& position);
 	BulletVelocity GetGroundNormalVector(CellClass* const pCell, const CoordStruct& position);
 

@@ -243,7 +243,9 @@ public:
 	}
 	static inline BulletVelocity HorizontalRotate(const CoordStruct& coords, const double radian)
 	{
-		return BulletVelocity { coords.X * Math::cos(radian) + coords.Y * Math::sin(radian), coords.X * Math::sin(radian) - coords.Y * Math::cos(radian), static_cast<double>(coords.Z) };
+		const auto cosRadian = Math::cos(radian);
+		const auto sinRadian = Math::sin(radian);
+		return BulletVelocity { coords.X * cosRadian + coords.Y * sinRadian, coords.X * sinRadian - coords.Y * cosRadian, static_cast<double>(coords.Z) };
 	}
 	static inline Point2D Coord2Point(const CoordStruct& coords)
 	{
@@ -255,7 +257,9 @@ public:
 	}
 	static inline Point2D PointRotate(const Point2D& point, const double radian)
 	{
-		return Point2D { static_cast<int>(point.X * Math::cos(radian) + point.Y * Math::sin(radian)), static_cast<int>(point.X * Math::sin(radian) - point.Y * Math::cos(radian)) };
+		const auto cosRadian = Math::cos(radian);
+		const auto sinRadian = Math::sin(radian);
+		return Point2D { static_cast<int>(point.X * cosRadian + point.Y * sinRadian), static_cast<int>(point.X * sinRadian - point.Y * cosRadian) };
 	}
 	static inline double GetDistanceFrom(const CoordStruct& source, const TechnoClass* const pTarget)
 	{
