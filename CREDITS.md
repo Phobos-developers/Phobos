@@ -463,6 +463,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix an issue where vehicles affected by warheads with `IsLocomotor=yes` would have their effects interrupted when deactivated or reactivated
   - Fix an issue where Engineers and Spies might not be able to enter target buildings properly when executing vanilla's attack script
   - Fix incorrect lighting after loading a saved game
+  - AI script action to `10105 Reapir Building at Waypoint`
 - **NetsuNegi**:
   - Forbidding parallel AI queues by type
   - Jumpjet crash speed fix when crashing onto building
@@ -601,6 +602,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix the bug that crashing or sinking unit can be recruit into taskforce team
   - Fix the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check
   - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
+  - Fix the bug that techno cannot use correct palette when disguise as terrain or overlay
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons
@@ -964,6 +966,7 @@ This page lists all the individual contributions to the project by their author.
   - Customize whether aircraft is a cargo plane
   - Allow the unit to stop immediately if the target enters the range during ApproachTarget
   - Allow the unit to keep pursuing the target during ApproachTarget
+  - Refine the drawing of the health bar with pip transparency fade
 - **solar-III (凤九歌)**
   - Target scanning delay customization (documentation)
   - Skip target scanning function calling for unarmed technos (documentation)
@@ -1050,3 +1053,4 @@ This page lists all the individual contributions to the project by their author.
   - Remove the 128 techno limit when executing a command
   - Raise the 16 nodes limit for planning node mode and the 128 total unit limit for a planning order to 256
 - **GreyVacuum** - Fix the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced because its position was calculated in screen coordinates instead of the dialog's client coordinates
+- **TTopoo** - Fix zero damage to elevated deployed infantry when using Ares

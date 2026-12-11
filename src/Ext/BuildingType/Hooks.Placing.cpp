@@ -51,12 +51,13 @@ DEFINE_HOOK(0x4FD538, HouseClass_AIHouseUpdate_CheckAIBaseCenter, 0x7)
 					{
 						if (pBuilding->IsAlive && pBuilding->Health > 0 && !pBuilding->InLimbo)
 						{
-							const double newDistanceSquared = pBuilding->GetMapCoords().DistanceFromSquared(center);
+							const auto coord = pBuilding->GetMapCoords();
+							const double newDistanceSquared = coord.DistanceFromSquared(center);
 
 							if (newDistanceSquared < distanceSquared)
 							{
 								distanceSquared = newDistanceSquared;
-								newCenter = pBuilding->GetMapCoords();
+								newCenter = coord;
 							}
 						}
 					}

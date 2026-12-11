@@ -1235,7 +1235,7 @@ int ShieldClass::DrawShieldBar_Pip(const bool isBuilding) const
 int ShieldClass::DrawShieldBar_PipAmount(int length) const
 {
 	return this->IsActive()
-		? Math::clamp((int)round(this->GetHealthRatio() * length), 1, length)
+		? Math::clamp((int)round(this->GetHealthRatioForDrawing() * length), 1, length)
 		: 0;
 }
 

@@ -581,6 +581,8 @@ public:
 		Valueable<bool> AI_Power_AffectedByEnhancers;
 		Valueable<bool> AI_BasePlan_Rebuild;
 
+		Valueable<bool> ExtendedHealthBarDrawing;
+
 		ExtData(RulesClass* OwnerObject) : Extension<RulesClass>(OwnerObject)
 			, Storage_TiberiumIndex { -1 }
 			, HarvesterDumpAmount { 0.0f }
@@ -1093,6 +1095,7 @@ public:
 			, MissileKeepTargetCoord { false }
 
 			, ExtendedBuildingPlacing { false }
+			, ExtendedHealthBarDrawing { false }
 			, AI_Power_AffectedByEnhancers { true }
 			, AI_BasePlan_Rebuild { true }
 		{ }

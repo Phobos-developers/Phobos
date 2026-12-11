@@ -16,6 +16,7 @@ void ShieldTypeClass::LoadFromINI(CCINIClass* pINI)
 	INI_EX exINI(pINI);
 
 	this->Strength.Read(exINI, pSection, "Strength");
+	this->InvStrength = this->Strength > 0 ? 1.0 / this->Strength : 0.0;
 	this->InitialStrength.Read(exINI, pSection, "InitialStrength");
 	this->ConditionYellow.Read(exINI, pSection, "ConditionYellow");
 	this->ConditionRed.Read(exINI, pSection, "ConditionRed");
@@ -96,6 +97,7 @@ void ShieldTypeClass::Serialize(T& Stm)
 {
 	Stm
 		.Process(this->Strength)
+		.Process(this->InvStrength)
 		.Process(this->InitialStrength)
 		.Process(this->ConditionYellow)
 		.Process(this->ConditionRed)

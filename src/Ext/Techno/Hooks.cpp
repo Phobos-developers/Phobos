@@ -955,8 +955,8 @@ DEFINE_HOOK(0x6298CC, ParasiteClass_AI_GrippleAnim, 0x5)
 
 	GET_STACK(WarheadTypeClass*, pWarhead, STACK_OFFSET(0x68, -0x4C));
 	const auto pWHExt = WarheadTypeExt::Fetch(pWarhead);
-
-	R->EAX(pWHExt->Parasite_GrappleAnim.Get(RulesExt::Global()->Parasite_GrappleAnim.isset() ? RulesExt::Global()->Parasite_GrappleAnim.Get() : AnimTypeClass::FindIndex("SQDG")));
+	static const int defaultGrappleAnim = AnimTypeClass::FindIndex("SQDG"); // Resolve it only once
+	R->EAX(pWHExt->Parasite_GrappleAnim.Get(RulesExt::Global()->Parasite_GrappleAnim.Get(defaultGrappleAnim)));
 	return SkipGameCode;
 }
 
@@ -1222,7 +1222,8 @@ DEFINE_HOOK(0x519FEC, InfantryClass_UpdatePosition_EngineerRepair, 0xA)
 
 	GET(InfantryClass*, pThis, ESI);
 	GET(BuildingClass*, pTarget, EDI);
-	const bool wasDamaged = pTarget->GetHealthPercentage() <= RulesClass::Instance->ConditionYellow;
+	const double healthPercentage = pTarget->GetHealthPercentage();
+	const bool wasDamaged = healthPercentage <= RulesClass::Instance->ConditionYellow;
 
 	pTarget->Mark(MarkType::Change);
 
@@ -1231,7 +1232,7 @@ DEFINE_HOOK(0x519FEC, InfantryClass_UpdatePosition_EngineerRepair, 0xA)
 	const int repairEngineer = TechnoTypeExt::Fetch(pThis->Type)->EngineerRepairAmount;
 	const int strength = pTargetType->Strength;
 
-	auto repair = [strength, pTarget](int repair)
+	auto repair = [strength, pTarget, healthPercentage](int repair)
 	{
 		int repairAmount = strength;
 
@@ -1241,7 +1242,7 @@ DEFINE_HOOK(0x519FEC, InfantryClass_UpdatePosition_EngineerRepair, 0xA)
 		}
 		else if (repair < 0)
 		{
-			const double percentage = std::clamp(pTarget->GetHealthPercentage() - (static_cast<double>(repair) / 100), 0.0, 1.0);
+			const double percentage = std::clamp(healthPercentage - (static_cast<double>(repair) / 100), 0.0, 1.0);
 			repairAmount = static_cast<int>(std::round(strength * percentage));
 		}
 

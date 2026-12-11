@@ -6,6 +6,8 @@
 
 #pragma region Intensity_Helper_Functions
 
+constexpr double InvLevelHeight = 1.0 / Unsorted::LevelHeight;
+
 static bool IsOnBridge(FootClass* pUnit)
 {
 	auto const pCell = MapClass::Instance.GetCellAt(pUnit->GetCoords());
@@ -21,7 +23,7 @@ static void GetLevelIntensity(TechnoClass* pThis, int level, int& levelIntensity
 {
 	const int bridgeHeight = applyBridgeBonus ? 4 : 0;
 	const int bridgeBonus = bridgeHeight * level;
-	const double currentLevel = (pThis->GetHeight() / static_cast<double>(Unsorted::LevelHeight)) - bridgeHeight;
+	const double currentLevel = (pThis->GetHeight() * InvLevelHeight) - bridgeHeight;
 	levelIntensity = static_cast<int>(level * currentLevel * levelMult);
 	cellIntensity = MapClass::Instance.GetCellAt(pThis->GetMapCoords())->Intensity_Normal + bridgeBonus;
 }

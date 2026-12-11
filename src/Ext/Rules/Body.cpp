@@ -668,6 +668,8 @@ void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 
 	this->AutoTarget_InsignificantWhenMindControlled.Read(exINI, GameStrings::CombatDamage, "AutoTarget.InsignificantWhenMindControlled");
 
+	this->ExtendedHealthBarDrawing.Read(exINI, GameStrings::AudioVisual, "ExtendedHealthBarDrawing");
+
 	// Section AITargetTypes
 	int itemsCount = pINI->GetKeyCount("AITargetTypes");
 	for (int i = 0; i < itemsCount; ++i)
@@ -1197,6 +1199,7 @@ void RulesExt::ExtData::Serialize(T& Stm)
 		.Process(this->ExtendedBuildingPlacing)
 		.Process(this->AI_Power_AffectedByEnhancers)
 		.Process(this->AI_BasePlan_Rebuild)
+		.Process(this->ExtendedHealthBarDrawing)
     ;
 }
 

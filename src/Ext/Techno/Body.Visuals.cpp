@@ -23,50 +23,13 @@ void TechnoExt::DrawSelfHealPips(TechnoClass* pThis, Point2D* pLocation, Rectang
 	auto const pType = pTypeExt->OwnerObject();
 	const bool isOrganic = (whatAmI == AbstractType::Infantry || (pType->Organic && whatAmI == AbstractType::Unit));
 
-	auto hasSelfHeal = [pThis](const bool infantryHeal)
-		{
-			auto const pOwner = pThis->Owner;
-
-			auto haveHeal = [infantryHeal](HouseClass* pHouse)
-				{
-					return (infantryHeal ? pHouse->InfantrySelfHeal > 0 : pHouse->UnitsSelfHeal > 0);
-				};
-
-			if (haveHeal(pOwner))
-				return true;
-
-			const bool isCampaign = SessionClass::IsCampaign();
-			const bool fromPlayer = RulesExt::Global()->GainSelfHealFromPlayerControl && isCampaign && (pOwner->IsHumanPlayer || pOwner->IsInPlayerControl);
-			const bool fromAllies = RulesExt::Global()->GainSelfHealFromAllies;
-
-			if (fromPlayer || fromAllies)
-			{
-				auto checkHouse = [fromPlayer, fromAllies, isCampaign, pOwner](HouseClass* pHouse)
-					{
-						if (pHouse == pOwner)
-							return false;
-
-						return (fromPlayer && (pHouse->IsHumanPlayer || pHouse->IsInPlayerControl)) // pHouse->IsControlledByCurrentPlayer()
-							|| (fromAllies && (!isCampaign || (!pHouse->IsHumanPlayer && !pHouse->IsInPlayerControl)) && pHouse->IsAlliedWith(pOwner));
-					};
-
-				for (auto const pHouse : HouseClass::Array)
-				{
-					if (checkHouse(pHouse) && haveHeal(pHouse))
-						return true;
-				}
-			}
-
-			return false;
-		};
-
-	if ((hasInfantrySelfHeal || (isOrganic && !hasUnitSelfHeal)) && hasSelfHeal(true))
+	if ((hasInfantrySelfHeal || (isOrganic && !hasUnitSelfHeal)) && TechnoExt::GetSelfHealCount(pThis->Owner, true) > 0)
 	{
 		drawPip = true;
 		selfHealFrames = RulesClass::Instance->SelfHealInfantryFrames;
 		isInfantryHeal = true;
 	}
-	else if ((hasUnitSelfHeal || (whatAmI == AbstractType::Unit && !isOrganic)) && hasSelfHeal(false))
+	else if ((hasUnitSelfHeal || (whatAmI == AbstractType::Unit && !isOrganic)) && TechnoExt::GetSelfHealCount(pThis->Owner, false) > 0)
 	{
 		drawPip = true;
 		selfHealFrames = RulesClass::Instance->SelfHealUnitFrames;
@@ -255,23 +218,25 @@ void TechnoExt::DrawInsignia(TechnoClass* pThis, Point2D* pLocation, RectangleSt
 
 	if (frameIndex != -1 && pShapeFile)
 	{
+		auto const pRules = RulesExt::Global();
+
 		switch (pThis->WhatAmI())
 		{
 		case AbstractType::Infantry:
-			offset += RulesExt::Global()->DrawInsignia_AdjustPos_Infantry;
+			offset += pRules->DrawInsignia_AdjustPos_Infantry;
 			break;
 		case AbstractType::Building:
-			if (RulesExt::Global()->DrawInsignia_AdjustPos_BuildingsAnchor.isset())
-				offset = GetBuildingSelectBracketPosition(pThis, pTechnoType, RulesExt::Global()->DrawInsignia_AdjustPos_BuildingsAnchor) + RulesExt::Global()->DrawInsignia_AdjustPos_Buildings;
+			if (pRules->DrawInsignia_AdjustPos_BuildingsAnchor.isset())
+				offset = GetBuildingSelectBracketPosition(pThis, pTechnoType, pRules->DrawInsignia_AdjustPos_BuildingsAnchor) + pRules->DrawInsignia_AdjustPos_Buildings;
 			else
-				offset += RulesExt::Global()->DrawInsignia_AdjustPos_Buildings;
+				offset += pRules->DrawInsignia_AdjustPos_Buildings;
 			break;
 		default:
-			offset += RulesExt::Global()->DrawInsignia_AdjustPos_Units;
+			offset += pRules->DrawInsignia_AdjustPos_Units;
 			break;
 		}
 
-		offset.Y += RulesExt::Global()->DrawInsignia_UsePixelSelectionBracketDelta ? pTechnoType->PixelSelectionBracketDelta : 0;
+		offset.Y += pRules->DrawInsignia_UsePixelSelectionBracketDelta ? pTechnoType->PixelSelectionBracketDelta : 0;
 		DSurface::Temp->DrawSHP(pPalette, pShapeFile, frameIndex, &offset, pBounds, BlitterFlags(0xE00), 0, -2, ZGradient::Ground, 1000, 0, 0, 0, 0, 0);
 	}
 }
