@@ -860,6 +860,7 @@ This page lists all the individual contributions to the project by their author.
   - Country-based attached effects
   - Allow repair and sell mode to be always toggleable instead of relying on the presence of `Insignificant=no` buildings
   - Fix wrong house check of `DisguiseBlinkingVisibility` and animation's `VisibleTo`
+  - Allow `SW.AllowAI` to be defined based on AI's difficulties
 - **NaotoYuuki** - Vertical & meteor trajectory projectile prototypes
 - **handama**:
   - AI script action to `16005 Jump Back To Previous Script`

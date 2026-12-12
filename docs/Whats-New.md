@@ -2125,6 +2125,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check (by NetsuNegi & Noble_Fish)
 - Allowed TerrainType to use `Foundation=Custom` (by Noble_Fish)
 - Fixed deployed infantry above the ground taking zero damage from ordinary warheads when using Ares (by TTopoo)
+- Allowed `SW.AllowAI` to be defined based on AI's difficulties (by Ollerus)
 ```
 
 ### 0.5

@@ -411,6 +411,7 @@ This page describes all ingame logics that are fixed or improved in Phobos witho
 - Fixed the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check.
 - Allowed TerrainType to use `Foundation=Custom`.
 - Fixed a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead.
+- Allowed `SW.AllowAI` to be defined based on AI's difficulties. Use a list of 3 boolean to indicate whether AI can use this super weapon in Difficult / Normal / Easy game diffculty.
 
 ## Newly added global settings
 
