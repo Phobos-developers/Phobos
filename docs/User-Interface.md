@@ -304,6 +304,16 @@ In `RA2MD.INI`:
 ShowPlacementPreview=yes   ; boolean
 ```
 
+### Preserve whitespace in CSF
+
+- In vanilla, the CSF parser normalizes every label value: runs of consecutive spaces are collapsed into a single space, leading/trailing spaces are stripped and the spaces next to line breaks are removed. This makes any layout that relies on multiple spaces, such as indenting the lines of a briefing, impossible. Enabling this flag skips the normalization entirely and keeps the value exactly as written in the CSF.
+
+In `RA2MD.INI`:
+```ini
+[Phobos]
+PreserveCSFWhitespace=false  ; boolean
+```
+
 ### Real time timers
 
 - Timers can now display values in real time, taking game speed into account. This can be enabled with `RealTimeTimers=true`.
@@ -511,6 +521,7 @@ Due to technical limitations, this feature is forcibly disabled without Ares.
   - Combat light effects (`Bright=true`) and everything that uses same functionality e.g Iron Curtain / Force Field impact flashes.
   - Alpha images attached to ParticleSystems or Particles that are generated through a Warhead's `Particle` if `[AudioVisual] -> WarheadParticleAlphaImageIsLightFlash` or on Warhead `Particle.AlphaImageIsLightFlash` is set to true, latter defaults to former.
     - Additionally these alpha images are not created if `[AudioVisual] -> LightFlashAlphaImageDetailLevel` is higher than current detail level, regardless of the `HideLightFlashEffects` setting.
+  - Alpha images attached to Particles with `AlphaImage.IsLightFlash` set to true.
 - It is possible to toggle shake screen effects (`ShakeX/Ylo/hi`) off by setting `HideShakeEffects=true`.
 - Phobos's [Laser Trail effects](New-or-Enhanced-Logics.md#laser-trails) can also be toggled off.
   - If a LaserTrailType has `IsHideable=false`, it can't be toggled off by setting `HideLaserTrailEffects=true`.
@@ -520,6 +531,9 @@ In `rulesmd.ini`:
 [AudioVisual]
 WarheadParticleAlphaImageIsLightFlash=false  ; boolean
 LightFlashAlphaImageDetailLevel=0            ; integer
+
+[SOMEPARTICLE]                               ; ParticleType
+AlphaImage.IsLightFlash=                     ; boolean
 
 [SOMEWARHEAD]                                ; WarheadType
 Particle.AlphaImageIsLightFlash=             ; boolean
@@ -585,6 +599,7 @@ CycleSelectionKeyEnabled=true    ; boolean
 
 - Cycles through the types present in the selection the cycle was started with, selecting every object of one type at a time and wrapping around at the end of the type list.
 - Type identity follows the game's own type selection: vanilla's Type ID, as extended by Ares's `GroupAs`.
+- If the pool the cycle was started with holds living objects of a single type only, either from the start or once all objects of the other types are gone, the cycle degrades into cycling through those objects one at a time, the way [Cycle Selection](#cycle-selection) does.
 - The cycle is restarted from the beginning whenever the current selection changes, e.g. when another object is selected or the selection is cleared.
 - If nothing is selected, `MSG:NothingSelected` is logged.
 - If `CycleTypeSelectionPrintSummary` is set to true, every step prints the same kind of selection summary the game's own type selection prints: the type's name, followed by the number of selected objects of that type and their total cost, formatted into the vanilla `MSG:UnitsWorth` string. The total cost is what the game itself adds up for that summary.
@@ -977,12 +992,8 @@ Sidebar.GDIPositions=  ; boolean
   - `SuperWeaponSidebar.CameoHeight` controls the distance from the top of the previous cameo to the top of the next cameo. That is, the space between the upper and lower cameos is (`SuperWeaponSidebar.CameoHeight` - cameo fixed height 48). This should not be less than 48. When you need to make a background, this is the height of the background.
   - `SuperWeaponSidebar.Max` controls the maximum number of cameos on the leftmost column, which also depends on the current game resolution.
   - `SuperWeaponSidebar.MaxColumns` controls that maximum count of columns.
-  - `SuperWeaponSidebar.Significance` is needed for user to control which superweapons appear on the sidebar. Only superweapons with `SuperWeaponSidebar.Significance` not lower than user-defined `SuperWeaponSidebar.RequiredSignificance` are shown on the superweapon sidebar.
 
-```{warning}
-While a mod maker can "ban" certain superweapons from appearing on a sidebar completely using `SuperWeaponSidebar.Allow=false` and `SuperWeaponSidebar.AllowByDefault=false`, it is not recommended to use those keys outside of removing "technical" superweapons (like subfaction choosers). Instead, opt for `SuperWeaponSidebar.Significance` and `SuperWeaponSidebar.RequiredSignificance` to control which superweapons appear on the sidebar. This way users with different preferences and different display resolutions could control how many superweapons they would like to see on the sidebar (via client settings) without having to edit the mod files, and you would be able to specify your exact vision through the default significance value.
-```
-
+- The superweapon sidebar has a set of hotkeys for toggling the sidebar and firing superweapons from it.
   - There is a hotkey to toggle the sidebar on/off, which can be bound to a key in the hotkey settings.
     - Enable the hotkey by setting `ToggleSuperWeaponSidebarKeyEnabled` to true.
     - `TXT_TOGGLE_SW_SIDEBAR` and `TXT_TOGGLE_SW_SIDEBAR_DESC` are used for localization of the hotkey.
@@ -991,9 +1002,24 @@ While a mod maker can "ban" certain superweapons from appearing on a sidebar com
     - If assigned, a hotkey will be displayed on a superweapon instead of the `Ready` (or its alternative) text.
     - For localization of those hotkeys, add `TXT_FIRE_TACTICAL_SW_XX` and `TXT_FIRE_TACTICAL_SW_XX_DESC` into your `.csf` file.
 
-```{warning}
-Positional superweapon hotkeys are an experimental feature and currently the user experience may be not polished enough, due to superweapon positions not being fixed on the sidebar, thus the feature is disabled by default.
-```
+  ```{warning}
+  Positional superweapon hotkeys are an experimental feature and currently the user experience may be not polished enough, due to superweapon positions not being fixed on the sidebar, thus the feature is disabled by default.
+  ```
+
+- Each side can use its own PCX images for the sidebar. Include the `.pcx` extension in each filename.
+  - `SuperWeaponSidebar.OnPCX` and `SuperWeaponSidebar.OffPCX` specify the toggle button images shown when the sidebar is visible and hidden, respectively.
+  - `SuperWeaponSidebar.TopPCX` and `SuperWeaponSidebar.BottomPCX` specify the top and bottom caps of each column background, respectively.
+  - `SuperWeaponSidebar.CenterPCX` specifies the background segment drawn behind each cameo in a column.
+
+- Each superweapon can define who can see its cameo on the sidebar and which house types see it sorted ahead of other cameos.
+  - `SuperWeaponSidebar.Allow` controls whether the superweapon can appear on the sidebar. It defaults to `[AudioVisual] -> SuperWeaponSidebar.AllowByDefault`.
+  - `SuperWeaponSidebar.PriorityHouses` lists the house types for which this superweapon sorts ahead of eligible superweapons without priority for that house type.
+  - `SuperWeaponSidebar.RequiredHouses` restricts this superweapon's cameo to players of the listed house types. It allows all house types by default.
+  - `SuperWeaponSidebar.Significance` is needed for user to control which superweapons appear on the sidebar. Only superweapons with `SuperWeaponSidebar.Significance` not lower than user-defined `SuperWeaponSidebar.RequiredSignificance` are shown on the superweapon sidebar.
+
+  ```{warning}
+  While a mod maker can "ban" certain superweapons from appearing on a sidebar completely using `SuperWeaponSidebar.Allow=false` and `SuperWeaponSidebar.AllowByDefault=false`, it is not recommended to use those keys outside of removing "technical" superweapons (like subfaction choosers). Instead, opt for `SuperWeaponSidebar.Significance` and `SuperWeaponSidebar.RequiredSignificance` to control which superweapons appear on the sidebar. This way users with different preferences and different display resolutions could control how many superweapons they would like to see on the sidebar (via client settings) without having to edit the mod files, and you would be able to specify your exact vision through the default significance value.
+  ```
 
 In `uimd.ini`:
 ```ini
@@ -1024,7 +1050,7 @@ SuperWeaponSidebar.CenterPCX=               ; filename - including the .pcx exte
 SuperWeaponSidebar.BottomPCX=               ; filename - including the .pcx extension
 
 [SOMESW]                                    ; SuperWeaponType
-SuperWeaponSidebar.Allow=                   ; boolean
+SuperWeaponSidebar.Allow=                   ; boolean, defaults to [AudioVisual] -> SuperWeaponSidebar.AllowByDefault
 SuperWeaponSidebar.PriorityHouses=          ; List of house types
 SuperWeaponSidebar.RequiredHouses=          ; List of house types
 SuperWeaponSidebar.Significance=0           ; integer

@@ -333,7 +333,7 @@ DEFINE_HOOK(0x423122, AnimClass_DrawIt_DrawOffset, 0x6)
 			{
 				auto const pShieldType = pShield->GetType();
 
-				if (!pShield->IsBrokenAndNonRespawning() && (pShield->GetHealthRatio() > 0.0 || !pShieldType->Pips_HideIfNoStrength))
+				if (!pShield->IsBrokenAndNonRespawning() && (pShield->GetHealthRatioForDrawing() > 0.0 || !pShieldType->Pips_HideIfNoStrength))
 				{
 					if ((pShieldType->BracketDelta <= 0 && !invertY) || (pShieldType->BracketDelta > 0 && invertY))
 						pLocation->Y += pShieldType->BracketDelta + SHIELD_HEALTHBAR_OFFSET;
@@ -479,7 +479,7 @@ DEFINE_HOOK(0x423365, AnimClass_DrawIt_ExtraShadow, 0x8)
 	return SkipExtraShadow;
 }
 
-DEFINE_HOOK(0x423855, AnimClass_DrawIt_ShadowLocation, 0x7)
+DEFINE_HOOK(0x423855, AnimClass_DrawIt_ShadowLocation, 0x8)
 {
 	enum { SkipGameCode = 0x42385D };
 
@@ -563,7 +563,7 @@ DEFINE_HOOK(0x423061, AnimClass_DrawIt_Visibility, 0x6)
 			pOwner = pExt->InvokerHouse;
 	}
 
-	if (!HouseClass::IsCurrentPlayerObserver() && !EnumFunctions::CanTargetHouse(pTypeExt->VisibleTo, pCurrentHouse, pOwner))
+	if (!HouseClass::IsCurrentPlayerObserver() && !EnumFunctions::CanTargetHouse(pTypeExt->VisibleTo, pOwner, pCurrentHouse))
 		return SkipDrawing;
 
 	return 0;
@@ -639,8 +639,16 @@ DEFINE_HOOK(0x4232E2, AnimClass_DrawIt_AltPalette, 0x6)
 
 	GET(AnimClass*, pThis, ESI);
 
-	int schemeIndex = pThis->Owner ? pThis->Owner->ColorSchemeIndex - 1 : RulesExt::Global()->AnimRemapDefaultColorScheme;
-	schemeIndex += AnimTypeExt::Fetch(pThis->Type)->AltPalette_ApplyLighting ? 1 : 0;
+	auto const pTypeExt = AnimTypeExt::Fetch(pThis->Type);
+	auto const pRulesExt = RulesExt::Global();
+	bool useInvoker = pTypeExt->AltPalette_UseInvokerFallback.Get(pRulesExt->AnimRemapUseInvokerFallback);
+	auto pOwner = pThis->Owner;
+
+	if (useInvoker && !pOwner)
+		pOwner = AnimExt::Fetch(pThis)->InvokerHouse;
+
+	int schemeIndex = pOwner ? pOwner->ColorSchemeIndex - 1 : pRulesExt->AnimRemapDefaultColorScheme;
+	schemeIndex += pTypeExt->AltPalette_ApplyLighting ? 1 : 0;
 	auto const scheme = ColorScheme::Array[schemeIndex];
 
 	R->ECX(scheme);

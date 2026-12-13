@@ -49,7 +49,7 @@ ShieldClass::~ShieldClass()
 
 void ShieldClass::PointerGotInvalid(void* ptr, bool removed)
 {
-	if (!removed) // TODO: might be risky, needs further investigation
+	if (!removed)
 		return;
 
 	auto const abs = static_cast<AbstractClass*>(ptr);
@@ -1098,7 +1098,7 @@ void ShieldClass::UpdateIdleAnim(ShieldTypeClass* pType, double ratio)
 
 void ShieldClass::UpdateTint()
 {
-	if (this->Type->Tint->Enabled)
+	if (TintTypeClass::IsEnabled(this->Type->Tint.get()))
 	{
 		auto const pTechno = this->Techno;
 		TechnoExt::Fetch(pTechno)->UpdateTintValues();
@@ -1235,7 +1235,7 @@ int ShieldClass::DrawShieldBar_Pip(const bool isBuilding) const
 int ShieldClass::DrawShieldBar_PipAmount(int length) const
 {
 	return this->IsActive()
-		? Math::clamp((int)round(this->GetHealthRatio() * length), 1, length)
+		? Math::clamp((int)round(this->GetHealthRatioForDrawing() * length), 1, length)
 		: 0;
 }
 

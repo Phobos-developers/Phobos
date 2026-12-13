@@ -220,6 +220,7 @@ public:
 	Nullable<bool> Explodes_KillPassengers;
 	Nullable<bool> DriverKilled_KeptPassengers;
 	Nullable<bool> DriverKilled_KillPassengers;
+	Nullable<AffectedSurvivor> Survivors_ReplaceTagTo;
 	Nullable<int> DeployFireWeapon;
 	Valueable<TargetZoneScanType> TargetZoneScanType;
 
@@ -457,7 +458,6 @@ public:
 	Vector2D<ThreatType> ThreatTypes;
 	Vector2D<int> CombatDamages;
 
-	ValueableIdx<VocClass> VoiceIFVRepair;
 	ValueableVector<int> VoiceWeaponAttacks;
 	ValueableVector<int> VoiceEliteWeaponAttacks;
 
@@ -494,6 +494,8 @@ public:
 	Nullable<double> ExtraThreatCoefficient_Facing;
 	Nullable<double> ExtraThreatCoefficient_DistanceToLastTarget;
 
+	Nullable<bool> Parasite_AllowWaterExit;
+
 	Nullable<Powerup> DropCrate;
 
 	Valueable<double> Convert_Health_AbovePercent;
@@ -516,12 +518,20 @@ public:
 
 	ValueableVector<int> DefaultToGuardArea_Modes;
 	ValueableVector<int> DefaultToGuardArea_AIModes;
-	
+
 	ValueableVector<int> NoAmmoWeapons;
 	Valueable<bool> NoAmmoWeapons_IgnoreNeverUse;
 
+	Nullable<int> AI_Power;
+	Nullable<bool> AI_Power_AffectedByEnhancers;
+
 	// Ares 0.2
 	Valueable<int> RadarJamRadius;
+	ValueableIdx<VocClass> VoiceIFVRepair;
+
+	// Ares 0.6
+	Valueable<bool> Drain_Local;
+	Valueable<int> Drain_Amount;
 
 	// Ares 0.9
 	Nullable<int> InhibitorRange;
@@ -529,6 +539,7 @@ public:
 
 	// Ares 0.A
 	PhobosFixedString<0x20> GroupAs;
+	ValueableVector<TechnoTypeClass*> InitialPayload_Types;
 
 	// Ares 0.C
 	Valueable<int> NoAmmoWeapon;
@@ -725,6 +736,7 @@ public:
 		, Explodes_KillPassengers {}
 		, DriverKilled_KeptPassengers {}
 		, DriverKilled_KillPassengers {}
+		, Survivors_ReplaceTagTo {}
 		, DeployFireWeapon {}
 		, TargetZoneScanType { TargetZoneScanType::Same }
 
@@ -890,7 +902,6 @@ public:
 		, ThreatTypes { ThreatType::Normal,ThreatType::Normal }
 		, CombatDamages { 0,0 }
 
-		, VoiceIFVRepair { -1 }
 		, VoiceWeaponAttacks {}
 		, VoiceEliteWeaponAttacks {}
 
@@ -924,6 +935,8 @@ public:
 		, ExtraThreatCoefficient_InRangeDistance {}
 		, ExtraThreatCoefficient_Facing {}
 		, ExtraThreatCoefficient_DistanceToLastTarget {}
+			
+		, Parasite_AllowWaterExit {}
 
 		, DropCrate {}
 
@@ -956,20 +969,29 @@ public:
 		, NoAmmoWeapons {}
 		, NoAmmoWeapons_IgnoreNeverUse { true }
 
+		, AI_Power {}
+		, AI_Power_AffectedByEnhancers {}
+
 		// Ares 0.2
 		, RadarJamRadius { 0 }
+		, VoiceIFVRepair { -1 }
+
+		// Ares 0.6
+		, Drain_Local { false }
+		, Drain_Amount { 0 }
 
 		// Ares 0.9
 		, InhibitorRange {}
 		, DesignatorRange {}
-			
+
 		// Ares 0.A
 		, GroupAs { NONE_STR }
-			
+		, InitialPayload_Types {}
+
 		// Ares 0.C
 		, NoAmmoWeapon { -1 }
 		, NoAmmoAmount { 0 }
-			
+
 		// Ares 2.0
 		, Passengers_BySize { true }
 		, Convert_Deploy { }

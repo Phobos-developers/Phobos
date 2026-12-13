@@ -42,6 +42,7 @@ public:
 	ValueableVector<BuildingTypeClass*> VeteranBuildings;
 
 	Nullable<AffectedHouse> RevealHouses;
+	Nullable<AffectedHouse> DisguiseBlinkingVisibility;
 
 	Valueable<bool> Academy_AllowCountryFilter;
 
@@ -58,6 +59,7 @@ public:
 		, Elite_AffectsAll { true }
 		, VeteranBuildings {}
 		, RevealHouses {}
+		, DisguiseBlinkingVisibility {}
 		, Academy_AllowCountryFilter { false }
 	{ }
 

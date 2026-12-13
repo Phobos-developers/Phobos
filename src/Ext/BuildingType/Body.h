@@ -1,4 +1,5 @@
 #pragma once
+#include <Ext/House/Body.h>
 #include <Ext/TechnoType/Body.h>
 #include <Utilities/Container.h>
 #include <Utilities/TemplateDef.h>
@@ -20,7 +21,7 @@ public:
 	ValueableIdxVector<SuperWeaponTypeClass> SuperWeapons;
 
 	Valueable<double> PowerPlant_DamageFactor;
-	ValueableVector<BuildingTypeClass*> PowerPlantEnhancer_Buildings;
+	ValueableVector<TechnoTypeClass*> PowerPlantEnhancer_AffectTypes;
 	Valueable<Leptons> PowerPlantEnhancer_Range;
 	Valueable<int> PowerPlantEnhancer_Amount;
 	Nullable<float> PowerPlantEnhancer_Factor;
@@ -149,6 +150,9 @@ public:
 	ValueableVector<TechnoTypeClass*> Academy_Country_Types[16];
 	ValueableVector<TechnoTypeClass*> Academy_Country_Ignore[16];
 
+	Valueable<bool> AutoUpgrade;
+	Nullable<bool> AI_BasePlan_Rebuild;
+
 	// Ares 0.2
 	Valueable<bool> CloningFacility;
 
@@ -159,6 +163,9 @@ public:
 	// Ares 0.E
 	Valueable<bool> Tunnel; // temporarily bool: Ares stores TunnelType name (string -> index), not mapped here
 
+	// Ares 2.0
+	Nullable<bool> EngineerRepairable;
+
 	// Ares 3.0
 	Nullable<bool> UnitSell;
 
@@ -166,7 +173,7 @@ public:
 		, PowersUp_Owner { AffectedHouse::Owner }
 		, PowersUp_Buildings {}
 		, PowerPlant_DamageFactor { 1.0 }
-		, PowerPlantEnhancer_Buildings {}
+		, PowerPlantEnhancer_AffectTypes {}
 		, PowerPlantEnhancer_Range { Leptons(0) }
 		, PowerPlantEnhancer_Amount { 0 }
 		, PowerPlantEnhancer_Factor { 1.0f }
@@ -269,6 +276,9 @@ public:
 		, Academy_Country_Types {}
 		, Academy_Country_Ignore {}
 
+		, AutoUpgrade { false }
+		, AI_BasePlan_Rebuild {}
+
 		// Ares 0.2
 		, CloningFacility { false }
 
@@ -278,6 +288,9 @@ public:
 
 		// Ares 0.E
 		, Tunnel { false }
+
+		// Ares 2.0
+		, EngineerRepairable {}
 
 		// Ares 3.0
 		, UnitSell {}
@@ -318,6 +331,30 @@ public:
 
 	static ExtContainer ExtMap;
 
+	static std::vector<TechnoClass*> CleanCheckedTechnos;
+	static std::vector<CellClass*> CleanCheckedCells;
+	static std::vector<CellClass*> CleanOptionalCells;
+	static std::vector<TechnoClass*> CleanReCheckedTechnos;
+
+	struct InfantryCountInCell
+	{
+		CellClass* Position;
+		int Count;
+	};
+
+	static std::vector<InfantryCountInCell> CleanInfantryCells;
+
+	struct TechnoWithDestination
+	{
+		TechnoClass* Techno;
+		CellClass* Destination;
+	};
+
+	static std::vector<TechnoWithDestination> CleanFinalOrder;
+	static std::vector<CellClass*> CleanDeleteCells;
+	static std::vector<TechnoClass*> CleanOptionalTechnos;
+	static bool ContainersInit;
+
 	static BuildingTypeExt* Fetch(const BuildingTypeClass* pThis)
 	{
 		return AbstractExt::Fetch<BuildingTypeExt>(pThis);
@@ -331,11 +368,24 @@ public:
 	static bool SaveGlobals(PhobosStreamWriter& Stm);
 
 	static void PlayBunkerSound(BuildingClass const* pThis, bool buildUp = false);
-	static bool IsPoweredAnimBlocked(BuildingClass* pBuilding, bool powered, bool poweredLight, bool poweredEffect, bool poweredSpecial);
+	static bool IsPoweredAnimBlocked(BuildingClass* pBuilding, bool powered, bool poweredLight, bool poweredEffect, bool poweredSpecial, bool isUpgrade = false);
 
-	static std::pair<int, int> GetEnhancedPower(BuildingTypeClass* pBuilding, int output, HouseClass* pHouse, BuildingClass* pPowerPlant = nullptr);
+	static std::pair<int, int> GetEnhancedPower(TechnoTypeClass* pType, int output, HouseClass* pHouse, TechnoClass* pSource = nullptr);
+	static std::pair<std::int64_t, std::int64_t> GetEnhancedPower(TechnoTypeClass* pType, std::int64_t output, HouseClass* pHouse, TechnoClass* pSource = nullptr);
+	static std::pair<std::int64_t, std::int64_t> GetUnitPower(TechnoTypeClass* pType, std::int64_t power, HouseClass* pHouse, TechnoClass* pSource = nullptr);
+	static int GetPowerOutput(BuildingClass* pBuilding, int baseOutput);
+	static std::int64_t GetAIPower(BuildingTypeClass* pType);
+	static std::int64_t GetAIPower(BuildingClass* pBuilding, bool defaultAffectedByEnhancers, bool outputDisabled, std::int64_t& drain);
+	static std::int64_t GetAIPowerDelta(BuildingClass* pBuilding, bool defaultAffectedByEnhancers, bool outputDisabled, std::int64_t& drainDelta, bool& aiAdjusted);
 	static bool CanUpgrade(BuildingClass* pBuilding, BuildingTypeClass* pUpgradeType, HouseClass* pUpgradeOwner);
 	static int CountOwnedNowWithDeployOrUpgrade(BuildingTypeClass* pBuilding, HouseClass* pHouse);
 	static int GetUpgradesAmount(BuildingTypeClass* pBuilding, HouseClass* pHouse);
+	static bool CheckOccupierCanLeave(HouseClass* pBuildingHouse, HouseClass* pOccupierHouse);
+	static bool CleanUpBuildingSpace(BuildingTypeClass* pBuildingType, CellStruct topLeftCell, HouseClass* pHouse, TechnoClass* pExceptTechno = nullptr);
+	static bool IsSameBuildingType(BuildingTypeClass* pType1, BuildingTypeClass* pType2);
+	static bool AutoUpgradeBuilding(BuildingClass* pBuilding);
+	static void UpdateAcademy(HouseExt* pHouseExt, BuildingClass* pAcademy, bool added);
+	static void ApplyAcademy(TechnoClass* const pTechno, AbstractType const considerAs);
+	static void SetOriginVeterancy(TechnoClass* pTechno);
 };
 

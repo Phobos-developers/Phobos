@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ScenarioLightingState.h"
+
 #include <ScenarioClass.h>
 
 #include <Utilities/Container.h>
@@ -57,6 +59,8 @@ public:
 		int MissionTimer_Type;
 		int MissionTimer_Variable;
 		bool MissionTimer_Reverse;
+
+		std::unique_ptr<ScenarioLightingState> PendingLighting;
 
 		ExtData(ScenarioClass* OwnerObject) : Extension<ScenarioClass>(OwnerObject)
 			, ShowBriefing { false }

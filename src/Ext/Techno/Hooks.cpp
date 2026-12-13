@@ -423,7 +423,7 @@ static bool __fastcall TechnoClass_Limbo_Wrapper(TechnoClass* pThis)
 			if (pType->RequiresRecalculation)
 				requiresRecalc = true;
 
-			if (pType->Tint->Enabled)
+			if (TintTypeClass::IsEnabled(pType->Tint.get()))
 				markForRedraw = true;
 
 			if (attachEffect->ResetIfRecreatable())
@@ -626,23 +626,24 @@ DEFINE_HOOK(0x6FE352, TechnoClass_FirepowerMultiplier, 0x8)       // TechnoClass
 
 static bool __fastcall IsAlly_Wrapper(HouseClass* pTechnoOwner, void* _, HouseClass* pCurrentPlayer)
 {
-	return pCurrentPlayer->IsObserver() || pTechnoOwner->IsAlliedWith(pCurrentPlayer) || (RulesExt::Global()->DisguiseBlinkingVisibility & AffectedHouse::Enemies) != AffectedHouse::None;
+	return pCurrentPlayer->IsObserver() || pTechnoOwner->IsAlliedWith(pCurrentPlayer)
+		|| (HouseTypeExt::Fetch(pTechnoOwner->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility) & AffectedHouse::Enemies) != AffectedHouse::None;
 }
 
 static bool __fastcall IsControlledByCurrentPlayer_Wrapper(HouseClass* pThis)
 {
-	HouseClass* pCurrent = HouseClass::CurrentPlayer;
-	const AffectedHouse visibilityFlags = RulesExt::Global()->DisguiseBlinkingVisibility;
+	const auto pCurrent = HouseClass::CurrentPlayer;
+	const auto visibilityFlags = HouseTypeExt::Fetch(pThis->Type)->DisguiseBlinkingVisibility.Get(RulesExt::Global()->DisguiseBlinkingVisibility);
 
 	if (SessionClass::IsCampaign() && (pThis->IsHumanPlayer || pThis->IsInPlayerControl))
 	{
-		if ((visibilityFlags & AffectedHouse::Allies) != AffectedHouse::None && pCurrent->IsAlliedWith(pThis))
+		if ((visibilityFlags & AffectedHouse::Allies) != AffectedHouse::None && pThis->IsAlliedWith(pCurrent))
 			return true;
 
 		return (visibilityFlags & AffectedHouse::Owner) != AffectedHouse::None;
 	}
 
-	return pCurrent->IsObserver() || EnumFunctions::CanTargetHouse(visibilityFlags, pCurrent, pThis);
+	return pCurrent->IsObserver() || EnumFunctions::CanTargetHouse(visibilityFlags, pThis, pCurrent);
 }
 
 DEFINE_FUNCTION_JUMP(CALL, 0x4DEDD2, IsAlly_Wrapper);                      // FootClass_GetImage
@@ -954,8 +955,8 @@ DEFINE_HOOK(0x6298CC, ParasiteClass_AI_GrippleAnim, 0x5)
 
 	GET_STACK(WarheadTypeClass*, pWarhead, STACK_OFFSET(0x68, -0x4C));
 	const auto pWHExt = WarheadTypeExt::Fetch(pWarhead);
-
-	R->EAX(pWHExt->Parasite_GrappleAnim.Get(RulesExt::Global()->Parasite_GrappleAnim.isset() ? RulesExt::Global()->Parasite_GrappleAnim.Get() : AnimTypeClass::FindIndex("SQDG")));
+	static const int defaultGrappleAnim = AnimTypeClass::FindIndex("SQDG"); // Resolve it only once
+	R->EAX(pWHExt->Parasite_GrappleAnim.Get(RulesExt::Global()->Parasite_GrappleAnim.Get(defaultGrappleAnim)));
 	return SkipGameCode;
 }
 
@@ -965,7 +966,7 @@ DEFINE_HOOK(0x62AB69, ParasiteClass_CanExistOnVictimCell_AllowWaterExit, 0x6)
 
 	GET(TechnoTypeClass*, pType, EAX);
 
-	auto const pTypeExt = static_cast<UnitTypeExt*>(TechnoTypeExt::Fetch(pType));
+	const auto pTypeExt = TechnoTypeExt::Fetch(pType);
 	const auto& globalVal = RulesExt::Global()->Parasite_AllowWaterExit;
 
 	if (pTypeExt->Parasite_AllowWaterExit.isset())
@@ -1079,7 +1080,7 @@ DEFINE_HOOK(0x5F4021, ObjectClass_Update_FallingDown_ToDead, 0x6)
 				double ratio = 0.0;
 
 				if (inWater)
-					ratio = pTypeExt->FallingDownDamage_Water.Get(pTypeExt->FallingDownDamage.Get(RulesExt::Global()->FallingDownDamage));
+					ratio = pTypeExt->FallingDownDamage_Water.Get(RulesExt::Global()->FallingDownDamage_Water.Get(pTypeExt->FallingDownDamage.Get(RulesExt::Global()->FallingDownDamage)));
 				else
 					ratio = pTypeExt->FallingDownDamage.Get(RulesExt::Global()->FallingDownDamage);
 
@@ -1221,7 +1222,8 @@ DEFINE_HOOK(0x519FEC, InfantryClass_UpdatePosition_EngineerRepair, 0xA)
 
 	GET(InfantryClass*, pThis, ESI);
 	GET(BuildingClass*, pTarget, EDI);
-	const bool wasDamaged = pTarget->GetHealthPercentage() <= RulesClass::Instance->ConditionYellow;
+	const double healthPercentage = pTarget->GetHealthPercentage();
+	const bool wasDamaged = healthPercentage <= RulesClass::Instance->ConditionYellow;
 
 	pTarget->Mark(MarkType::Change);
 
@@ -1230,7 +1232,7 @@ DEFINE_HOOK(0x519FEC, InfantryClass_UpdatePosition_EngineerRepair, 0xA)
 	const int repairEngineer = TechnoTypeExt::Fetch(pThis->Type)->EngineerRepairAmount;
 	const int strength = pTargetType->Strength;
 
-	auto repair = [strength, pTarget](int repair)
+	auto repair = [strength, pTarget, healthPercentage](int repair)
 	{
 		int repairAmount = strength;
 
@@ -1240,7 +1242,7 @@ DEFINE_HOOK(0x519FEC, InfantryClass_UpdatePosition_EngineerRepair, 0xA)
 		}
 		else if (repair < 0)
 		{
-			const double percentage = std::clamp(pTarget->GetHealthPercentage() - (static_cast<double>(repair) / 100), 0.0, 1.0);
+			const double percentage = std::clamp(healthPercentage - (static_cast<double>(repair) / 100), 0.0, 1.0);
 			repairAmount = static_cast<int>(std::round(strength * percentage));
 		}
 
@@ -1368,7 +1370,7 @@ DEFINE_HOOK(0x4DF3A6, FootClass_UpdateAttackMove_Follow, 0x6)
 
 #pragma endregion
 
-DEFINE_HOOK(0x708FC0, TechnoClass_ResponseMove_Pickup, 0x5)
+DEFINE_HOOK(0x708FC0, TechnoClass_ResponseMove, 0x5)
 {
 	enum { SkipResponse = 0x709015 };
 
@@ -1395,11 +1397,11 @@ DEFINE_HOOK(0x708FC0, TechnoClass_ResponseMove_Pickup, 0x5)
 			}
 		}
 	}
-	else if (rtti == AbstractType::Unit)
+	else
 	{
-		auto const pUnit = static_cast<UnitClass*>(pThis);
+		auto const pFoot = static_cast<FootClass*>(pThis);
 
-		if (UnitExt::CannotMove(pUnit))
+		if (FootExt::CannotMove(pFoot, true))
 			return SkipResponse;
 	}
 
@@ -1426,7 +1428,7 @@ DEFINE_HOOK(0x703736, TechnoClass_Uncloak_DecloakAnim, 0x6)
 	return 0;
 }
 
-DEFINE_HOOK(0x4D9992, FootClass_PointerGotInvalid_Parasite, 0x7)
+DEFINE_HOOK(0x4D9992, FootClass_PointerGotInvalid, 0x7)
 {
 	enum { SkipGameCode = 0x4D99D3 };
 
@@ -1434,6 +1436,17 @@ DEFINE_HOOK(0x4D9992, FootClass_PointerGotInvalid_Parasite, 0x7)
 	GET(AbstractClass*, pAbstract, EDI);
 	GET(FootClass*, pParasiteOwner, EAX);
 	GET(bool, removed, EBX);
+
+	auto const pExt = FootExt::Fetch(pThis);
+
+	if (removed)
+	{
+		if (pExt->ImmobilizedSuspendedTarget == pAbstract)
+			pExt->ImmobilizedSuspendedTarget = nullptr;
+
+		if (pExt->ImmobilizedSuspendedDestination == pAbstract)
+			pExt->ImmobilizedSuspendedDestination = nullptr;
+	}
 
 	if (pParasiteOwner == pAbstract && (pParasiteOwner->Health <= 0 || !Make_Global<char>(0xA8ED5C)))
 	{
@@ -1443,7 +1456,7 @@ DEFINE_HOOK(0x4D9992, FootClass_PointerGotInvalid_Parasite, 0x7)
 
 	if (!removed)
 	{
-		const auto pTypeExt = TechnoExt::Fetch(pThis)->TypeExtData;
+		const auto pTypeExt = pExt->TypeExtData;
 		removed = pTypeExt->Cloak_KickOutParasite.Get(RulesExt::Global()->Cloak_KickOutParasite);
 	}
 
@@ -1786,26 +1799,33 @@ DEFINE_HOOK(0x6FBFA3, TechnoClass_Select_SkipLimboDelivery, 0x6)
 
 #pragma region AutoTargetExtension
 
-DEFINE_JUMP(LJMP, 0x700387, 0x7003BD)
-
-DEFINE_HOOK(0x700358, TechnoClass_MouseOverObject_AttackFriendlies, 0x6)
+// Override only the type flags; retain the vanilla Sonic and IvanBomb checks.
+DEFINE_HOOK(0x700391, TechnoClass_MouseOverObject_AttackFriendlies, 0x6)
 {
-	enum { CanAttack = 0x700381, Continue = 0x700385 };
+	GET(TechnoTypeClass* const, pType, EAX);
+	GET(WeaponTypeClass* const, pWeapon, EBP);
 
-	GET(TechnoClass*, pThis, ESI);
-	GET(WeaponTypeClass*, pWeapon, EBP);
-	GET_STACK(const bool, IvanBomb, STACK_OFFSET(0x1C, -0xC));
+	const auto pWeaponExt = WeaponTypeExt::TryFetch(pWeapon);
+	const bool attackFriendlies = pWeaponExt
+		? pWeaponExt->AttackFriendlies.Get(pType->AttackFriendlies)
+		: pType->AttackFriendlies;
 
-	const auto pType = pThis->GetTechnoType();
-	const auto pWeaponTypeExt = WeaponTypeExt::Fetch(pWeapon);
+	R->CL(attackFriendlies);
+	return 0x700397;
+}
 
-	if (pWeaponTypeExt->AttackFriendlies.Get(pType->AttackFriendlies)
-		|| (pWeaponTypeExt->AttackCursorOnFriendlies.Get(pType->AttackCursorOnFriendlies) && !IvanBomb))
-	{
-		return CanAttack;
-	}
+DEFINE_HOOK(0x7003A5, TechnoClass_MouseOverObject_AttackCursorOnFriendlies, 0x6)
+{
+	GET(TechnoTypeClass* const, pType, EAX);
+	GET(WeaponTypeClass* const, pWeapon, EBP);
 
-	return Continue;
+	const auto pWeaponExt = WeaponTypeExt::TryFetch(pWeapon);
+	const bool attackCursorOnFriendlies = pWeaponExt
+		? pWeaponExt->AttackCursorOnFriendlies.Get(pType->AttackCursorOnFriendlies)
+		: pType->AttackCursorOnFriendlies;
+
+	R->CL(attackCursorOnFriendlies);
+	return 0x7003AB;
 }
 
 DEFINE_HOOK_AGAIN(0x6F9CE9, TechnoClass_CheckAutoTarget_AttackFriendlies, 0xA)	// TechnoClass::SelectAutoTarget
@@ -2048,7 +2068,7 @@ static int __fastcall Building_GetThreatValue_Wrapper(BuildingClass* pThis)
 		return RulesClass::Instance->ThreatPerOccupant * occupantCount;
 
 	if (auto const pLinked = pThis->BunkerLinkedItem)
-		return pLinked->GetThreatValue();
+		return pLinked->GetTechnoType()->ThreatPosed;
 
 	auto const pType = pThis->Type;
 
@@ -2068,55 +2088,6 @@ DEFINE_FUNCTION_JUMP(VTABLE, 0x7E417C, Building_GetThreatValue_Wrapper);   // Bu
 
 #pragma endregion
 
-DEFINE_HOOK(0x4D4B43, FootClass_Mission_Capture, 0x6)
-{
-	enum { LosesDestination = 0x4D4BD1 };
-
-	GET(InfantryClass*, pThis, EDI);
-
-	if (!pThis || pThis->Target)
-		return 0;
-
-	auto const pBld = specific_cast<BuildingClass*>(pThis->Destination);
-
-	if (!pBld || pBld->IsStrange())
-		return 0;
-
-	auto const pType = pThis->Type;
-
-	if (pType->Engineer)
-		return 0;
-
-	// interaction issues with Ares, no more further checking to make life easier. If someone still try to abuse the bug I won't try to stop them
-	if (pType->Infiltrate && !pThis->Owner->IsAlliedWith(pBld->Owner))
-		return 0;
-
-	if (pType->C4 || pThis->HasAbility(Ability::C4))
-		return 0;
-
-	auto const pBldType = pBld->Type;
-
-	if (pBldType->CanBeOccupied && (pType->Occupier || pType->Assaulter))
-	{
-		// Re-evaluate destination if order to garrison came from TMission.
-		if (pType->Occupier && (pThis->ShouldEnterOccupiable || pThis->ShouldGarrisonStructure) && !pBld->CanBeOccupiedBy(pThis))
-		{
-			if (!(pThis->ShouldEnterOccupiable ? pThis->EnterBattleBunker() : pThis->GarrisonStructure()))
-			{
-				pThis->SetDestination(nullptr, false);
-				return LosesDestination;
-			}
-		}
-
-		return 0;
-	}
-
-	// If you can't do any of these then why are you here?
-	pThis->SetDestination(nullptr, false);
-
-	return LosesDestination;
-}
-
 DEFINE_HOOK(0x4DA230, FootClass_CanBeRecruited, 0x5)
 {
 	enum { SkipGameCode = 0x4DA294 };
@@ -2124,7 +2095,7 @@ DEFINE_HOOK(0x4DA230, FootClass_CanBeRecruited, 0x5)
 	GET(FootClass*, pThis, ECX);
 	GET_STACK(HouseClass*, pHouse, 0x4);
 
-	R->AL(TechnoExt::CanBeRecruitedFix(pThis, pHouse));
+	R->AL(FootExt::CanBeRecruitedFix(pThis, pHouse));
 
 	return SkipGameCode;
 }
@@ -2584,8 +2555,8 @@ DEFINE_HOOK(0x70AF22, TechnoClass_RevealHouses, 0x6)		// TechnoClass::See
 		auto const pTypeExt = TechnoExt::Fetch(pTechno)->TypeExtData;
 		auto const pHouseTypeExt = HouseTypeExt::Fetch(pHouse->Type);
 
-		const AffectedHouse affectHouses = pTypeExt->RevealHouses.Get(pHouseTypeExt->RevealHouses.Get(RulesExt::Global()->RevealHouses));
-		canShow = EnumFunctions::CanTargetHouse(affectHouses, pHouse, pPlayer);
+		auto const visibleToHouses = pTypeExt->RevealHouses.Get(pHouseTypeExt->RevealHouses.Get(RulesExt::Global()->RevealHouses));
+		canShow = EnumFunctions::CanTargetHouse(visibleToHouses, pHouse, pPlayer);
 	}
 
 	switch (address)
@@ -2669,3 +2640,28 @@ DEFINE_FUNCTION_JUMP(VTABLE, 0x7F5E60, UnitClass_ForceMission)
 */
 
 #pragma endregion
+
+// Non-Arcing weapons add extra range in rangefinding checks based on building foundation size.
+// Lack of this in the Arcing code path presumably causes the odd movement they might
+// experience when targeting larger buildings.
+DEFINE_HOOK(0x6F7457, TechnoClass_InRange_ArcingBuildingTargetFix, 0x8)
+{
+	GET(BulletTypeClass*, pBulletType, EAX);
+	GET(int, range, EDI);
+	GET_BASE(AbstractClass*, pTarget, 0xC);
+
+	if (BulletTypeExt::Fetch(pBulletType)->Arcing_ConsiderBuildingFoundation.Get(RulesExt::Global()->Arcing_ConsiderBuildingFoundation))
+	{
+		if (const auto pBuilding = abstract_cast<BuildingClass*>(pTarget))
+		{
+			constexpr int multiplier = Unsorted::LeptonsPerCell / 4;
+			const auto pType = pBuilding->Type;
+			const int width = pType->GetFoundationWidth();
+			const int height = pType->GetFoundationHeight(false);
+			range += (width + height) * multiplier;
+		}
+	}
+
+	R->EDI(range);
+	return 0;
+}
