@@ -49,6 +49,7 @@ You can use the migration utility (can be found on [Phobos supplementaries repo]
   - `[AttachEffectType/TechnoType] -> RevengeWeapon.AffectsHouses` -> `[AttachEffectType/TechnoType] -> RevengeWeapon.AffectsHouse`
   - `[TechnoType] -> AutoFire` -> `[TechnoType] -> AutoTargetOwnPosition`
   - `[TechnoType] -> AutoFire.TargetSelf` -> `[TechnoType] -> AutoTargetOwnPosition.Self`
+  - `[BuildingType] -> BunkerROFMultMultiplier` -> `[BuildingType] -> BunkerROFMultiplier`
   - `[WarheadType] -> DetonateOnAllMapObjects.AffectHouses` -> `[WarheadType] -> DetonateOnAllMapObjects.AffectsHouse`
   - `[WarheadType] -> DetonateOnAllMapObjects.AffectTargets` -> `[WarheadType] -> DetonateOnAllMapObjects.AffectsTarget`
   - `[WarheadType] -> Crit.AffectBelowPercent` -> `[WarheadType] -> Crit.AffectsBelowPercent`.
@@ -2568,6 +2569,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed mission music not remembered on load from retry dialog (by Trsdy)
 - Fixed the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced in windowed mode (by GreyVacuum)
 - Fixed buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again (by Noble_Fish)
+- Fixed the bug where the building-level custom `BunkerROFMultiplier` was read from `BunkerROFMultMultiplier` (by Noble_Fish)
 
 #### 0.5-alpha3
 

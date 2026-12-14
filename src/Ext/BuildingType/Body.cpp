@@ -720,7 +720,13 @@ void BuildingTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->BuildingOccupyDamageMult.Read(exINI, pSection, "OccupyDamageMultiplier");
 	this->BuildingOccupyROFMult.Read(exINI, pSection, "OccupyROFMultiplier");
 	this->BuildingBunkerDamageMult.Read(exINI, pSection, "BunkerDamageMultiplier");
-	this->BuildingBunkerROFMult.Read(exINI, pSection, "BunkerROFMultMultiplier");
+
+	if (exINI.ReadString(pSection, "BunkerROFMultMultiplier") > 0)
+	{
+		Debug::Log("[Developer warning][%s] BunkerROFMultMultiplier is deprecated and has been replaced by BunkerROFMultiplier! If both are set, the latter will be used.\n", pSection);
+	}
+	this->BuildingBunkerROFMult.Read(exINI, pSection, "BunkerROFMultMultiplier"); // Temporary solution for the INI tags renaming issue, see #2093
+	this->BuildingBunkerROFMult.Read(exINI, pSection, "BunkerROFMultiplier");
 	this->BunkerWallsUpSound.Read(exINI, pSection, "BunkerWallsUpSound");
 	this->BunkerWallsDownSound.Read(exINI, pSection, "BunkerWallsDownSound");
 	this->BunkerStateUpdateDelay.Read(exINI, pSection, "BunkerStateUpdateDelay");

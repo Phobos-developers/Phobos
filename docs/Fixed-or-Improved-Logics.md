@@ -1327,7 +1327,7 @@ In `rulesmd.ini`:
 OccupyDamageMultiplier=     ; floating point value, default to [CombatDamage] -> OccupyDamageMultiplier
 OccupyROFMultiplier=        ; floating point value, default to [CombatDamage] -> OccupyROFMultiplier
 BunkerDamageMultiplier=     ; floating point value, default to [CombatDamage] -> BunkerDamageMultiplier
-BunkerROFMultMultiplier=    ; floating point value, default to [CombatDamage] -> BunkerROFMultMultiplier
+BunkerROFMultiplier=        ; floating point value, default to [CombatDamage] -> BunkerROFMultiplier
 BunkerWallsUpSound=         ; Sound entry, default to [AudioVisual] -> BunkerWallsUpSound
 BunkerWallsDownSound=       ; Sound entry, default to [AudioVisual] -> BunkerWallsDownSound
 ```

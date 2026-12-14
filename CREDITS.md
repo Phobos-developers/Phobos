@@ -822,6 +822,7 @@ This page lists all the individual contributions to the project by their author.
   - Allow TerrainType to use `Foundation=Custom`
   - Fix a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead
   - Fix buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again
+  - Fix the bug where the building-level custom `BunkerROFMultiplier` was read from `BunkerROFMultMultiplier`
 - **Ollerus**:
   - Build limit group enhancement
   - Customizable rocker amplitude
