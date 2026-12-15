@@ -97,6 +97,8 @@ public:
 	Nullable<Leptons> BallisticScatter_Min;
 	Nullable<Leptons> BallisticScatter_Max;
 
+	bool HasFallingTrajectory; // Projectile is of type that drops down vertically instead of homing or otherwise traveling towards possible target.
+
 	BulletTypeExt(BulletTypeClass* OwnerObject) : ObjectTypeExt(OwnerObject)
 		, Armor {}
 		, Interceptable {}
@@ -155,6 +157,7 @@ public:
 		, ZAdjust { 0 }
 		, MissileKeepTargetCoord {}
 		, MissileSafetyAltitude {}
+		, HasFallingTrajectory { false }
 	{ }
 
 	virtual ~BulletTypeExt() = default;
