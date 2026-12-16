@@ -227,6 +227,7 @@ void AircraftExt::Serialize(T& Stm)
 		.Process(this->Strafe_BombsDroppedThisRound)
 		.Process(this->Strafe_TargetCell)
 		.Process(this->CurrentAircraftWeaponIndex)
+		.Process(this->LastShadowScale)
 		;
 }
 

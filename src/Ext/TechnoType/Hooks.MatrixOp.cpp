@@ -684,10 +684,14 @@ DEFINE_HOOK(0x73C47A, UnitClass_DrawAsVXL_Shadow, 0x5)
 			if (cHeight > 0)
 			{
 				currentScale = std::max(Pade2_2(baseScale_log * height / cHeight), minScale);
-				shadowMatrix.Scale((float)currentScale);
+				const auto pExt = UnitExt::Fetch(pThis);
+				const float scale = static_cast<float>(currentScale);
+				shadowMatrix.Scale(scale);
 
-				if (jjloco->State != JumpjetLocomotionClass::State::Hovering)
+				if (jjloco->State != JumpjetLocomotionClass::State::Hovering || pExt->LastShadowScale != scale)
 					vxlIndexKey.Invalidate();
+
+				pExt->LastShadowScale = scale;
 			}
 		}
 		else
@@ -697,8 +701,14 @@ DEFINE_HOOK(0x73C47A, UnitClass_DrawAsVXL_Shadow, 0x5)
 			if (cHeight > 0 && height > 208)
 			{
 				currentScale = std::max(Pade2_2(baseScale_log * (height - 208) / cHeight), minScale);
-				shadowMatrix.Scale((float)currentScale);
-				vxlIndexKey.Invalidate();
+				const auto pExt = UnitExt::Fetch(pThis);
+				const float scale = static_cast<float>(currentScale);
+				shadowMatrix.Scale(scale);
+
+				if (pExt->LastShadowScale != scale)
+					vxlIndexKey.Invalidate();
+
+				pExt->LastShadowScale = scale;
 			}
 		}
 	}
@@ -962,9 +972,14 @@ DEFINE_HOOK(0x4147F9, AircraftClass_Draw_Shadow, 0x6)
 
 			if (cHeight > 0)
 			{
-				shadow_mtx.Scale((float)std::max(Pade2_2(baseScale_log * height / cHeight), minScale));
-				if (flyLoco->FlightLevel > 0 || height > 0)
+				const auto pExt = AircraftExt::Fetch(pThis);
+				const float scale = static_cast<float>(std::max(Pade2_2(baseScale_log * height / cHeight), minScale));
+				shadow_mtx.Scale(scale);
+
+				if ((flyLoco->FlightLevel > 0 || height > 0) && pExt->LastShadowScale != scale)
 					key.Invalidate();
+
+				pExt->LastShadowScale = scale;
 			}
 		}
 		else if (pAircraftType->ConsideredAircraft)
