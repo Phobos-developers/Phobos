@@ -99,6 +99,7 @@ void BulletTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->ZAdjust.Read(exArtINI, pSection, "ZAdjust");
 
 	this->TrajectoryValidation();
+	this->HasFallingTrajectory = this->Parachuted || pThis->Vertical || (pThis->ROT == 0 && !pThis->Arcing && !pThis->Inviso);
 }
 
 void BulletTypeExt::TrajectoryValidation() const
@@ -195,6 +196,7 @@ void BulletTypeExt::Serialize(T& Stm)
 		.Process(this->ZAdjust)
 		.Process(this->MissileKeepTargetCoord)
 		.Process(this->MissileSafetyAltitude)
+		.Process(this->HasFallingTrajectory)
 
 		.Process(this->TrajectoryType) // just keep this shit at last
 		;

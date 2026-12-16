@@ -1325,3 +1325,22 @@ DEFINE_HOOK(0x4143A8, AircraftClass_UnLimbo_CargoPlane, 0x6)
 }
 
 #pragma endregion
+
+static void __fastcall AircraftClass_SetTarget_Wrapper(AircraftClass* pThis, void* _, AbstractClass* pTarget)
+{
+	if (pTarget && pThis->IsLocked)
+	{
+		const int weaponIndex = AircraftExt::Fetch(pThis)->CurrentAircraftWeaponIndex;
+		auto const pWeapon = pThis->GetWeapon(weaponIndex)->WeaponType;
+		auto const pWeaponExt = WeaponTypeExt::Fetch(pWeapon);
+
+		// Reset strafing run if assigned target out of range if range check is enabled..
+		if (pWeaponExt->Strafing_CheckRange.Get(!BulletTypeExt::Fetch(pWeapon->Projectile)->HasFallingTrajectory) && !pThis->IsCloseEnough(pTarget, weaponIndex))
+			pThis->MissionStatus = (int)AirAttackStatus::FlyToPosition;
+	}
+
+	pThis->TechnoClass::SetTarget(pTarget);
+}
+
+DEFINE_FUNCTION_JUMP(VTABLE, 0x7E266C, AircraftClass_SetTarget_Wrapper);
+
