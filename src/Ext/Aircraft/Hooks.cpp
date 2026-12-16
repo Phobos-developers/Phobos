@@ -1323,14 +1323,14 @@ DEFINE_HOOK(0x4143A8, AircraftClass_UnLimbo_CargoPlane, 0x6)
 
 	return 0;
 }
- 
+
 #pragma endregion
 
 static void __fastcall AircraftClass_SetTarget_Wrapper(AircraftClass* pThis, void* _, AbstractClass* pTarget)
 {
 	if (pTarget && pThis->IsLocked)
 	{
-		int weaponIndex = AircraftExt::Fetch(pThis)->CurrentAircraftWeaponIndex;
+		const int weaponIndex = AircraftExt::Fetch(pThis)->CurrentAircraftWeaponIndex;
 		auto const pWeapon = pThis->GetWeapon(weaponIndex)->WeaponType;
 		auto const pWeaponExt = WeaponTypeExt::Fetch(pWeapon);
 
