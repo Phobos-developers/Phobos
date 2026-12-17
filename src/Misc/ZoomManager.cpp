@@ -383,6 +383,31 @@ bool ZoomManager::IsPointInVisibleArea(const Point2D& point)
 		&& point.Y >= visibleTop && point.Y < visibleTop + srcRect.Height;
 }
 
+void ZoomManager::FilterTacticalSelectables()
+{
+	if (!IsZoomed() || !TacticalClass::Instance)
+		return;
+
+	auto const pTactical = TacticalClass::Instance;
+	int writeIndex = 0;
+
+	for (int i = 0; i < pTactical->SelectableCount; ++i)
+	{
+		auto const& selectable = Unsorted::TacticalSelectables[i];
+		const Point2D localPoint { selectable.X - pTactical->TacticalPos.X, selectable.Y - pTactical->TacticalPos.Y };
+
+		if (!IsPointInVisibleArea(localPoint))
+			continue;
+
+		if (writeIndex != i)
+			Unsorted::TacticalSelectables[writeIndex] = selectable;
+
+		++writeIndex;
+	}
+
+	pTactical->SelectableCount = writeIndex;
+}
+
 // Performs high-performance CPU software stretch blit directly in RAM, bypassing DirectDraw Blt stalls
 void ZoomManager::FastStretchBlit(DSurface* pDst, const RectangleStruct& dstRect, DSurface* pSrc, const RectangleStruct& srcRect)
 {

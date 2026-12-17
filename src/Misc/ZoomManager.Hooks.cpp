@@ -118,7 +118,10 @@ DEFINE_HOOK(0x4F44CB, GScreenClass_Render_TacticalAndCommandBar, 0x5)
 DEFINE_HOOK(0x6D4941, TacticalClass_Render_Pass2_WorldEnd, 0x6)
 {
 	if (ZoomManager::IsZoomed())
+	{
+		ZoomManager::FilterTacticalSelectables();
 		ZoomManager::ApplyTacticalBlit();
+	}
 
 	return 0;
 }

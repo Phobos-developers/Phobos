@@ -64,4 +64,7 @@ public:
 
 	// Checks whether a point in unzoomed tactical view coordinates is visible under zoom
 	static bool IsPointInVisibleArea(const Point2D& point);
+
+	// Removes selectables that lie outside the zoomed visible crop
+	static void FilterTacticalSelectables();
 };
