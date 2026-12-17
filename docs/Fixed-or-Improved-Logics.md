@@ -2469,7 +2469,7 @@ In `rulesmd.ini`:
 RotateOnCrash=true         ; boolean
 
 [SOMETECHNO]               ; TechnoType
-JumpjetRotateOnCrash=      ; boolean, default to [JumpjetControls] -> JumpjetRotateOnCrash
+JumpjetRotateOnCrash=      ; boolean, default to [JumpjetControls] -> RotateOnCrash
 CrashROT=-1                ; integer, negative means no effects
 ```
 
