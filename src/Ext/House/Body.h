@@ -83,6 +83,8 @@ public:
 
 	std::vector<BuildingClass*> Academies;
 
+	ValueableVector<TechnoTypeClass*> TechnoPCX_IsLoad;
+  
 	struct PlacingBuildingStruct
 	{
 		BuildingTypeClass* Type { nullptr };
@@ -142,6 +144,7 @@ public:
 		, PlayerAutoRepair(true)
 		, BeaconsPlacedOrder { 0, 0, 0 }
 		, Academies {}
+		, TechnoPCX_IsLoad {}
 		, OwnedDeployingUnits {}
 		, Common {}
 		, Combat {}

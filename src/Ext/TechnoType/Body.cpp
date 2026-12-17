@@ -1430,6 +1430,8 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 
 	this->ParseVoiceWeaponAttacks(exINI, pSection, this->VoiceWeaponAttacks, this->VoiceEliteWeaponAttacks);
 
+	this->SpareCameoFile.Read(pArtINI, pArtSection, "SpareCameo");
+	this->SpareCameoPCX.Read(pArtINI, pArtSection, "SpareCameoPCX");
 	// Ares 0.2
 	this->RadarJamRadius.Read(exINI, pSection, "RadarJamRadius");
 	this->VoiceIFVRepair.Read(exINI, pSection, "VoiceIFVRepair");
@@ -1857,6 +1859,10 @@ void TechnoTypeExt::Serialize(T& Stm)
 
 		.Process(this->RevealHouses)
 
+		.Process(this->SpareCameoFile)
+		.Process(this->SpareCameo)
+		.Process(this->SHPCameo_IsLoad)
+		.Process(this->SpareCameoPCX)
 		.Process(this->SubterraneanSpeed)
 		.Process(this->SubterraneanHeight)
 
