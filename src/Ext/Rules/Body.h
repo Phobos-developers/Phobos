@@ -583,6 +583,8 @@ public:
 
 		Valueable<bool> ExtendedHealthBarDrawing;
 
+		Valueable<bool> Passengers_KeepPlanningNode;
+
 		ExtData(RulesClass* OwnerObject) : Extension<RulesClass>(OwnerObject)
 			, Storage_TiberiumIndex { -1 }
 			, HarvesterDumpAmount { 0.0f }
@@ -1098,6 +1100,8 @@ public:
 			, ExtendedHealthBarDrawing { false }
 			, AI_Power_AffectedByEnhancers { true }
 			, AI_BasePlan_Rebuild { true }
+
+			, Passengers_KeepPlanningNode { true }
 		{ }
 
 		virtual ~ExtData() = default;

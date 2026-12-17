@@ -670,6 +670,8 @@ void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 
 	this->ExtendedHealthBarDrawing.Read(exINI, GameStrings::AudioVisual, "ExtendedHealthBarDrawing");
 
+	this->Passengers_KeepPlanningNode.Read(exINI, GameStrings::General, "Passengers.KeepPlanningNode");
+
 	// Section AITargetTypes
 	int itemsCount = pINI->GetKeyCount("AITargetTypes");
 	for (int i = 0; i < itemsCount; ++i)
@@ -1200,6 +1202,7 @@ void RulesExt::ExtData::Serialize(T& Stm)
 		.Process(this->AI_Power_AffectedByEnhancers)
 		.Process(this->AI_BasePlan_Rebuild)
 		.Process(this->ExtendedHealthBarDrawing)
+		.Process(this->Passengers_KeepPlanningNode)
     ;
 }
 

@@ -349,6 +349,7 @@ This page describes all ingame logics that are fixed or improved in Phobos witho
 - Fixed the bug where slaves responded to cheer events while enslaved.
 - Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation.
 - Fixed incorrect lighting after loading a saved game.
+- When entering a transport, the passengers' planning nodes won't be cleared and can follow its order after unloading. This can now be prevented by setting `[General] -> Passengers.KeepPlanningNode` to false.
 
 ## Fixes / interactions with other extensions
 
