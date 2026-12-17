@@ -14,11 +14,13 @@ public:
 	int Strafe_BombsDroppedThisRound;
 	CellClass* Strafe_TargetCell;
 	int CurrentAircraftWeaponIndex;
+	float LastShadowScale; // Last height-based shadow scale used for this aircraft, for shadow cache invalidation.
 
 	explicit AircraftExt(AircraftClass* const OwnerObject) : FootExt(OwnerObject)
 		, Strafe_BombsDroppedThisRound { 0 }
 		, Strafe_TargetCell { nullptr }
 		, CurrentAircraftWeaponIndex {}
+		, LastShadowScale { 0.0f }
 	{ }
 
 	AircraftClass* OwnerObject() const

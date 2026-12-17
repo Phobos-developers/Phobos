@@ -35,7 +35,7 @@ public:
 	Valueable<bool> SW_ShowCameo;
 	Valueable<bool> SW_Unstoppable;
 	Valueable<bool> SW_AllowPlayer;
-	Valueable<bool> SW_AllowAI;
+	ValueableVector<bool> SW_AllowAI;
 	ValueableVector<TechnoTypeClass*> SW_Inhibitors;
 	Valueable<bool> SW_AnyInhibitor;
 	ValueableVector<TechnoTypeClass*> SW_Designators;
@@ -137,7 +137,7 @@ public:
 		, SW_ShowCameo { true }
 		, SW_Unstoppable { false }
 		, SW_AllowPlayer { true }
-		, SW_AllowAI { true }
+		, SW_AllowAI {}
 		, SW_Inhibitors {}
 		, SW_AnyInhibitor { false }
 		, SW_Designators { }

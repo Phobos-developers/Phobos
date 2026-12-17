@@ -3,6 +3,7 @@
 #include <Ext/Anim/Body.h>
 #include <Ext/Techno/Body.h>
 #include <Ext/WeaponType/Body.h>
+#include <Ext/Foot/Body.h>
 
 std::vector<AttachEffectClass*> AttachEffectClass::Array;
 
@@ -580,9 +581,14 @@ bool AttachEffectClass::ShouldBeDiscardedNow()
 
 	if (auto const pFoot = abstract_cast<FootClass*, true>(pTechno))
 	{
-		const bool isMoving = this->Type->DiscardOn_MoveBasedOnDestination.Get(RulesExt::Global()->DiscardOn_MoveBasedOnDestination)
-			? pFoot->Locomotor->Is_Moving()
-			: pFoot->Locomotor->Is_Really_Moving_Now();
+		bool isMoving = false;
+
+		if (!FootExt::Fetch(pFoot)->IsTempImmobilized)
+		{
+			isMoving = this->Type->DiscardOn_MoveBasedOnDestination.Get(RulesExt::Global()->DiscardOn_MoveBasedOnDestination)
+				? pFoot->Locomotor->Is_Moving()
+				: pFoot->Locomotor->Is_Really_Moving_Now();
+		}
 
 		if (isMoving)
 		{
@@ -902,7 +908,6 @@ AttachEffectClass* AttachEffectClass::CreateAndAttach(AttachEffectTypeClass* pTy
 	const bool cumulative = pType->Cumulative && checkCumulative;
 	AttachEffectClass* match = nullptr;
 	std::vector<AttachEffectClass*> cumulativeMatches;
-	cumulativeMatches.reserve(targetAEs.size());
 
 	for (auto const& aePtr : targetAEs)
 	{
@@ -945,6 +950,9 @@ AttachEffectClass* AttachEffectClass::CreateAndAttach(AttachEffectTypeClass* pTy
 
 				if (!attachParams.CumulativeRefreshSameSourceOnly || attachEffect->IsFromSource(pInvoker, pSource))
 				{
+					if (cumulativeMatches.empty())
+						cumulativeMatches.reserve(targetAEs.size());
+
 					cumulativeMatches.push_back(attachEffect);
 
 					if (!match || attachEffect->Duration < match->Duration)
@@ -1197,11 +1205,14 @@ int AttachEffectClass::RemoveAllOfType(AttachEffectTypeClass* pType, TechnoClass
 			updateAnim = true;
 	}
 
-	auto const coords = pTarget->GetCoords();
-
-	for (auto const& info : expireWeapons)
+	if (expireWeapons.size() > 0)
 	{
-		WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pTarget);
+		auto const coords = pTarget->GetCoords();
+
+		for (auto const& info : expireWeapons)
+		{
+			WeaponTypeExt::DetonateAt(info.Weapon, coords, info.Invoker, info.InvokerHouse, pTarget);
+		}
 	}
 
 	return detachedCount;

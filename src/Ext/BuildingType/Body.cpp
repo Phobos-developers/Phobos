@@ -81,47 +81,6 @@ int BuildingTypeExt::GetSuperWeaponIndex(const int index) const
 	return -1;
 }
 
-std::pair<int, int> BuildingTypeExt::GetEnhancedPower(BuildingTypeClass* pBuilding, int output, HouseClass* pHouse, BuildingClass* pPowerPlant)
-{
-	const auto pHouseExt = HouseExt::Fetch(pHouse);
-	int amount = 0;
-	float factor = 1.0f;
-	std::map<int, int> applied; // index, count
-
-	for (const auto pEnhancer : pHouseExt->PowerPlantEnhancers)
-	{
-		if (!TechnoExt::IsActive(pEnhancer) || !pEnhancer->HasPower)
-			continue;
-
-		const auto pEnhancerType = pEnhancer->Type;
-		const auto pEnhancerTypeExt = BuildingTypeExt::Fetch(pEnhancerType);
-
-		if (!pEnhancerTypeExt->PowerPlantEnhancer_Buildings.Contains(pBuilding))
-			continue;
-
-		const int range = pEnhancerTypeExt->PowerPlantEnhancer_Range.Get();
-
-		if (range > 0 && (!pPowerPlant || pEnhancer->DistanceFrom(pPowerPlant) > range))
-			continue;
-
-		const int max = pEnhancerTypeExt->PowerPlantEnhancer_MaxCount;
-
-		if (max > 0)
-		{
-			const auto it = applied.find(pEnhancerType->ArrayIndex);
-
-			if (it != applied.cend() && it->second >= max)
-				continue;
-		}
-
-		factor *= pEnhancerTypeExt->PowerPlantEnhancer_Factor;
-		amount += pEnhancerTypeExt->PowerPlantEnhancer_Amount;
-		++applied[pEnhancerType->ArrayIndex];
-	}
-
-	return std::make_pair(static_cast<int>(std::round(output * factor)), amount);
-}
-
 void BuildingTypeExt::PlayBunkerSound(BuildingClass const* pThis, bool buildUp)
 {
 	auto const pTypeExt = BuildingTypeExt::Fetch(pThis->Type);
@@ -567,6 +526,110 @@ bool BuildingTypeExt::AutoUpgradeBuilding(BuildingClass* pBuilding)
 	return false;
 }
 
+void BuildingTypeExt::UpdateAcademy(HouseExt* pHouseExt, BuildingClass* pAcademy, bool added)
+{
+	const auto it = std::find(pHouseExt->Academies.cbegin(), pHouseExt->Academies.cend(), pAcademy);
+
+	if (added == (it != pHouseExt->Academies.cend()))
+		return;
+
+	if (added)
+		pHouseExt->Academies.push_back(pAcademy);
+	else
+		pHouseExt->Academies.erase(it);
+}
+
+void BuildingTypeExt::ApplyAcademy(TechnoClass* const pTechno, AbstractType const considerAs)
+{
+	if (Unsorted::ScenarioInit)
+		return;
+
+	const auto pType = pTechno->GetTechnoType();
+
+	if (!pType->Trainable)
+		return;
+
+	const auto pHouseExt = HouseExt::Fetch(pTechno->Owner);
+	const auto pHouseTypeExt = HouseTypeExt::Fetch(pTechno->Owner->Type);
+	const int countryIdx = pTechno->Owner->Type->ArrayIndex;
+
+	if (!pHouseTypeExt->Academy_AllowCountryFilter)
+		return;
+
+	double maximumBonus = 0.0;
+
+	for (const auto pBuilding : pHouseExt->Academies)
+	{
+		const auto pBuildingType = pBuilding->Type;
+		const auto pBuildingTypeExt = BuildingTypeExt::Fetch(pBuildingType);
+
+		const auto& academyWhiteList = pBuildingTypeExt->Academy_Country_Types[countryIdx];
+		const auto& academyBlackList = pBuildingTypeExt->Academy_Country_Ignore[countryIdx];
+
+		const bool canAffect = (academyWhiteList.empty() || academyWhiteList.Contains(pType))
+			&& !academyBlackList.Contains(pType);
+
+		if (!canAffect)
+			continue;
+
+		double veterancyBonus = 0.0;
+
+		switch (considerAs)
+		{
+		case AbstractType::Infantry:
+			veterancyBonus = pBuildingTypeExt->Academy_Infantry_Veterancy;
+			break;
+
+		case AbstractType::Unit:
+			veterancyBonus = pBuildingTypeExt->Academy_Vehicle_Veterancy;
+			break;
+
+		case AbstractType::Aircraft:
+			veterancyBonus = pBuildingTypeExt->Academy_Aircraft_Veterancy;
+			break;
+
+		case AbstractType::Building:
+			veterancyBonus = pBuildingTypeExt->Academy_Building_Veterancy;
+			break;
+
+		default:
+			break;
+		}
+
+		if (maximumBonus < veterancyBonus)
+			maximumBonus = veterancyBonus;
+	}
+
+	auto& value = pTechno->Veterancy.Veterancy;
+	value = static_cast<float>(TechnoExt::Fetch(pTechno)->OriginVeterancy);
+
+	if (maximumBonus > value)
+		value = static_cast<float>(std::min(maximumBonus, RulesClass::Instance->VeteranCap));
+}
+
+void BuildingTypeExt::SetOriginVeterancy(TechnoClass* pTechno)
+{
+	const auto pHouse = pTechno->Owner;
+
+	switch (pTechno->WhatAmI())
+	{
+	case AbstractType::Infantry:
+		if (pHouse->BarracksInfiltrated)
+			TechnoExt::Fetch(pTechno)->OriginVeterancy = 1.0;
+
+		break;
+
+	case AbstractType::Unit:
+		if (pHouse->WarFactoryInfiltrated)
+			TechnoExt::Fetch(pTechno)->OriginVeterancy = 1.0;
+
+		break;
+
+	default:
+		break;
+	}
+}
+
 void BuildingTypeExt::Initialize()
 {
 	TechnoTypeExt::Initialize();
@@ -590,7 +653,12 @@ void BuildingTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->PowersUp_Owner.Read(exINI, pSection, "PowersUp.Owner");
 	this->PowersUp_Buildings.Read(exINI, pSection, "PowersUp.Buildings");
 	this->PowerPlant_DamageFactor.Read(exINI, pSection, "PowerPlant.DamageFactor");
-	this->PowerPlantEnhancer_Buildings.Read(exINI, pSection, "PowerPlantEnhancer.PowerPlants");
+	if (exINI.ReadString(pSection, "PowerPlantEnhancer.PowerPlants") > 0)
+	{
+		Debug::Log("[Developer warning][%s] PowerPlantEnhancer.PowerPlants is deprecated and has been replaced by PowerPlantEnhancer.AffectTypes! If both are set, the latter will be used.\n", pSection);
+	}
+	this->PowerPlantEnhancer_AffectTypes.Read(exINI, pSection, "PowerPlantEnhancer.PowerPlants");
+	this->PowerPlantEnhancer_AffectTypes.Read(exINI, pSection, "PowerPlantEnhancer.AffectTypes");
 	this->PowerPlantEnhancer_Range.Read(exINI, pSection, "PowerPlantEnhancer.Range");
 	this->PowerPlantEnhancer_Amount.Read(exINI, pSection, "PowerPlantEnhancer.Amount");
 	this->PowerPlantEnhancer_Factor.Read(exINI, pSection, "PowerPlantEnhancer.Factor");
@@ -652,7 +720,13 @@ void BuildingTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->BuildingOccupyDamageMult.Read(exINI, pSection, "OccupyDamageMultiplier");
 	this->BuildingOccupyROFMult.Read(exINI, pSection, "OccupyROFMultiplier");
 	this->BuildingBunkerDamageMult.Read(exINI, pSection, "BunkerDamageMultiplier");
-	this->BuildingBunkerROFMult.Read(exINI, pSection, "BunkerROFMultMultiplier");
+
+	if (exINI.ReadString(pSection, "BunkerROFMultMultiplier") > 0)
+	{
+		Debug::Log("[Developer warning][%s] BunkerROFMultMultiplier is deprecated and has been replaced by BunkerROFMultiplier! If both are set, the latter will be used.\n", pSection);
+	}
+	this->BuildingBunkerROFMult.Read(exINI, pSection, "BunkerROFMultMultiplier"); // Temporary solution for the INI tags renaming issue, see #2093
+	this->BuildingBunkerROFMult.Read(exINI, pSection, "BunkerROFMultiplier");
 	this->BunkerWallsUpSound.Read(exINI, pSection, "BunkerWallsUpSound");
 	this->BunkerWallsDownSound.Read(exINI, pSection, "BunkerWallsDownSound");
 	this->BunkerStateUpdateDelay.Read(exINI, pSection, "BunkerStateUpdateDelay");
@@ -757,6 +831,7 @@ void BuildingTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	}
 
 	this->AutoUpgrade.Read(exINI, pSection, "AutoUpgrade");
+	this->AI_BasePlan_Rebuild.Read(exINI, pSection, "AI.BasePlan.Rebuild");
 
 	// Ares tag
 	this->SpyEffect_Custom.Read(exINI, pSection, "SpyEffect.Custom");
@@ -807,6 +882,9 @@ void BuildingTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	// Ares 0.E
 	this->Tunnel = exINI.ReadString(pSection, "Tunnel");
 
+	// Ares 2.0
+	this->EngineerRepairable.Read(exINI, pSection, "EngineerRepairable");
+
 	// Ares 3.0
 	this->UnitSell.Read(exINI, pSection, "UnitSell");
 }
@@ -824,7 +902,7 @@ void BuildingTypeExt::Serialize(T& Stm)
 		.Process(this->PowersUp_Owner)
 		.Process(this->PowersUp_Buildings)
 		.Process(this->PowerPlant_DamageFactor)
-		.Process(this->PowerPlantEnhancer_Buildings)
+		.Process(this->PowerPlantEnhancer_AffectTypes)
 		.Process(this->PowerPlantEnhancer_Range)
 		.Process(this->PowerPlantEnhancer_Amount)
 		.Process(this->PowerPlantEnhancer_Factor)
@@ -927,6 +1005,7 @@ void BuildingTypeExt::Serialize(T& Stm)
 		.Process(this->Academy_Country_Types)
 		.Process(this->Academy_Country_Ignore)
 		.Process(this->AutoUpgrade)
+		.Process(this->AI_BasePlan_Rebuild)
 
 		// Ares 0.2
 		.Process(this->CloningFacility)
@@ -937,6 +1016,9 @@ void BuildingTypeExt::Serialize(T& Stm)
 
 		// Ares 0.E
 		.Process(this->Tunnel)
+
+		// Ares 2.0
+		.Process(this->EngineerRepairable)
 
 		// Ares 3.0
 		.Process(this->UnitSell)

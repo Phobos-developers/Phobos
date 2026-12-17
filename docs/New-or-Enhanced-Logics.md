@@ -101,6 +101,7 @@ This page describes all the engine features that are either new and introduced b
 
 - AttachEffectTypes can be attached to objects via Warheads or Weapons using `AttachEffect.AttachTypes`. When it is used on a Warhead, it will only be used when the warhead hits the target within the cellspread range. When it is used on a Weapon, it will directly act on the target at the instant after firing.
   - `AttachEffect.DurationOverrides` can be used to override the default durations. Duration matching the position in `AttachTypes` is used for that type, or the last listed duration if not available.
+  - `AttachEffect.InitialDelays` can be used to set the delays before first creating the effects on TechnoType. Defaults to 0 (immediately). Delay matching the position in `AttachTypes` is used for that type, or the last listed delay if not available.
   - `AttachEffect.CumulativeSourceMaxCount` can be used to determine the maximum count of `Cumulative=true` effect from this source, or with no limit if `AttachEffect.CumulativeSourceMaxCount` is a negative number. Work independently from `Cumulative.MaxCount` of the effect. If the target already has `AttachEffect.CumulativeSourceMaxCount` number of the same effect from the same source applied on it, trying to attach another will refresh duration of the attached instance with shortest remaining duration.
   - `AttachEffect.CumulativeRefreshAll` if set to true makes it so that trying to attach `Cumulative=true` effect to a target that already has `Cumulative.MaxCount` amount of effects will refresh duration of all attached effects of the same type instead of only the one with shortest remaining duration. If `AttachEffect.CumulativeRefreshAll.OnAttach` is also set to true, this refresh applies even if the target does not have maximum allowed amount of effects of same type.
   - `AttachEffect.CumulativeRefreshSameSourceOnly` controls whether or not trying to apply `Cumulative=true` effect on target requires any existing effects of same type to come from same Warhead by same firer for them to be eligible for duration refresh.
@@ -249,6 +250,8 @@ AttachEffect.RemoveGroups=                         ; comma-separated list of str
 AttachEffect.CumulativeRemoveMinCounts=            ; integer - minimum required instance count (comma-separated) for cumulative types in order from first to last.
 AttachEffect.CumulativeRemoveMaxCounts=            ; integer - maximum removed instance count (comma-separated) for cumulative types in order from first to last.
 AttachEffect.DurationOverrides=                    ; integer - duration overrides (comma-separated) for AttachTypes in order from first to last.
+AttachEffect.ReplaceLongerDuration=                ; boolean, default to [General] -> AttachEffect.ReplaceLongerDuration
+AttachEffect.InitialDelays=                        ; integer - initial delays (comma-separated) for AttachTypes in order from first to last.
 AttachEffect.RequiredTypes=                        ; List of AttachEffectTypes
 AttachEffect.DisallowedTypes=                      ; List of AttachEffectTypes
 AttachEffect.RequiredGroups=                       ; comma-separated list of strings (group IDs)
@@ -277,6 +280,7 @@ AttachEffect.CumulativeRemoveMinCounts=            ; integer - minimum required 
 AttachEffect.CumulativeRemoveMaxCounts=            ; integer - maximum removed instance count (comma-separated) for cumulative types in order from first to last.
 AttachEffect.DurationOverrides=                    ; integer - duration overrides (comma-separated) for AttachTypes in order from first to last.
 AttachEffect.ReplaceLongerDuration=                ; boolean, default to [General] -> AttachEffect.ReplaceLongerDuration
+AttachEffect.InitialDelays=                        ; integer - initial delays (comma-separated) for AttachTypes in order from first to last.
 SuppressReflectDamage=false                        ; boolean
 SuppressReflectDamage.Types=                       ; List of AttachEffectTypes
 SuppressReflectDamage.Groups=                      ; comma-separated list of strings (group IDs)
@@ -731,6 +735,20 @@ DetachedReport=  ; Sound entry
 
 ## Buildings
 
+### AI base plan rebuilding
+
+- `AI.BasePlan.Rebuild=false` prevents the AI from rebuilding base plan nodes that have already been placed, including matching preplaced buildings. It applies in campaigns, skirmish and multiplayer.
+- Initial placement, repairs and new nodes added for power or economic needs remain unchanged. Buildings may therefore still be built again for those reasons.
+
+In `rulesmd.ini`:
+```ini
+[AI]
+AI.BasePlan.Rebuild=true  ; boolean
+
+[SOMEBUILDING]            ; BuildingType
+AI.BasePlan.Rebuild=      ; boolean, defaults to [AI] -> AI.BasePlan.Rebuild
+```
+
 ### Allow Ares Academy add country-level filters
 
 - Ares' Academy feature could previously only add `Academy.Types` and `Academy.Ignore` to buildings. Now, countries for which `Academy.AllowCountryFilter` is set to `true` will use the academy's `Academy.Country.Types.*` and `Academy.Country.Ignore.*` settings instead of `Academy.Types` and `Academy.Ignore`.
@@ -828,14 +846,15 @@ Due to technical limitations, with Ares, upgrades placed through `PowersUp.Build
 
 ### Power plant enhancer
 
-- When it exists, it can increase the power amount generated by the power plants.
-  - When enchancing structures are sold or destroyed, the power amount returns to normal.
+- It can modify the power supplied by buildings and units. Power drain remains unchanged.
+  - When enhancing structures are sold or destroyed, the power amount returns to normal.
+  - `PowerPlantEnhancer.AffectTypes` lists the affected InfantryTypes, VehicleTypes, AircraftTypes and BuildingTypes.
   - `PowerPlantEnhancer.MaxCount` determines the maximum amount of this type of building that can be used for power plant enhancement. Negative value means no limitation.
 
 In `rulesmd.ini`:
 ```ini
 [SOMEBUILDING]                     ; BuildingType
-PowerPlantEnhancer.PowerPlants=    ; List of BuildingTypes
+PowerPlantEnhancer.AffectTypes=    ; List of TechnoTypes
 PowerPlantEnhancer.Range=0         ; floating point value, distance in cells
 PowerPlantEnhancer.Amount=0        ; integer
 PowerPlantEnhancer.Factor=1.0      ; floating point value
@@ -1021,7 +1040,7 @@ In `rulesmd.ini`:
 [General]
 NotHuman.RandomDeathSequence=no   ; boolean
 
-[SOMEINFANTRY]                    ; InfantryType
+[SOMEINFANTRY]                    ; InfantryType, with NotHuman=true
 NotHuman.RandomDeathSequence=     ; boolean, default to [General] -> NotHuman.RandomDeathSequence
 ```
 
@@ -1625,6 +1644,29 @@ AttackMove.Aggressive=         ; boolean, default to [General] -> AttackMove.Agg
 AttackMove.UpdateTarget=       ; boolean, default to [General] -> AttackMove.UpdateTarget
 ```
 
+### AI power budgeting
+
+- `AI.Power` sets the base power used for technos (including installed upgrades) when the AI decides whether to build additional power plants.
+- `AI.Power.AffectedByEnhancers` controls whether [power plant enhancers](#power-plant-enhancer) apply to that value.
+
+```{note}
+`AI.Power` follows each object's normal `Power` calculation and state rules. Current contributions come from owned, living objects, including buildings created by `LimboDelivery`, and update with normal power recalculation.
+```
+
+```{hint}
+`AI.Power` does not change the actual power supply. For infantry, vehicles and aircraft, these settings require `[General] -> UnitPowerDrain=true`.
+```
+
+In `rulesmd.ini`:
+```ini
+[AI]
+AI.Power.AffectedByEnhancers=true   ; boolean
+
+[SOMETECHNO]                        ; TechnoType, including installed upgrades
+AI.Power=                           ; integer, defaults to [TechnoType] -> Power
+AI.Power.AffectedByEnhancers=       ; boolean, defaults to [AI] -> AI.Power.AffectedByEnhancers
+```
+
 ### Aircraft spawner customizations
 
 ![image](_static/images/spawnrange-01.gif)
@@ -2110,7 +2152,7 @@ AllowWeaponSelectAgainstWalls=           ; boolean, default to [CombatDamage] ->
 
 ### Disguise logic additions (disguise-based movement speed, disguise blinking visibility)
 
-- `DisguiseBlinkingVisibility` can be used to customize which players can see disguises blinking on units. This does not affect targeting but does affect veterancy insignia visibility - blinking disguise means the original unit's insignia is visible always instead of disguise's.
+- `DisguiseBlinkingVisibility` can be used to customize which players can see disguises blinking on units of the set Country. This does not affect targeting but does affect veterancy insignia visibility - blinking disguise means the original unit's insignia is visible always instead of disguise's.
   - Another thing to note is that in singleplayer missions, for purposes of the disguise blinking, disguised objects owned by any player-controlled houses are also considered to be owned by the current player even if they are not allied, meaning players are always able to see their disguises blinking unless `DisguiseBlinkingVisibility` is set to `none` or `enemies`.
 - `UseDisguiseMovementSpeed`, if set, makes disguised unit adjust its movement speed to match that of the disguise, if applicable. Note that this applies even when the disguise is revealed, as long as it has not been removed.
 
@@ -2119,6 +2161,9 @@ In `rulesmd.ini`:
 [General]
 DisguiseBlinkingVisibility=owner  ; List of Affected House Enumeration (none|owner/self|allies/ally|team|enemies/enemy|neutral|all)
 UseDisguiseMovementSpeed=false
+
+[SOMECOUNTRY]
+DisguiseBlinkingVisibility=       ; List of Affected House Enumeration (none|owner/self|allies/ally|team|enemies/enemy|neutral|all), default to [General] -> DisguiseBlinkingVisibility
 
 [SOMETECHNO]                      ; TechnoType
 UseDisguiseMovementSpeed=         ; boolean, default to [General] -> UseDisguiseMovementSpeed
@@ -2161,6 +2206,18 @@ RateDown.Delay=0              ; integer, game frames
 RateDown.Reset=false          ; boolean
 RateDown.Cover.Value=0        ; integer
 RateDown.Cover.AmmoBelow=-2   ; integer
+```
+
+### Extended health bar drawing logic
+
+- In vanilla, the algorithm used for drawing the health bar is very crude, with problems of insufficient accuracy and incorrect boundary handling. 
+- You can now enable a new way of drawing the health bar through the following flag.
+  - The new logic will draw the last pip of the health bar with a transparency fade.
+
+In `rulesmd.ini`:
+```ini
+[AudioVisual]
+ExtendedHealthBarDrawing=false  ; boolean
 ```
 
 ### Extra threat
@@ -2721,6 +2778,7 @@ BerzerkTargeting=all  ; Affected House Enumeration (none|owner/self|allies/ally|
 - By default, ores mined in this way worth the same as regular harvesting. This can be adjusted by `TiberiumEater.CashMultiplier`.
 - `TiberiumEater.Display`, if set to true, will create a flying text to display the total credits received in each eating process.
   - `TiberiumEater.Display.Houses` determines which houses can see the credits display.
+  - `TiberiumEater.Display.Offset` specifies an additional pixel offset for the floating credits text at each mined cell.
 - An animation will be played at each mined cell in an eating process. If `TiberiumEater.Anims` contains 8 entries, entry from position matching the TechnoType's current facing will be chosen. Otherwise, an entry will be chosen randomly.
   - `TiberiumEater.Anims.TiberiumN`, if set, will override `TiberiumEater.Anims` when eating corresponding tiberium type.
   - If `TiberiumEater.AnimMove` set to true, the animations will move with the TechnoType.
@@ -2735,6 +2793,7 @@ TiberiumEater.CashMultiplier=1.0  ; floating point value
 TiberiumEater.AmountPerCell=0     ; integer
 TiberiumEater.Display=true        ; boolean
 TiberiumEater.Display.Houses=all  ; List of Affected House Enumeration (none|owner/self|allies/ally|team|enemies/enemy|neutral|all)
+TiberiumEater.Display.Offset=0,0  ; X,Y, pixels relative to default
 TiberiumEater.Anims=              ; List of AnimationTypes
 TiberiumEater.Anims.Tiberium0=    ; List of AnimationTypes
 TiberiumEater.Anims.Tiberium1=    ; List of AnimationTypes
@@ -3349,11 +3408,12 @@ TransactMoney.Display.Offset=0,0     ; X,Y, pixels relative to default
 
 - It is now possible to have Warhead be able to deal damage to Iron Curtained and/or Force Shielded objects. `PenetratesForceShield` defaults to value of `PenetratesIronCurtain`.
   - Note that this does not affect any Warhead effects other than those adjacent to damage (e.g `Psychedelic`) and things like debris generation and detonation of `AirburstWeapon` that do not normally occur if the hit was nullified.
+  - Negative damage bypasses invulnerability by default. An explicit or inherited `false` for the applicable penetration setting blocks negative damage as well.
 
 In `rulesmd.ini`:
 ```ini
 [SOMEWARHEAD]                ; WarheadType
-PenetratesIronCurtain=false  ; boolean
+PenetratesIronCurtain=       ; boolean
 PenetratesForceShield=       ; boolean
 ```
 
@@ -3943,6 +4003,7 @@ CylinderRangefinding=             ; boolean
   - `Strafing.UseAmmoPerShot`, if set to `true` overrides the usual behaviour of only deducting ammo after a strafing run and instead doing it after each individual shot.
   - `Strafing.TargetCell` controls whether the aircraft will change the target of this round to the ground after firing the first shot, to ensure that all `Strafing.Shots` can be dropped. That is, the `Strafing` will not be interrupted by the premature death of the target.
   - `Strafing.EndDelay` can be used to override the delay after firing last shot in strafing run before aircraft resumes another strafing run or returns to base. Defaults to (Weapon `Range` * 256 + 1024) / Aircraft `Speed`. Note that using a short delay with aircraft that can do multiple strafing runs with their ammo can cause undesired behaviour like dancing around or facing weird way depending on other factors like ROF and/or movement speed.
+  - `Strafing.CheckRange` can be used to customize whether or not the aircraft checks if assigned targets are in range of firing. If set to true, if assigned an out-of-range target during strafing run, the run is interrupted and aircraft moves towards the new target. Otherwise aircraft will fire its weapons normally ignoring range checks. Defaults to false for projectiles with `ROT=0`, `Vertical=true` or `Parachuted=true` and no other trajectory types e.g `Arcing=true`, `Inviso=true`, custom `Trajectory`, otherwise true.
 - There is a special case for aircraft spawned by `Type=SpyPlane` superweapons on `SpyPlane Approach` or `SpyPlane Overfly` mission where `Strafing.Shots` only if explicitly set on its primary weapon, determines the maximum number of times the map revealing effect can activate irregardless of other factors.
 
 In `rulesmd.ini`:
@@ -3959,6 +4020,7 @@ Strafing.SimulateBurst=        ; boolean, default to [General] -> Strafing.Simul
 Strafing.UseAmmoPerShot=       ; boolean, default to [General] -> Strafing.UseAmmoPerShot
 Strafing.TargetCell=           ; boolean, default to [General] -> Strafing.TargetCell
 Strafing.EndDelay=             ; integer, game frames
+Strafing.CheckRange=           ; boolean
 ```
 
 ### Visual effect scatter

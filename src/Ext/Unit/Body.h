@@ -21,6 +21,7 @@ public:
 	bool KeepTargetOnMove;
 	CDTimerClass SimpleDeployerAnimationTimer;
 	CDTimerClass UnitAutoDeployTimer;
+	float LastShadowScale; // Last height-based shadow scale used for this unit, for shadow cache invalidation.
 
 	std::vector<RecoilData> ExtraTurretRecoil;
 	std::vector<RecoilData> ExtraBarrelRecoil;
@@ -33,6 +34,7 @@ public:
 		, KeepTargetOnMove { false }
 		, SimpleDeployerAnimationTimer {}
 		, UnitAutoDeployTimer {}
+		, LastShadowScale { 0.0f }
 		, ExtraTurretRecoil {}
 		, ExtraBarrelRecoil {}
 	{ }

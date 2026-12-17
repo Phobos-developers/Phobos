@@ -134,6 +134,108 @@ DEFINE_HOOK(0x6F683C, TechnoClass_DrawHealthBar_Units, 0x7)
 	return 0;
 }
 
+#pragma region ExtendedHealthBarDrawing
+
+int GetPipCount(double healthPercent, int maxCount)
+{
+	if (maxCount <= 0)
+		return 0;
+
+	const double pipCount = healthPercent * maxCount;
+	// set N = pipCount - floor(pipCount), the translucency will be decided by 100 * N + 0.5 comparing with 0.25/0.5/0.75
+	// floor(100 * N + 0.5) >= 25 can be derived into N >= 0.245, so floor(pipCount) + (N >= 0.245) == floor(pipCount + 0.755)
+	return static_cast<int>(std::clamp(pipCount + 0.755, 0.0, static_cast<double>(maxCount)));
+}
+
+BlitterFlags GetTranslucency(double healthPercent, int maxCount)
+{
+	if (maxCount <= 0)
+		return BlitterFlags::None;
+
+	const double pipCount = healthPercent * maxCount;
+
+	if (pipCount >= maxCount)
+		return BlitterFlags::None;
+
+	// set N = pipCount - floor(pipCount), the translucency will be decided by 100 * N + 0.5 comparing with 0.25/0.5/0.75
+	// floor(100 * N + 0.5) >= 25 can be derived into N >= 0.245, so floor(pipCount) + (N >= 0.245) == floor(pipCount + 0.755)
+	const double bound = pipCount + 0.755;
+	const double pipFraction = bound - std::floor(bound);
+
+	if (pipFraction >= 0.75)
+		return BlitterFlags::None;
+
+	if (pipFraction >= 0.5)
+		return BlitterFlags::TransLucent25;
+
+	if (pipFraction >= 0.25)
+		return BlitterFlags::TransLucent50;
+
+	return BlitterFlags::TransLucent75;
+}
+
+DEFINE_HOOK(0x6F6604, TechnoClass_DrawHealthBar_PipCount1, 0x6)
+{
+	if (!RulesExt::Global()->ExtendedHealthBarDrawing)
+		return 0;
+
+	GET(TechnoClass* const, pThis, ESI);
+	GET(const int, maxCount, EBX);
+
+	const int pipCount = GetPipCount(pThis->GetHealthPercentage(), maxCount);
+	R->EBP(pipCount);
+	R->Stack(STACK_OFFSET(0x4C, -0x3C), pipCount);
+	return 0;
+}
+
+DEFINE_HOOK(0x6F69A7, TechnoClass_DrawHealthBar_PipCount2, 0xA)
+{
+	if (!RulesExt::Global()->ExtendedHealthBarDrawing)
+		return 0;
+
+	GET(TechnoClass* const, pThis, ESI);
+	GET(const int, maxCount, EBX);
+
+	const int pipCount = GetPipCount(pThis->GetHealthPercentage(), maxCount);
+	R->Stack(STACK_OFFSET(0x4C, 0x4), pipCount);
+	return 0;
+}
+
+DEFINE_HOOK(0x6F66A1, TechnoClass_DrawHealthBar_DrawPip1, 0x5)
+{
+	if (!RulesExt::Global()->ExtendedHealthBarDrawing)
+		return 0;
+
+	GET(TechnoClass* const, pThis, ESI);
+	GET(const int, maxCount, EBX);
+	GET_STACK(const int, pipIdx, STACK_OFFSET(0x74, -0x34));
+	REF_STACK(BlitterFlags, flags, 0);
+
+	if (pipIdx == 1)
+		flags |= GetTranslucency(pThis->GetHealthPercentage(), maxCount);
+
+	return 0;
+}
+
+DEFINE_HOOK(0x6F6A31, TechnoClass_DrawHealthBar_DrawPip2, 0x5)
+{
+	if (!RulesExt::Global()->ExtendedHealthBarDrawing)
+		return 0;
+
+	GET(TechnoClass* const, pThis, ESI);
+	GET(const int, pipIdx, EBX);
+	REF_STACK(BlitterFlags, flags, 0);
+
+	const double healthPercent = pThis->GetHealthPercentage();
+	const int maxCount = pThis->WhatAmI() == AbstractType::Infantry ? 8 : 17;
+
+	if (pipIdx == GetPipCount(healthPercent, maxCount) - 1)
+		flags |= GetTranslucency(healthPercent, maxCount);
+	return 0;
+}
+
+#pragma endregion
+
 DEFINE_HOOK(0x6F534E, TechnoClass_DrawExtras_Insignia, 0x5)
 {
 	enum { SkipGameCode = 0x6F5388 };
@@ -323,6 +425,7 @@ DEFINE_HOOK(0x70A1F6, TechnoClass_DrawPips_Tiberium, 0x6)
 
 	bool isWeeder = false;
 	auto const whatAmI = pThis->WhatAmI();
+	auto const pRules = RulesExt::Global();
 
 	switch (whatAmI)
 	{
@@ -341,28 +444,31 @@ DEFINE_HOOK(0x70A1F6, TechnoClass_DrawPips_Tiberium, 0x6)
 		const int fullWeedFrames = whatAmI == AbstractType::Building
 			? static_cast<int>(pThis->Owner->GetWeedStoragePercentage() * maxPips + 0.5)
 			: static_cast<int>(pThis->Tiberium.GetTotalAmount() / totalStorage * maxPips + 0.5);
+		const auto frame = pRules->Pips_Tiberiums_WeedFrame;
+		const auto emptyFrame = pRules->Pips_Tiberiums_WeedEmptyFrame;
 
 		for (int i = 0; i < maxPips; i++)
 		{
 			if (i < fullWeedFrames)
-				pipsToDraw.push_back(RulesExt::Global()->Pips_Tiberiums_WeedFrame);
+				pipsToDraw.push_back(frame);
 			else
-				pipsToDraw.push_back(RulesExt::Global()->Pips_Tiberiums_WeedEmptyFrame);
+				pipsToDraw.push_back(emptyFrame);
 		}
 	}
 	else
 	{
 		const int count = TiberiumClass::Array.Count;
 		std::vector<int> tiberiumPipCounts(count);
+		const auto& tiberiums = pThis->Tiberium;
 
 		for (size_t i = 0; i < tiberiumPipCounts.size(); i++)
 		{
-			tiberiumPipCounts[i] = static_cast<int>(pThis->Tiberium.GetAmount(i) / totalStorage * maxPips + 0.5);
+			tiberiumPipCounts[i] = static_cast<int>(tiberiums.GetAmount(i) / totalStorage * maxPips + 0.5);
 		}
 
-		auto const rawPipOrder = RulesExt::Global()->Pips_Tiberiums_DisplayOrder.empty() ? std::vector<int>{ 0, 2, 3, 1 } : RulesExt::Global()->Pips_Tiberiums_DisplayOrder;
-		auto const& pipFrames = RulesExt::Global()->Pips_Tiberiums_Frames;
-		int const emptyFrame = RulesExt::Global()->Pips_Tiberiums_EmptyFrame;
+		auto const rawPipOrder = pRules->Pips_Tiberiums_DisplayOrder.empty() ? std::vector<int>{ 0, 2, 3, 1 } : pRules->Pips_Tiberiums_DisplayOrder;
+		auto const& pipFrames = pRules->Pips_Tiberiums_Frames;
+		int const emptyFrame = pRules->Pips_Tiberiums_EmptyFrame;
 
 		std::vector<int> pipOrder;
 		pipOrder.reserve(count);

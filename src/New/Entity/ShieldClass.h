@@ -47,6 +47,12 @@ public:
 		return static_cast<double>(this->HP) / this->Type->Strength;
 	}
 
+	double GetHealthRatioForDrawing() const
+	{
+		const auto pType = this->Type;
+		return pType->Strength > 0 ? static_cast<double>(this->HP) * pType->InvStrength : this->GetHealthRatio();
+	}
+
 	void SetHP(int amount)
 	{
 		this->HP = std::min(amount, this->Type->Strength.Get());

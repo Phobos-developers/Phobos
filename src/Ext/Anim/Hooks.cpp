@@ -333,7 +333,7 @@ DEFINE_HOOK(0x423122, AnimClass_DrawIt_DrawOffset, 0x6)
 			{
 				auto const pShieldType = pShield->GetType();
 
-				if (!pShield->IsBrokenAndNonRespawning() && (pShield->GetHealthRatio() > 0.0 || !pShieldType->Pips_HideIfNoStrength))
+				if (!pShield->IsBrokenAndNonRespawning() && (pShield->GetHealthRatioForDrawing() > 0.0 || !pShieldType->Pips_HideIfNoStrength))
 				{
 					if ((pShieldType->BracketDelta <= 0 && !invertY) || (pShieldType->BracketDelta > 0 && invertY))
 						pLocation->Y += pShieldType->BracketDelta + SHIELD_HEALTHBAR_OFFSET;
@@ -479,7 +479,7 @@ DEFINE_HOOK(0x423365, AnimClass_DrawIt_ExtraShadow, 0x8)
 	return SkipExtraShadow;
 }
 
-DEFINE_HOOK(0x423855, AnimClass_DrawIt_ShadowLocation, 0x7)
+DEFINE_HOOK(0x423855, AnimClass_DrawIt_ShadowLocation, 0x8)
 {
 	enum { SkipGameCode = 0x42385D };
 
@@ -563,7 +563,7 @@ DEFINE_HOOK(0x423061, AnimClass_DrawIt_Visibility, 0x6)
 			pOwner = pExt->InvokerHouse;
 	}
 
-	if (!HouseClass::IsCurrentPlayerObserver() && !EnumFunctions::CanTargetHouse(pTypeExt->VisibleTo, pCurrentHouse, pOwner))
+	if (!HouseClass::IsCurrentPlayerObserver() && !EnumFunctions::CanTargetHouse(pTypeExt->VisibleTo, pOwner, pCurrentHouse))
 		return SkipDrawing;
 
 	return 0;

@@ -41,6 +41,7 @@ public:
 	Nullable<bool> Strafing_UseAmmoPerShot;
 	Nullable<bool> Strafing_TargetCell;
 	Nullable<int> Strafing_EndDelay;
+	Nullable<bool> Strafing_CheckRange;
 	Valueable<AffectedTarget> CanTarget;
 	Valueable<AffectedHouse> CanTargetHouses;
 	Valueable<double> CanTarget_MaxHealth;
@@ -147,6 +148,7 @@ public:
 		, Strafing_UseAmmoPerShot {}
 		, Strafing_TargetCell {}
 		, Strafing_EndDelay {}
+		, Strafing_CheckRange {}
 		, CanTarget { AffectedTarget::All }
 		, CanTargetHouses { AffectedHouse::All }
 		, CanTarget_MaxHealth { 1.0 }

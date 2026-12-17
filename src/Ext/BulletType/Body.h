@@ -53,6 +53,7 @@ public:
 
 	Valueable<bool> AAOnly;
 	Nullable<bool> Arcing_AllowElevationInaccuracy;
+	Nullable<bool> Arcing_ConsiderBuildingFoundation;
 	Valueable<WeaponTypeClass*> ReturnWeapon;
 	Nullable<bool> ReturnWeapon_ApplyFirepowerMult;
 
@@ -96,6 +97,8 @@ public:
 	Nullable<Leptons> BallisticScatter_Min;
 	Nullable<Leptons> BallisticScatter_Max;
 
+	bool HasFallingTrajectory; // Projectile is of type that drops down vertically instead of homing or otherwise traveling towards possible target.
+
 	BulletTypeExt(BulletTypeClass* OwnerObject) : ObjectTypeExt(OwnerObject)
 		, Armor {}
 		, Interceptable {}
@@ -121,6 +124,7 @@ public:
 		, SubjectToWater_Detonate { true }
 		, AAOnly { false }
 		, Arcing_AllowElevationInaccuracy {}
+		, Arcing_ConsiderBuildingFoundation {}
 		, ReturnWeapon {}
 		, ReturnWeapon_ApplyFirepowerMult {}
 		, SubjectToGround { false }
@@ -153,6 +157,7 @@ public:
 		, ZAdjust { 0 }
 		, MissileKeepTargetCoord {}
 		, MissileSafetyAltitude {}
+		, HasFallingTrajectory { false }
 	{ }
 
 	virtual ~BulletTypeExt() = default;

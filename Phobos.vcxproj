@@ -73,6 +73,7 @@
     <ClCompile Include="src\Ext\Building\Hooks.Unload.cpp" />
     <!-- src\Ext\BuildingType -->
     <ClCompile Include="src\Ext\BuildingType\Body.cpp" />
+    <ClCompile Include="src\Ext\BuildingType\Power.cpp" />
     <ClCompile Include="src\Ext\BuildingType\Hooks.cpp" />
     <ClCompile Include="src\Ext\BuildingType\Hooks.Placing.cpp" />
     <ClCompile Include="src\Ext\BuildingType\Hooks.Upgrade.cpp" />
@@ -99,12 +100,15 @@
     <ClCompile Include="src\Ext\EBolt\Hooks.cpp" />
     <!-- src\Ext\Event -->
     <ClCompile Include="src\Ext\Event\Body.cpp" />
+    <ClCompile Include="src\Ext\Event\Hooks.cpp" />
     <!-- src\Ext\Foot -->
     <ClCompile Include="src\Ext\Foot\Body.cpp" />
-    <ClCompile Include="src\Ext\Foot\Hooks.DisallowMoving.cpp" />	
+    <ClCompile Include="src\Ext\Foot\Hooks.DisallowMoving.cpp" />
     <!-- src\Ext\House -->
     <ClCompile Include="src\Ext\House\Body.cpp" />
+    <ClCompile Include="src\Ext\House\Power.cpp" />
     <ClCompile Include="src\Ext\House\Hooks.AINavalProduction.cpp" />
+    <ClCompile Include="src\Ext\House\Hooks.AIPower.cpp" />
     <ClCompile Include="src\Ext\House\Hooks.cpp" />
     <ClCompile Include="src\Ext\House\Hooks.ForceEnemy.cpp" />
     <ClCompile Include="src\Ext\House\Hooks.UnitFromFactory.cpp" />
@@ -136,6 +140,7 @@
     <ClCompile Include="src\Ext\Scenario\Hooks.cpp" />
     <ClCompile Include="src\Ext\Scenario\Hooks.Variables.cpp" />
     <ClCompile Include="src\Ext\Scenario\Hooks.Waypoints.cpp" />
+    <ClCompile Include="src\Ext\Scenario\ScenarioLightingState.cpp" />
     <!-- src\Ext\Script -->
     <ClCompile Include="src\Ext\Script\Body.cpp" />
     <ClCompile Include="src\Ext\Script\Hooks.cpp" />
@@ -209,14 +214,12 @@
     <!-- src\Ext\Unit -->
     <ClCompile Include="src\Ext\Unit\Body.cpp" />
     <ClCompile Include="src\Ext\Unit\Hooks.Crushing.cpp" />
-    <ClCompile Include="src\Ext\Unit\Hooks.DeployFire.cpp" />
     <ClCompile Include="src\Ext\Unit\Hooks.DeploysInto.cpp" />
-    <ClCompile Include="src\Ext\Unit\Hooks.DrawIt.cpp" />
+    <ClCompile Include="src\Ext\Unit\Hooks.cpp" />
     <ClCompile Include="src\Ext\Unit\Hooks.Firing.cpp" />
     <ClCompile Include="src\Ext\Unit\Hooks.Harvester.cpp" />
     <ClCompile Include="src\Ext\Unit\Hooks.Jumpjet.cpp" />
     <ClCompile Include="src\Ext\Unit\Hooks.SimpleDeployer.cpp" />
-    <ClCompile Include="src\Ext\Unit\Hooks.Sinking.cpp" />
     <ClCompile Include="src\Ext\Unit\Hooks.Unload.cpp" />
     <!-- src\Ext\UnitType -->
     <ClCompile Include="src\Ext\UnitType\Body.cpp" />
@@ -378,6 +381,7 @@
     <ClInclude Include="src\Ext\RadSite\Body.h" />
     <ClInclude Include="src\Ext\Rules\Body.h" />
     <ClInclude Include="src\Ext\Scenario\Body.h" />
+    <ClInclude Include="src\Ext\Scenario\ScenarioLightingState.h" />
     <ClInclude Include="src\Ext\Script\Body.h" />
     <ClInclude Include="src\Ext\Side\Body.h" />
     <ClInclude Include="src\Ext\Sidebar\Body.h" />

@@ -6,6 +6,20 @@
 #include <GameOptionsClass.h>
 #include <Utilities/SequenceRates.h>
 
+DEFINE_HOOK(0x522BDF, InfantryClass_CanCheer_SlaveOwner, 0x6)
+{
+	enum { CannotCheer = 0x522BF8, CheckSequence = 0x522BE5 };
+
+	GET(InfantryClass*, pThis, ESI);
+
+	if (pThis->SlaveOwner)
+		return CannotCheer;
+
+	// Restore the overwritten sequence load for the original animation checks.
+	R->EAX(pThis->SequenceAnim);
+	return CheckSequence;
+}
+
 // Allow a Deployer=true infantry that has no Deploy sequence (Sequences[Deploy].CountFrames == 0)
 // but is configured with Convert.Deploy to convert directly on the deploy command,
 // instead of relying on the vanilla PlayAnim(Deploy) -> UpdateSequenceAnim case Sequence_Deploy path,
@@ -335,4 +349,53 @@ DEFINE_HOOK(0x51CDEF, InfantryClass_UpdateIdleAction_IdleActionFrequency, 0x6)
 	}
 
 	return 0;
+}
+
+DEFINE_HOOK(0x4D4B43, InfantryClass_Mission_Capture, 0x6)
+{
+	enum { LosesDestination = 0x4D4BD1 };
+
+	GET(InfantryClass*, pThis, EDI);
+
+	if (!pThis || pThis->Target)
+		return 0;
+
+	auto const pBld = specific_cast<BuildingClass*>(pThis->Destination);
+
+	if (!pBld || pBld->IsStrange())
+		return 0;
+
+	auto const pType = pThis->Type;
+
+	if (pType->Engineer)
+		return 0;
+
+	// interaction issues with Ares, no more further checking to make life easier. If someone still try to abuse the bug I won't try to stop them
+	if (pType->Infiltrate && !pThis->Owner->IsAlliedWith(pBld->Owner))
+		return 0;
+
+	if (pType->C4 || pThis->HasAbility(Ability::C4))
+		return 0;
+
+	auto const pBldType = pBld->Type;
+
+	if (pBldType->CanBeOccupied && (pType->Occupier || pType->Assaulter))
+	{
+		// Re-evaluate destination if order to garrison came from TMission.
+		if (pType->Occupier && (pThis->ShouldEnterOccupiable || pThis->ShouldGarrisonStructure) && !pBld->CanBeOccupiedBy(pThis))
+		{
+			if (!(pThis->ShouldEnterOccupiable ? pThis->EnterBattleBunker() : pThis->GarrisonStructure()))
+			{
+				pThis->SetDestination(nullptr, false);
+				return LosesDestination;
+			}
+		}
+
+		return 0;
+	}
+
+	// If you can't do any of these then why are you here?
+	pThis->SetDestination(nullptr, false);
+
+	return LosesDestination;
 }
