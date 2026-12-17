@@ -418,25 +418,66 @@ void ZoomManager::FastStretchBlit(DSurface* pDst, const RectangleStruct& dstRect
 	const int srcMaxX = pSrc->Width - 1;
 	const int srcMaxY = pSrc->Height - 1;
 
-	thread_local std::vector<WORD> xMap;
-	if (static_cast<int>(xMap.size()) < dw)
-		xMap.resize(dw);
-
-	for (int dx = 0; dx < dw; ++dx)
+	struct StretchMapCache
 	{
-		const int sx = srcRect.X + (dx * sw) / dw;
-		xMap[dx] = static_cast<WORD>(std::clamp(sx, 0, srcMaxX));
+		int SrcWidth { -1 };
+		int SrcHeight { -1 };
+		int SrcX { 0 };
+		int SrcY { 0 };
+		int SrcW { 0 };
+		int SrcH { 0 };
+		int DstW { 0 };
+		int DstH { 0 };
+		std::vector<WORD> XMap;
+		std::vector<int> YMap;
+	};
+
+	StretchMapCache mapCache;
+
+	if (mapCache.SrcWidth != pSrc->Width || mapCache.SrcHeight != pSrc->Height
+		|| mapCache.SrcX != srcRect.X || mapCache.SrcY != srcRect.Y
+		|| mapCache.SrcW != sw || mapCache.SrcH != sh
+		|| mapCache.DstW != dw || mapCache.DstH != dh)
+	{
+		mapCache.SrcWidth = pSrc->Width;
+		mapCache.SrcHeight = pSrc->Height;
+		mapCache.SrcX = srcRect.X;
+		mapCache.SrcY = srcRect.Y;
+		mapCache.SrcW = sw;
+		mapCache.SrcH = sh;
+		mapCache.DstW = dw;
+		mapCache.DstH = dh;
+
+		if (static_cast<int>(mapCache.XMap.size()) < dw)
+			mapCache.XMap.resize(dw);
+		if (static_cast<int>(mapCache.YMap.size()) < dh)
+			mapCache.YMap.resize(dh);
+
+		for (int dx = 0; dx < dw; ++dx)
+		{
+			const int sx = srcRect.X + (dx * sw) / dw;
+			mapCache.XMap[dx] = static_cast<WORD>(std::clamp(sx, 0, srcMaxX));
+		}
+
+		for (int dy = 0; dy < dh; ++dy)
+		{
+			const int sy = srcRect.Y + (dy * sh) / dh;
+			mapCache.YMap[dy] = std::clamp(sy, 0, srcMaxY);
+		}
 	}
+
+	const WORD* const pXMap = mapCache.XMap.data();
+	const int* const pYMap = mapCache.YMap.data();
 
 	const int hexadecs = dw / 16;
 	const size_t rowBytes = static_cast<size_t>(dw) * sizeof(WORD);
+	const bool canCopyRows = sw == dw && srcRect.X >= 0 && srcRect.X + sw <= pSrc->Width;
 	int lastSy = -1;
 	const WORD* pPrevDstRow = nullptr;
 
 	for (int dy = 0; dy < dh; ++dy)
 	{
-		int sy = srcRect.Y + (dy * sh) / dh;
-		sy = std::clamp(sy, 0, srcMaxY);
+		const int sy = pYMap[dy];
 
 		WORD* pDstRow = reinterpret_cast<WORD*>(pDstBytes + (dstRect.Y + dy) * dstPitch) + dstRect.X;
 
@@ -450,30 +491,37 @@ void ZoomManager::FastStretchBlit(DSurface* pDst, const RectangleStruct& dstRect
 		lastSy = sy;
 
 		const WORD* pSrcRow = reinterpret_cast<const WORD*>(pSrcBytes + sy * srcPitch);
+
+		if (canCopyRows)
+		{
+			std::memcpy(pDstRow, pSrcRow + srcRect.X, rowBytes);
+			continue;
+		}
+
 		int dx = 0;
 
 		for (int h = 0; h < hexadecs; ++h, dx += 16)
 		{
-			const WORD p0 = pSrcRow[xMap[dx + 0]];
-			const WORD p1 = pSrcRow[xMap[dx + 1]];
-			const WORD p2 = pSrcRow[xMap[dx + 2]];
-			const WORD p3 = pSrcRow[xMap[dx + 3]];
-			const WORD p4 = pSrcRow[xMap[dx + 4]];
-			const WORD p5 = pSrcRow[xMap[dx + 5]];
-			const WORD p6 = pSrcRow[xMap[dx + 6]];
-			const WORD p7 = pSrcRow[xMap[dx + 7]];
+			const WORD p0 = pSrcRow[pXMap[dx + 0]];
+			const WORD p1 = pSrcRow[pXMap[dx + 1]];
+			const WORD p2 = pSrcRow[pXMap[dx + 2]];
+			const WORD p3 = pSrcRow[pXMap[dx + 3]];
+			const WORD p4 = pSrcRow[pXMap[dx + 4]];
+			const WORD p5 = pSrcRow[pXMap[dx + 5]];
+			const WORD p6 = pSrcRow[pXMap[dx + 6]];
+			const WORD p7 = pSrcRow[pXMap[dx + 7]];
 
 			const __m128i val0 = _mm_setr_epi16(p0, p1, p2, p3, p4, p5, p6, p7);
 			_mm_storeu_si128(reinterpret_cast<__m128i*>(pDstRow + dx + 0), val0);
 
-			const WORD p8 = pSrcRow[xMap[dx + 8]];
-			const WORD p9 = pSrcRow[xMap[dx + 9]];
-			const WORD p10 = pSrcRow[xMap[dx + 10]];
-			const WORD p11 = pSrcRow[xMap[dx + 11]];
-			const WORD p12 = pSrcRow[xMap[dx + 12]];
-			const WORD p13 = pSrcRow[xMap[dx + 13]];
-			const WORD p14 = pSrcRow[xMap[dx + 14]];
-			const WORD p15 = pSrcRow[xMap[dx + 15]];
+			const WORD p8 = pSrcRow[pXMap[dx + 8]];
+			const WORD p9 = pSrcRow[pXMap[dx + 9]];
+			const WORD p10 = pSrcRow[pXMap[dx + 10]];
+			const WORD p11 = pSrcRow[pXMap[dx + 11]];
+			const WORD p12 = pSrcRow[pXMap[dx + 12]];
+			const WORD p13 = pSrcRow[pXMap[dx + 13]];
+			const WORD p14 = pSrcRow[pXMap[dx + 14]];
+			const WORD p15 = pSrcRow[pXMap[dx + 15]];
 
 			const __m128i val1 = _mm_setr_epi16(p8, p9, p10, p11, p12, p13, p14, p15);
 			_mm_storeu_si128(reinterpret_cast<__m128i*>(pDstRow + dx + 8), val1);
@@ -481,21 +529,21 @@ void ZoomManager::FastStretchBlit(DSurface* pDst, const RectangleStruct& dstRect
 
 		for (; dx + 8 <= dw; dx += 8)
 		{
-			const WORD p0 = pSrcRow[xMap[dx + 0]];
-			const WORD p1 = pSrcRow[xMap[dx + 1]];
-			const WORD p2 = pSrcRow[xMap[dx + 2]];
-			const WORD p3 = pSrcRow[xMap[dx + 3]];
-			const WORD p4 = pSrcRow[xMap[dx + 4]];
-			const WORD p5 = pSrcRow[xMap[dx + 5]];
-			const WORD p6 = pSrcRow[xMap[dx + 6]];
-			const WORD p7 = pSrcRow[xMap[dx + 7]];
+			const WORD p0 = pSrcRow[pXMap[dx + 0]];
+			const WORD p1 = pSrcRow[pXMap[dx + 1]];
+			const WORD p2 = pSrcRow[pXMap[dx + 2]];
+			const WORD p3 = pSrcRow[pXMap[dx + 3]];
+			const WORD p4 = pSrcRow[pXMap[dx + 4]];
+			const WORD p5 = pSrcRow[pXMap[dx + 5]];
+			const WORD p6 = pSrcRow[pXMap[dx + 6]];
+			const WORD p7 = pSrcRow[pXMap[dx + 7]];
 
 			const __m128i val = _mm_setr_epi16(p0, p1, p2, p3, p4, p5, p6, p7);
 			_mm_storeu_si128(reinterpret_cast<__m128i*>(pDstRow + dx), val);
 		}
 
 		for (; dx < dw; ++dx)
-			pDstRow[dx] = pSrcRow[xMap[dx]];
+			pDstRow[dx] = pSrcRow[pXMap[dx]];
 	}
 
 	pDst->Unlock();
