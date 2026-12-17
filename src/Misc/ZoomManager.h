@@ -61,4 +61,7 @@ public:
 
 	// Transforms tactical coordinates back to screen coordinates
 	static Point2D TacticalToScreen(const Point2D& virtualPoint);
+
+	// Checks whether a point in unzoomed tactical view coordinates is visible under zoom
+	static bool IsPointInVisibleArea(const Point2D& point);
 };

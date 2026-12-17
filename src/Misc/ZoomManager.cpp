@@ -365,6 +365,24 @@ Point2D ZoomManager::TacticalToScreen(const Point2D& virtualPoint)
 	return screenPoint;
 }
 
+bool ZoomManager::IsPointInVisibleArea(const Point2D& point)
+{
+	if (!IsZoomed())
+		return true;
+
+	RectangleStruct srcRect, dstRect;
+	GetBlitRects(srcRect, dstRect);
+
+	if (srcRect.Width <= 0 || srcRect.Height <= 0)
+		return true;
+
+	const int visibleLeft = srcRect.X - dstRect.X;
+	const int visibleTop = srcRect.Y - dstRect.Y;
+
+	return point.X >= visibleLeft && point.X < visibleLeft + srcRect.Width
+		&& point.Y >= visibleTop && point.Y < visibleTop + srcRect.Height;
+}
+
 // Performs high-performance CPU software stretch blit directly in RAM, bypassing DirectDraw Blt stalls
 void ZoomManager::FastStretchBlit(DSurface* pDst, const RectangleStruct& dstRect, DSurface* pSrc, const RectangleStruct& srcRect)
 {
