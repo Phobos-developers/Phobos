@@ -603,6 +603,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check
   - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
   - Fix the bug that techno cannot use correct palette when disguise as terrain or overlay
+  - Fix the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead)
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons
