@@ -3928,3 +3928,13 @@ DEFINE_HOOK(0x706085, TechnoClass_DrawShape_Disguise_Palette, 0x7)
 
 	return Others;
 }
+
+DEFINE_HOOK(0x6FA4C6, TechnoClass_AI_ResetTarget_Spawns, 0x5)
+{
+	GET(TechnoClass*, pThis, ESI);
+
+	if (const auto pManager = pThis->SpawnManager)
+		pManager->ResetTarget();
+
+	return 0;
+}

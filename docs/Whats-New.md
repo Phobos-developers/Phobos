@@ -2567,6 +2567,7 @@ PreserveCSFWhitespace=false      ; boolean
 
 ##### Vanilla fixes:
 - Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation (by NetsuNegi)
+- Fixed the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead) (by NetsuNegi)
 
 ##### Phobos fixes:
 - Fixed mission music not remembered on load from retry dialog (by Trsdy)
