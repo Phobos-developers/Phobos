@@ -8,6 +8,7 @@
 #include <Utilities/Macro.h>
 
 #include <climits>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -482,6 +483,39 @@ namespace Performance
 			return ptr;
 		}
 
+		bool BrightnessTableMatchesFormula(const unsigned char* table)
+		{
+			if (!table)
+				return true;
+
+			static const unsigned char* CachedTable = nullptr;
+			static bool CachedResult = false;
+
+			if (CachedTable == table)
+				return CachedResult;
+
+			bool matches = true;
+
+			for (unsigned p = 0; p < 256 && matches; ++p)
+			{
+				for (unsigned a = 0; a < 256; ++a)
+				{
+					const unsigned expected = p * a / 127;
+					const unsigned char value = table[(p << 8) + a];
+
+					if (value != static_cast<unsigned char>(expected > 255 ? 255 : expected))
+					{
+						matches = false;
+						break;
+					}
+				}
+			}
+
+			CachedTable = table;
+			CachedResult = matches;
+			return matches;
+		}
+
 		void FastAlphaShapeDraw16(WORD* alphaPtr, const unsigned char* shapePtr,
 								  int width, int height, int shapeSkip, int alphaSkip,
 								  uintptr_t alphaEnd, size_t alphaSize, const unsigned char* brightnessTable)
@@ -494,7 +528,7 @@ namespace Performance
 				if (p == 127 && a <= 255)
 					return;
 
-				if (table)
+				if (table && a <= 255)
 					a = table[(static_cast<unsigned>(p) << 8) + a];
 				else
 				{
@@ -505,8 +539,9 @@ namespace Performance
 
 			const uintptr_t start = reinterpret_cast<uintptr_t>(alphaPtr);
 			const uint64_t pitch = static_cast<uint64_t>(width) + alphaSkip;
+			const bool canUseSimd = BrightnessTableMatchesFormula(brightnessTable);
 
-			if (alphaSkip >= 0 && start < alphaEnd && (static_cast<uint64_t>(height) * pitch + 2u) * 2u < alphaEnd - start)
+			if (canUseSimd && alphaSkip >= 0 && start < alphaEnd && (static_cast<uint64_t>(height) * pitch + 2u) * 2u < alphaEnd - start)
 			{
 				const __m128i zero = _mm_setzero_si128();
 				const __m128i neutral = _mm_set1_epi8(127);
@@ -561,7 +596,7 @@ namespace Performance
 			{
 				for (int x = 0; x < width; ++x)
 				{
-					drawPixel(*alphaPtr, *shapePtr++, nullptr);
+					drawPixel(*alphaPtr, *shapePtr++, brightnessTable);
 					alphaPtr = WrapBuffer16(alphaPtr + 1, alphaEnd, alphaSize);
 				}
 
@@ -602,7 +637,7 @@ namespace Performance
 			if (_mm_movemask_epi8(matches) != 0)
 				return true;
 
-			return ReadField32(bldg, 0x12C) == target || ReadField32(bldg, 0x130) == target || ReadField32(bldg, 0x1D4) == target || ReadField32(bldg, 0x2C8) == target;
+			return ReadField32(bldg, 0x12C) == target || ReadField32(bldg, 0x130) == target || ReadField32(bldg, 0x1D4) == target || ReadField32(bldg, 0x2C8) == target || ReadField32(bldg, 0x54C) == target;
 		}
 	}
 
@@ -784,7 +819,7 @@ namespace Performance
 	class RegularMinHeap
 	{
 	public:
-		static constexpr int MaxNodes = 65536;
+		static constexpr int MaxNodes = 131072;
 		struct Item
 		{
 			float score;
@@ -982,7 +1017,7 @@ namespace Performance
 		}
 	};
 
-	static thread_local RegularPathScratch RegularScratch;
+	static RegularPathScratch RegularScratch;
 
 	DEFINE_HOOK(0x429A90, AStarClass_FindPathRegular_Fast, 0x7)
 	{
@@ -1062,7 +1097,7 @@ namespace Performance
 
 		AvoidanceGuard guard(astar, foot, avoidance);
 		if (!RegularScratch.Reset(gridCells)) return 0;
-		static thread_local RetailFastSqrtLut RegularSqrtLut;
+		static RetailFastSqrtLut RegularSqrtLut;
 		auto const* sqrtTable = reinterpret_cast<const std::uint32_t*>(0x008650BCu);
 		int const dx0 = fromCoords.x - toCoords.x, dy0 = fromCoords.y - toCoords.y;
 		if (RegularScratch.AllocNode(reinterpret_cast<Address>(fromSlot), -1, curHeight, 1, 0.0f,
@@ -1139,8 +1174,8 @@ namespace Performance
 
 				const int zoneValue = nw.y * zoneStride + nw.x;
 				int const zoneIndex = zoneValue < 0 ? 0 : (zoneValue >= cellZoneCount ? cellZoneCount - 1 : zoneValue);
-				int const subzoneId = int(Read<std::int16_t>(cellSubzones, static_cast<unsigned>(zoneIndex) * 10u));
-				if (withHS && baseLevel && (subzoneId < 0 || subzoneId >= fineCount || fineFinalIds[subzoneId] != uniqueId) && Read<unsigned char>(ncell, 0x122) == 0) continue;
+				int const subzoneId = static_cast<int>(Read<std::uint16_t>(cellSubzones, static_cast<unsigned>(zoneIndex) * 10u));
+				if (withHS && baseLevel && (subzoneId >= fineCount || fineFinalIds[subzoneId] != uniqueId) && Read<unsigned char>(ncell, 0x122) == 0) continue;
 				float* const costArr = baseLevel ? regCost : brCost;
 				if (visArr[NodeIndex] == uniqueId && working.MoveCost + 1.009 > double(costArr[NodeIndex])) continue;
 
@@ -1265,6 +1300,8 @@ namespace Performance
 		unsigned ItemCount = 0;
 
 	public:
+		static constexpr int MaxNodes = 131072;
+
 		void Clear()
 		{
 			ItemCount = 0;
@@ -1276,12 +1313,12 @@ namespace Performance
 
 		void Push(float score, std::uint32_t idx)
 		{
-			if (ItemCount == 10001)
+			if (ItemCount >= MaxNodes)
 				return;
 
 			if (!Items)
 			{
-				Items = static_cast<HierHeapItem*>(std::malloc(10001u * sizeof(HierHeapItem)));
+				Items = static_cast<HierHeapItem*>(std::malloc(static_cast<size_t>(MaxNodes) * sizeof(HierHeapItem)));
 
 				if (!Items)
 					return;
@@ -1496,9 +1533,383 @@ namespace Performance
 
 	static_assert(sizeof(HierNode) == 16);
 
-	static thread_local HierMinHeap HierHeap;
-	static thread_local HierPathCache HierCache;
+	static HierMinHeap HierHeap;
+	static HierPathCache HierCache;
 	static std::uint64_t MapTopologyEpoch = 1;
+
+	struct LongRouteEntry
+	{
+		std::uintptr_t Unit = 0;
+		std::uintptr_t Navcom = 0;
+		std::uintptr_t House = 0;
+		int UniqueId = 0;
+		int Mzone = -1;
+		int Speed = -1;
+		int LastFrame = -1;
+		std::uint64_t Epoch = 0;
+		short DestX = 0;
+		short DestY = 0;
+		int Length = 0;
+		int Cursor = 0;
+		std::int8_t Steps[512] = {};
+		short Cx[512] = {};
+		short Cy[512] = {};
+	};
+
+	class LongRouteCache
+	{
+	public:
+		static constexpr unsigned Slots = 1024;
+
+		~LongRouteCache()
+		{
+			if (SlotsData)
+				std::free(SlotsData);
+		}
+
+		void SyncFrame(int frame)
+		{
+			if (frame < LastFrame)
+				Clear();
+
+			LastFrame = frame;
+		}
+
+		void Clear()
+		{
+			if (SlotsData)
+			{
+				for (unsigned i = 0; i < Slots; ++i)
+					SlotsData[i].Unit = 0;
+			}
+
+			LastFrame = -1;
+		}
+
+		bool HasUnit(std::uintptr_t unit) const
+		{
+			if (!unit || !SlotsData)
+				return false;
+
+			const unsigned index = ((unit >> 4) ^ (unit >> 14)) & (Slots - 1u);
+
+			for (unsigned probe = 0; probe < 4; ++probe)
+			{
+				if (SlotsData[(index + probe) & (Slots - 1u)].Unit == unit)
+					return true;
+			}
+
+			return false;
+		}
+
+		void Invalidate(std::uintptr_t unit)
+		{
+			if (auto* entry = Lookup(unit, false))
+				entry->Unit = 0;
+		}
+
+		void Store(std::uintptr_t unit, int uniqueId, std::uint64_t epoch, int frame, std::uintptr_t navcom,
+				   std::uintptr_t house, short destX, short destY, int mzone, int speed,
+				   short startX, short startY, const int* workpath, int maxLen)
+		{
+			SyncFrame(frame);
+
+			if (!unit)
+				return;
+
+			const int limit = workpath ? (maxLen < 511 ? maxLen : 511) : 0;
+			int valid = 0;
+
+			while (valid < limit && static_cast<unsigned>(workpath[valid]) < 8u)
+				++valid;
+
+			if (valid < 24)
+			{
+				Invalidate(unit);
+				return;
+			}
+
+			if (!SlotsData)
+			{
+				SlotsData = static_cast<LongRouteEntry*>(std::calloc(Slots, sizeof(LongRouteEntry)));
+
+				if (!SlotsData)
+					return;
+			}
+
+			LongRouteEntry* slot = Lookup(unit, true);
+
+			if (!slot)
+				return;
+
+			auto& entry = *slot;
+			entry.Unit = unit;
+			entry.UniqueId = uniqueId;
+			entry.Epoch = epoch;
+			entry.LastFrame = frame;
+			entry.Navcom = navcom;
+			entry.House = house;
+			entry.DestX = destX;
+			entry.DestY = destY;
+			entry.Mzone = mzone;
+			entry.Speed = speed;
+			entry.Length = valid;
+			entry.Cursor = 0;
+			entry.Cx[0] = startX;
+			entry.Cy[0] = startY;
+
+			for (int k = 0; k < valid; ++k)
+			{
+				const int dir = workpath[k];
+				entry.Steps[k] = static_cast<std::int8_t>(dir);
+				entry.Cx[k + 1] = static_cast<short>(entry.Cx[k] + AdjacentCellDx[dir]);
+				entry.Cy[k + 1] = static_cast<short>(entry.Cy[k] + AdjacentCellDy[dir]);
+			}
+		}
+
+		template <class ValidateStep>
+		int TryTakeSegment(std::uintptr_t unit, int uniqueId, std::uint64_t epoch, int frame,
+						   std::uintptr_t navcom, std::uintptr_t house, short destX, short destY,
+						   int mzone, int speed, short curX, short curY, int* outPath24, ValidateStep validateStep)
+		{
+			SyncFrame(frame);
+			LongRouteEntry* slot = Lookup(unit, false);
+
+			if (!slot)
+				return 0;
+
+			auto& entry = *slot;
+			const auto reject = [&]()
+			{
+				entry.Unit = 0;
+				return 0;
+			};
+
+			if (!outPath24 || entry.UniqueId != uniqueId || entry.Epoch != epoch || entry.Navcom != navcom
+				|| entry.House != house || entry.DestX != destX || entry.DestY != destY
+				|| entry.Mzone != mzone || entry.Speed != speed
+				|| static_cast<std::int64_t>(frame) - entry.LastFrame > 240)
+			{
+				return reject();
+			}
+
+			int match = -1;
+			int last = entry.Length - 1;
+
+			if (entry.Cursor + 32 < last)
+				last = entry.Cursor + 32;
+
+			for (int i = entry.Cursor + 1; i <= last; ++i)
+			{
+				if (entry.Cx[i] != curX || entry.Cy[i] != curY)
+					continue;
+
+				if (match != -1)
+					return reject();
+
+				match = i;
+			}
+
+			if (match == -1)
+				return reject();
+
+			const int remaining = entry.Length - match;
+
+			if (remaining < 1)
+				return reject();
+
+			const int segment = remaining < 23 ? remaining : 23;
+
+			for (int k = 0; k < segment; ++k)
+			{
+				const int i = match + k;
+
+				if (!validateStep(k, entry.Cx[i + 1], entry.Cy[i + 1], int(entry.Steps[i])))
+					return reject();
+			}
+
+			for (int k = 0; k < segment; ++k)
+				outPath24[k] = static_cast<int>(entry.Steps[match + k]);
+
+			outPath24[segment] = -1;
+			entry.Cursor = match;
+			entry.LastFrame = frame;
+			return segment + 1;
+		}
+
+	private:
+		LongRouteEntry* SlotsData = nullptr;
+		int LastFrame = -1;
+
+		LongRouteEntry* Lookup(std::uintptr_t unit, bool forStore)
+		{
+			if (!unit || !SlotsData)
+				return nullptr;
+
+			const unsigned index = ((unit >> 4) ^ (unit >> 14)) & (Slots - 1u);
+			LongRouteEntry* replacement = nullptr;
+
+			for (unsigned probe = 0; probe < 4; ++probe)
+			{
+				auto& slot = SlotsData[(index + probe) & (Slots - 1u)];
+
+				if (slot.Unit == unit)
+					return &slot;
+
+				if (forStore && (!replacement || (replacement->Unit && (!slot.Unit || slot.LastFrame < replacement->LastFrame))))
+					replacement = &slot;
+			}
+
+			return replacement;
+		}
+	};
+
+	static LongRouteCache RouteCache;
+
+	Address LongRouteCell(short x, short y)
+	{
+		using LookupCell = Address(__thiscall*)(Address, const CellWord*);
+		CellWord cell{ x, y };
+		const Address cptr = reinterpret_cast<LookupCell>(0x005657A0)(0x0087F7E8, &cell);
+
+		if (!cptr || (Read<std::uint32_t>(cptr, 0x140) & 0x100u) != 0)
+			return 0;
+
+		return cptr;
+	}
+
+	bool EligibleLongRoute(Address foot, int pathOffset, int avoidance, short destX, short destY,
+						   int& outMzone, int& outSpeed)
+	{
+		const int session = Read<int>(0x00A8B238);
+
+		if ((session != 0 && session != 5) || !foot || pathOffset != 0 || avoidance != 0)
+			return false;
+
+		const Address vt = Read<Address>(foot);
+
+		if (vt != 0x7F5C70 && vt != 0x7EB058)
+			return false;
+
+		if (vt == 0x7F5C70 && Read<Address>(foot, 0x6C8) != 0)
+			return false;
+
+		if (Read<unsigned char>(foot, 0x8C) != 0)
+			return false;
+
+		const Address tclass = Method<QueryType>(foot, 0x84)(foot);
+
+		if (!tclass || Read<unsigned char>(tclass, 0xC94) != 0 || !LongRouteCell(destX, destY))
+			return false;
+
+		outMzone = Read<int>(tclass, 0x5B4);
+		outSpeed = Read<int>(tclass, 0x67C);
+		return true;
+	}
+
+	DEFINE_HOOK(0x4D3E2C, FootClass_BasicPathReuse_LongRouteCache, 0x7)
+	{
+		if (!R->EBP() || !R->ESP())
+			return 0;
+
+		const Address foot = R->EBP();
+		const int pathOffset = static_cast<int>(R->EBX());
+		const int avoidance = Read<int>(R->ESP(), 0x1FB8);
+		const auto dest = Read<CellWord>(R->ESP(), 0x1FC0);
+
+		if (!RouteCache.HasUnit(foot))
+			return 0;
+
+		int mzone = 0;
+		int speed = 0;
+
+		if (!EligibleLongRoute(foot, pathOffset, avoidance, dest.x, dest.y, mzone, speed))
+		{
+			RouteCache.Invalidate(foot);
+			return 0;
+		}
+
+		using DestinationCoord = int(__thiscall*)(Address, int*, Address);
+		int coord[3]{};
+		Method<DestinationCoord>(foot, 0x4C)(foot, coord, 0);
+
+		const short startX = static_cast<short>(coord[0] / 256);
+		const short startY = static_cast<short>(coord[1] / 256);
+		const auto validateStep = [foot](int step, short x, short y, int dir)
+		{
+			const Address cptr = LongRouteCell(x, y);
+
+			if (!cptr)
+				return false;
+
+			using CanEnterCell = int(__thiscall*)(Address, Address, int, int, Address, bool);
+			const int mv = Method<CanEnterCell>(foot, 0x1AC)(foot, cptr, dir, -1, 0, true);
+			return step == 0 ? (mv == 0) : (mv == 0 || mv == 2 || mv == 6);
+		};
+
+		auto* outPath24 = reinterpret_cast<int*>(foot + 0x5E0u);
+		const int segLen = RouteCache.TryTakeSegment(foot, Read<int>(foot, 0x10), MapTopologyEpoch,
+			Read<int>(0x00A8ED84), Read<Address>(foot, 0x5A4), Read<Address>(foot, 0x21C),
+			dest.x, dest.y, mzone, speed, startX, startY, outPath24, validateStep);
+
+		if (segLen <= 0)
+			return 0;
+
+		struct RetailPathStruct
+		{
+			CellWord Start;
+			int Cost;
+			int Length;
+			int* Moves;
+			unsigned Reserved[4];
+		};
+
+		static_assert(offsetof(RetailPathStruct, Length) == 8 && sizeof(RetailPathStruct) == 0x20);
+		static RetailPathStruct path{};
+		path = { { startX, startY }, 1, segLen, outPath24, {} };
+		const Address sentinel = reinterpret_cast<Address>(&path);
+		Write<Address>(R->ESP(), sentinel, 0x14);
+		R->EDI(sentinel);
+		return 0x004D3EA5u;
+	}
+
+	DEFINE_HOOK(0x4D3E7E, FootClass_BasicPathStore_LongRouteCache, 0x9)
+	{
+		if (!R->EBP() || !R->ESP())
+			return 0;
+
+		const int path1Len = Read<int>(R->ESP(), 0x54);
+		const Address foot = R->EBP();
+
+		if (path1Len <= 24)
+		{
+			if (RouteCache.HasUnit(foot))
+				RouteCache.Invalidate(foot);
+
+			return 0;
+		}
+
+		const int pathOffset = static_cast<int>(R->EBX());
+		const int avoidance = Read<int>(R->ESP(), 0x1FB8);
+		const auto dest = Read<CellWord>(R->ESP(), 0x1FC0);
+		int mzone = 0;
+		int speed = 0;
+
+		if (!EligibleLongRoute(foot, pathOffset, avoidance, dest.x, dest.y, mzone, speed))
+		{
+			if (RouteCache.HasUnit(foot))
+				RouteCache.Invalidate(foot);
+
+			return 0;
+		}
+
+		const auto path1Start = Read<CellWord>(R->ESP(), 0x4C);
+		const int* workpath = reinterpret_cast<const int*>(R->ESP() + 0x6Cu);
+		RouteCache.Store(foot, Read<int>(foot, 0x10), MapTopologyEpoch, Read<int>(0x00A8ED84),
+			Read<Address>(foot, 0x5A4), Read<Address>(foot, 0x21C),
+			dest.x, dest.y, mzone, speed, path1Start.x, path1Start.y, workpath, path1Len);
+		return 0;
+	}
 
 	int SearchHierLevel(const HierLevel& level, const HierLevel* coarser, int lvl, Address nodePool,
 						int uniqueId, const int* passTable, Address house, double threatAvoidance)
@@ -1571,7 +1982,7 @@ namespace Performance
 
 				if (level.WorkingIds[toSub] != uniqueId || level.costs[toSub] > score)
 				{
-					if (nodeCount >= 10000)
+					if (nodeCount >= HierMinHeap::MaxNodes)
 						break;
 
 					Write(nodePool + nodeCount * sizeof(HierNode),
@@ -1656,8 +2067,8 @@ namespace Performance
 		for (unsigned lvl = 0; lvl < 3; ++lvl)
 		{
 			auto& level = levels[lvl];
-			level.start = Read<std::int16_t>(cellSubzones, fromIdx * 10u + lvl * 2u);
-			level.end = Read<std::int16_t>(cellSubzones, toIdx * 10u + lvl * 2u);
+			level.start = static_cast<int>(Read<std::uint16_t>(cellSubzones, fromIdx * 10u + lvl * 2u));
+			level.end = static_cast<int>(Read<std::uint16_t>(cellSubzones, toIdx * 10u + lvl * 2u));
 			level.FinalIds = Read<int*>(astar, 0x40u + lvl * 4u);
 			level.WorkingIds = Read<int*>(astar, 0x4Cu + lvl * 4u);
 			level.costs = Read<float*>(astar, 0x58u + lvl * 4u);
@@ -1666,7 +2077,7 @@ namespace Performance
 			level.EntryCount = Read<int>(0x0087F85Cu + lvl * 4u);
 			level.bound = trackCount < level.EntryCount ? trackCount : level.EntryCount;
 
-			if (!level.FinalIds || !level.WorkingIds || !level.costs || !level.TrackVec || level.start < 0 || level.start >= level.bound || level.end < 0 || level.end >= level.bound)
+			if (!level.FinalIds || !level.WorkingIds || !level.costs || !level.TrackVec || level.start >= level.bound || level.end >= level.bound)
 			{
 				return 0;
 			}
@@ -1760,5 +2171,121 @@ namespace Performance
 		}
 
 		return finish(true);
+	}
+
+	DEFINE_HOOK(0x72593E, AbstractClass_DetachBulletFast, 0x5)
+	{
+		const Address target = R->ESI();
+
+		if (!target)
+			return 0;
+
+		const unsigned rtti = R->EBX();
+		const bool specialized = rtti == 8 || rtti == 20 || rtti == 22 || rtti == 24 || rtti == 29 || rtti == 41;
+
+		// Non-specialized objects continue through the original implementation.
+		if (!specialized)
+			return 0;
+
+		static bool Busy = false;
+
+		if (Busy)
+			return 0;
+
+		Busy = true;
+
+		struct BusyReset
+		{
+			bool& Flag;
+			~BusyReset() { Flag = false; }
+		} reset{ Busy };
+
+		const bool all = (R->EDI() & 0xFFu) != 0;
+		using DetachFn = void(__thiscall*)(Address, Address, bool);
+
+		const auto detachMatching = [&](Address list, auto matches)
+		{
+			int remaining = Read<int>(list, 0x10);
+
+			while (remaining > 0)
+			{
+				const int live = Read<int>(list, 0x10);
+
+				if (live < remaining)
+					remaining = live;
+
+				const Address* vec = Read<const Address*>(list, 4);
+
+				if (remaining <= 0 || !vec)
+					break;
+
+				const Address obj = vec[--remaining];
+
+				if (obj && matches(obj))
+					Method<DetachFn>(obj, 0x28)(obj, target, all);
+			}
+		};
+
+		const auto detach = [&](Address list, unsigned first, unsigned second)
+		{
+			detachMatching(list, [&](Address obj)
+			{
+				return !first
+					|| Read<Address>(obj, first) == target
+					|| Read<Address>(obj, second) == target;
+			});
+		};
+
+		const auto detachAnimAttached = [&]()
+		{
+			if (Read<unsigned char>(target, 0x84) != 0)
+				detach(0x00A8E9A8, 0, 0);
+		};
+
+		const auto detachCommon = [&]()
+		{
+			detach(0x0088A0F0, 0, 0);
+			detach(0x008B40E8, 0, 0);
+		};
+
+		if (rtti == 8)
+		{
+			detach(0x00A8E9A8, 0x17C, 0xCC);
+			detach(0x00A8ED40, 0xB0, 0x10C);
+			detach(0x00A80208, 0, 0);
+		}
+		else
+		{
+			if (rtti == 24)
+			{
+				const Address source = Read<Address>(target, 0xE0);
+
+				if (source)
+				{
+					Method<DetachFn>(source, 0x28)(source, target, all);
+				}
+				else
+				{
+					detachMatching(0x00A8EC78, [&](Address obj)
+					{
+						for (unsigned slot = 0; slot < 8; ++slot)
+						{
+							if (Read<Address>(obj, 0x304u + slot * 4u) == target)
+								return true;
+						}
+
+						return false;
+					});
+				}
+			}
+
+			if (rtti == 22 || rtti == 41)
+				detach(0x00A80208, 0, 0);
+
+			detachAnimAttached();
+		}
+
+		detachCommon();
+		return 0x00725961u;
 	}
 }
