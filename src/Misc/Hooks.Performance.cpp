@@ -7,16 +7,12 @@
 #include <Surface.h>
 #include <Utilities/Macro.h>
 
-#include <algorithm>
-#include <array>
-#include <atomic>
 #include <climits>
-#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <emmintrin.h>
 #include <intrin.h>
-#include <vector>
 
 namespace Performance
 {
@@ -130,22 +126,19 @@ namespace Performance
 			{
 				const auto& r = vec[i].Area;
 
-				if (!RectValid(r) || r.X >= ax1 || area.X >= r.X + r.Width
-					|| r.Y >= ay1 || area.Y >= r.Y + r.Height)
+				if (!RectValid(r) || r.X >= ax1 || area.X >= r.X + r.Width || r.Y >= ay1 || area.Y >= r.Y + r.Height)
 				{
 					continue;
 				}
 
 				const auto inter = RectIntersect(r, area);
 
-				if (inter.X == area.X && inter.Y == area.Y
-					&& inter.Width == area.Width && inter.Height == area.Height)
+				if (inter.X == area.X && inter.Y == area.Y && inter.Width == area.Width && inter.Height == area.Height)
 				{
 					if (!refresh || vec[i].Refresh != 0)
 						return true;
 				}
-				else if (inter.X == r.X && inter.Y == r.Y
-					&& inter.Width == r.Width && inter.Height == r.Height)
+				else if (inter.X == r.X && inter.Y == r.Y && inter.Width == r.Width && inter.Height == r.Height)
 				{
 					if (refresh || vec[i].Refresh == 0)
 					{
@@ -178,7 +171,7 @@ namespace Performance
 			if (count >= cap)
 				return false;
 
-			vec[count++] = { area, static_cast<unsigned char>(refresh), {} };
+			vec[count++] = {area, static_cast<unsigned char>(refresh), {}};
 			return true;
 		}
 
@@ -199,8 +192,7 @@ namespace Performance
 
 		bool FastFillRowsSerial(unsigned char* dst, int pitch, int width, int height, int bpp, int color)
 		{
-			if (!dst || width <= 0 || width > 65536 || height <= 0 || height > 65536
-				|| (bpp != 1 && bpp != 2) || pitch < width * bpp)
+			if (!dst || width <= 0 || width > 65536 || height <= 0 || height > 65536 || (bpp != 1 && bpp != 2) || pitch < width * bpp)
 			{
 				return false;
 			}
@@ -273,7 +265,7 @@ namespace Performance
 
 		class RadarDirtyDeduper
 		{
-			std::vector<WORD> Stamps;
+			WORD* Stamps = nullptr;
 			WORD Generation = 1;
 			int LastCount = 0;
 			uintptr_t LastRadar = 0;
@@ -303,23 +295,21 @@ namespace Performance
 					return -1;
 				}
 
-				if (Stamps.empty())
+				if (!Stamps)
 				{
-					try
-					{
-						Stamps.resize(512u * 512u);
-					}
-					catch (...)
-					{
+					Stamps = static_cast<WORD*>(std::calloc(512u * 512u, sizeof(WORD)));
+
+					if (!Stamps)
 						return -1;
-					}
 				}
 
 				if (radar != LastRadar || count == 0 || count < LastCount)
 				{
 					if (++Generation == 0)
 					{
-						std::fill(Stamps.begin(), Stamps.end(), static_cast<WORD>(0));
+						for (unsigned i = 0; i < 512u * 512u; ++i)
+							Stamps[i] = 0;
+
 						Generation = 1;
 					}
 
@@ -359,7 +349,7 @@ namespace Performance
 	DEFINE_HOOK(0x4E0550, DynamicVectorClass_ID_FastFindPtr, 0x6)
 	{
 		GET(AbstractVector*, pThis, ECX);
-		const auto pTarget = R->Stack<AbstractClass*>(0x4);
+		const auto pTarget = R->Stack<AbstractClass**>(0x4);
 
 		if (!pThis || !pTarget)
 			return 0;
@@ -370,9 +360,12 @@ namespace Performance
 			return 0x4E0573;
 		}
 
+		if (!pThis->Items)
+			return 0;
+
 		const int index = FastFindPtr32(
 			reinterpret_cast<const DWORD*>(pThis->Items), pThis->Count,
-			reinterpret_cast<DWORD>(pTarget));
+			reinterpret_cast<DWORD>(*pTarget));
 		R->EAX(index);
 		return 0x4E0573;
 	}
@@ -490,8 +483,8 @@ namespace Performance
 		}
 
 		void FastAlphaShapeDraw16(WORD* alphaPtr, const unsigned char* shapePtr,
-			int width, int height, int shapeSkip, int alphaSkip,
-			uintptr_t alphaEnd, size_t alphaSize, const unsigned char* brightnessTable)
+								  int width, int height, int shapeSkip, int alphaSkip,
+								  uintptr_t alphaEnd, size_t alphaSize, const unsigned char* brightnessTable)
 		{
 			if (!alphaPtr || !shapePtr || width <= 0 || height <= 0 || !alphaEnd || !alphaSize)
 				return;
@@ -504,14 +497,16 @@ namespace Performance
 				if (table)
 					a = table[(static_cast<unsigned>(p) << 8) + a];
 				else
-					a = static_cast<WORD>(std::min(255, static_cast<int>(p) * static_cast<int>(a) / 127));
+				{
+					const int value = static_cast<int>(p) * static_cast<int>(a) / 127;
+					a = static_cast<WORD>(value > 255 ? 255 : value);
+				}
 			};
 
 			const uintptr_t start = reinterpret_cast<uintptr_t>(alphaPtr);
 			const uint64_t pitch = static_cast<uint64_t>(width) + alphaSkip;
 
-			if (alphaSkip >= 0 && start < alphaEnd
-				&& (static_cast<uint64_t>(height) * pitch + 2u) * 2u < alphaEnd - start)
+			if (alphaSkip >= 0 && start < alphaEnd && (static_cast<uint64_t>(height) * pitch + 2u) * 2u < alphaEnd - start)
 			{
 				const __m128i zero = _mm_setzero_si128();
 				const __m128i neutral = _mm_set1_epi8(127);
@@ -607,10 +602,7 @@ namespace Performance
 			if (_mm_movemask_epi8(matches) != 0)
 				return true;
 
-			return ReadField32(bldg, 0x12C) == target
-				|| ReadField32(bldg, 0x130) == target
-				|| ReadField32(bldg, 0x1D4) == target
-				|| ReadField32(bldg, 0x2C8) == target;
+			return ReadField32(bldg, 0x12C) == target || ReadField32(bldg, 0x130) == target || ReadField32(bldg, 0x1D4) == target || ReadField32(bldg, 0x2C8) == target;
 		}
 	}
 
@@ -696,11 +688,11 @@ namespace Performance
 	}
 }
 
-namespace PerformancePath
+namespace Performance
 {
 	using Address = DWORD;
-	using QueryInt = int (__thiscall*)(Address);
-	using QueryType = Address (__thiscall*)(Address);
+	using QueryInt = int(__thiscall*)(Address);
+	using QueryType = Address(__thiscall*)(Address);
 
 	struct CellWord
 	{
@@ -730,162 +722,242 @@ namespace PerformancePath
 		return Read<Function>(Read<Address>(object), slot);
 	}
 
-inline float RetailFastSqrtFromTable(std::uint32_t d2, const std::uint32_t *tab) {
-    if (d2 == 0) return 0.0f;
-    float f = static_cast<float>(static_cast<double>(d2));
-    std::uint32_t bits;
-    std::memcpy(&bits, &f, sizeof(bits));
-    std::int16_t expo = static_cast<std::int16_t>((bits >> 23) - 127);
-    bits &= 0x007FFFFFu;
-    if (expo & 1) bits |= 0x00800000u;
-    expo >>= 1;
-    std::uint32_t const out = tab[bits >> 10] + (static_cast<std::uint32_t>(static_cast<int>(expo) + 127) << 23);
-    std::memcpy(&f, &out, sizeof(f));
-    return f;
-}
+	inline int AbsValue(int value)
+	{
+		return value < 0 ? -value : value;
+	}
 
-class RetailFastSqrtLut {
-    std::array<float, 4096> small_{};
-    bool ready_ = false;
+	inline float RetailFastSqrtFromTable(std::uint32_t d2, const std::uint32_t* tab)
+	{
+		if (d2 == 0) return 0.0f;
+		float f = static_cast<float>(static_cast<double>(d2));
+		std::uint32_t bits;
+		std::memcpy(&bits, &f, sizeof(bits));
+		std::int16_t expo = static_cast<std::int16_t>((bits >> 23) - 127);
+		bits &= 0x007FFFFFu;
+		if (expo & 1) bits |= 0x00800000u;
+		expo >>= 1;
+		std::uint32_t const out = tab[bits >> 10] + (static_cast<std::uint32_t>(static_cast<int>(expo) + 127) << 23);
+		std::memcpy(&f, &out, sizeof(f));
+		return f;
+	}
 
-public:
-    float Lookup(int d2, const std::uint32_t *tab) {
-        if (!ready_) {
-            for (std::uint32_t i = 0; i < small_.size(); ++i)
-                small_[i] = RetailFastSqrtFromTable(i, tab);
-            ready_ = true;
-        }
-        if (static_cast<unsigned>(d2) < 4096u) return small_[d2];
-        return RetailFastSqrtFromTable(static_cast<std::uint32_t>(d2), tab);
-    }
-};
+	class RetailFastSqrtLut
+	{
+		float* SmallTable = nullptr;
 
-struct RegularPathNode {
-    std::uint32_t cell_slot;
-    int parent;
-    int cell_height;
-    int path_len;
-    float move_cost;
-    float score;
-    std::uint8_t step_face;
-};
+	public:
+		float Lookup(int d2, const std::uint32_t* tab)
+		{
+			if (static_cast<unsigned>(d2) < 4096u)
+			{
+				if (!SmallTable)
+				{
+					SmallTable = static_cast<float*>(std::malloc(4096u * sizeof(float)));
 
-class RegularMinHeap {
-public:
-    static constexpr int MaxNodes = 65536;
-    struct Item {
-        float score;
-        std::uint32_t node_idx;
-    };
+					if (SmallTable)
+					{
+						for (std::uint32_t i = 0; i < 4096u; ++i)
+							SmallTable[i] = RetailFastSqrtFromTable(i, tab);
+					}
+				}
 
-    void Clear() {
-        if (items_.empty()) items_.resize(MaxNodes + 1);
-        size_ = 0;
-    }
-    bool Empty() const { return size_ == 0; }
-    int Size() const { return size_; }
+				if (SmallTable)
+					return SmallTable[d2];
+			}
 
-    void Push(float score, std::uint32_t idx) {
-        if (size_ >= MaxNodes) return;
-        if (items_.empty()) Clear();
-        int pos = ++size_;
-        while (pos > 1 && score < items_[pos / 2].score) {
-            items_[pos] = items_[pos / 2];
-            pos /= 2;
-        }
-        items_[pos] = {score, idx};
-    }
+			return RetailFastSqrtFromTable(static_cast<std::uint32_t>(d2), tab);
+		}
+	};
 
-    int Pop() {
-        if (Empty()) return -1;
-        int const result = static_cast<int>(items_[1].node_idx);
-        auto const tail = items_[size_--];
-        if (!Empty()) SiftDown(tail);
-        return result;
-    }
+	struct RegularPathNode
+	{
+		std::uint32_t CellSlot;
+		int parent;
+		int CellHeight;
+		int PathLength;
+		float MoveCost;
+		float score;
+		std::uint8_t StepFace;
+	};
 
-    int ReplaceOrPop(int candidate_idx, float candidate_score) {
-        if (candidate_idx < 0) return Pop();
-        if (Empty() || candidate_score < items_[1].score) return candidate_idx;
-        int const result = static_cast<int>(items_[1].node_idx);
-        SiftDown({candidate_score, static_cast<std::uint32_t>(candidate_idx)});
-        return result;
-    }
+	class RegularMinHeap
+	{
+	public:
+		static constexpr int MaxNodes = 65536;
+		struct Item
+		{
+			float score;
+			std::uint32_t NodeIndex;
+		};
 
-private:
-    std::vector<Item> items_;
-    int size_ = 0;
+		void Clear()
+		{
+			if (!Items)
+			{
+				Items = static_cast<Item*>(std::malloc((MaxNodes + 1) * sizeof(Item)));
 
-    void SiftDown(Item item) {
-        int pos = 1;
-        while (pos * 2 <= size_) {
-            int child = pos * 2;
-            if (child < size_ && !(items_[child].score <= items_[child + 1].score)) ++child;
-            if (!(items_[child].score < item.score)) break;
-            items_[pos] = items_[child];
-            pos = child;
-        }
-        items_[pos] = item;
-    }
-};
+				if (!Items)
+				{
+					ItemCount = 0;
+					return;
+				}
+			}
 
-class RegularPathScratch {
-    std::vector<RegularPathNode> nodes_;
-    int active_nodes_ = 0;
-    std::vector<std::uint32_t> blocked_stamp_;
-    std::vector<std::int16_t> blocked_height_;
-    std::uint32_t stamp_ = 0;
+			ItemCount = 0;
+		}
+		bool Empty() const
+		{
+			return ItemCount == 0;
+		}
+		int Size() const
+		{
+			return ItemCount;
+		}
 
-public:
-    RegularMinHeap heap_;
+		void Push(float score, std::uint32_t idx)
+		{
+			if (ItemCount >= MaxNodes) return;
+			if (!Items) Clear();
+			if (!Items) return;
+			int pos = ++ItemCount;
+			while (pos > 1 && score < Items[pos / 2].score)
+			{
+				Items[pos] = Items[pos / 2];
+				pos /= 2;
+			}
+			Items[pos] = {score, idx};
+		}
 
-    bool Reset(int grid_cells) {
-        if (grid_cells < 0) return false;
-        try {
-            if (nodes_.empty()) nodes_.resize(RegularMinHeap::MaxNodes);
-            heap_.Clear();
-            blocked_height_.resize(static_cast<std::size_t>(grid_cells));
-            blocked_stamp_.resize(static_cast<std::size_t>(grid_cells));
-        } catch (...) {
-            return false;
-        }
-        active_nodes_ = 0;
-        if (++stamp_ == 0) {
-            std::fill(blocked_stamp_.begin(), blocked_stamp_.end(), 0u);
-            stamp_ = 1;
-        }
-        return true;
-    }
+		int Pop()
+		{
+			if (Empty()) return -1;
+			int const result = static_cast<int>(Items[1].NodeIndex);
+			auto const tail = Items[ItemCount--];
+			if (!Empty()) SiftDown(tail);
+			return result;
+		}
 
-    int AllocNode(const RegularPathNode &node = {}) {
-        if (active_nodes_ >= static_cast<int>(nodes_.size())) return -1;
-        nodes_[active_nodes_] = node;
-        return active_nodes_++;
-    }
+		int ReplaceOrPop(int candidateIndex, float candidateScore)
+		{
+			if (candidateIndex < 0) return Pop();
+			if (Empty() || candidateScore < Items[1].score) return candidateIndex;
+			int const result = static_cast<int>(Items[1].NodeIndex);
+			SiftDown({candidateScore, static_cast<std::uint32_t>(candidateIndex)});
+			return result;
+		}
 
-    int AllocNode(std::uint32_t cell_slot, int parent, int cell_height, int path_len,
-                  float move_cost, float score, std::uint8_t step_face) {
-        return AllocNode({cell_slot, parent, cell_height, path_len, move_cost, score, step_face});
-    }
+	private:
+		Item* Items = nullptr;
+		int ItemCount = 0;
 
-    RegularPathNode &Node(int idx) { return nodes_[idx]; }
-    const RegularPathNode &Node(int idx) const { return nodes_[idx]; }
-    RegularMinHeap &Heap() { return heap_; }
+		void SiftDown(Item item)
+		{
+			int pos = 1;
+			while (pos * 2 <= ItemCount)
+			{
+				int child = pos * 2;
+				if (child < ItemCount && !(Items[child].score <= Items[child + 1].score)) ++child;
+				if (!(Items[child].score < item.score)) break;
+				Items[pos] = Items[child];
+				pos = child;
+			}
+			Items[pos] = item;
+		}
+	};
 
-    bool IsFlatBlocked(int idx, int height) const {
-        return static_cast<std::size_t>(idx) < blocked_stamp_.size()
-            && blocked_stamp_[idx] == stamp_ && blocked_height_[idx] == height;
-    }
+	class RegularPathScratch
+	{
+		RegularPathNode* Nodes = nullptr;
+		int ActiveNodes = 0;
+		std::uint32_t* BlockedStamp = nullptr;
+		std::int16_t* BlockedHeight = nullptr;
+		int BlockedCapacity = 0;
+		std::uint32_t Stamp = 0;
 
-    void MarkFlatBlocked(int idx, int height) {
-        if (static_cast<std::size_t>(idx) >= blocked_stamp_.size() || height < INT16_MIN || height > INT16_MAX) return;
-        blocked_stamp_[idx] = stamp_;
-        blocked_height_[idx] = static_cast<std::int16_t>(height);
-    }
-};
+	public:
+		RegularMinHeap MinHeap;
 
-	static constexpr short AdjacentCellDx[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
-	static constexpr short AdjacentCellDy[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
+		bool Reset(int gridCells)
+		{
+			if (gridCells < 0) return false;
+			if (!Nodes)
+			{
+				Nodes = static_cast<RegularPathNode*>(std::malloc(RegularMinHeap::MaxNodes * sizeof(RegularPathNode)));
+				if (!Nodes) return false;
+			}
+
+			MinHeap.Clear();
+
+			if (gridCells > BlockedCapacity)
+			{
+				auto* newStamp = static_cast<std::uint32_t*>(std::realloc(BlockedStamp, static_cast<std::size_t>(gridCells) * sizeof(std::uint32_t)));
+				if (!newStamp) return false;
+				BlockedStamp = newStamp;
+
+				auto* newHeight = static_cast<std::int16_t*>(std::realloc(BlockedHeight, static_cast<std::size_t>(gridCells) * sizeof(std::int16_t)));
+				if (!newHeight) return false;
+				BlockedHeight = newHeight;
+
+				std::memset(BlockedStamp + BlockedCapacity, 0, static_cast<std::size_t>(gridCells - BlockedCapacity) * sizeof(std::uint32_t));
+				std::memset(BlockedHeight + BlockedCapacity, 0, static_cast<std::size_t>(gridCells - BlockedCapacity) * sizeof(std::int16_t));
+				BlockedCapacity = gridCells;
+			}
+
+			ActiveNodes = 0;
+
+			if (++Stamp == 0)
+			{
+				for (int i = 0; i < BlockedCapacity; ++i)
+					BlockedStamp[i] = 0;
+
+				Stamp = 1;
+			}
+
+			return true;
+		}
+
+		int AllocNode(const RegularPathNode& node = {})
+		{
+			if (ActiveNodes >= RegularMinHeap::MaxNodes) return -1;
+			Nodes[ActiveNodes] = node;
+			return ActiveNodes++;
+		}
+
+		int AllocNode(std::uint32_t CellSlot, int parent, int CellHeight, int PathLength,
+					  float MoveCost, float score, std::uint8_t StepFace)
+		{
+			return AllocNode({CellSlot, parent, CellHeight, PathLength, MoveCost, score, StepFace});
+		}
+
+		RegularPathNode& Node(int idx)
+		{
+			return Nodes[idx];
+		}
+		const RegularPathNode& Node(int idx) const
+		{
+			return Nodes[idx];
+		}
+		RegularMinHeap& Heap()
+		{
+			return MinHeap;
+		}
+
+		bool IsFlatBlocked(int idx, int height) const
+		{
+			return idx >= 0 && idx < BlockedCapacity && BlockedStamp[idx] == Stamp && BlockedHeight[idx] == height;
+		}
+
+		void MarkFlatBlocked(int idx, int height)
+		{
+			if (idx < 0 || idx >= BlockedCapacity || height < INT16_MIN || height > INT16_MAX) return;
+			BlockedStamp[idx] = Stamp;
+			BlockedHeight[idx] = static_cast<std::int16_t>(height);
+		}
+	};
+
+	static constexpr short AdjacentCellDx[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+	static constexpr short AdjacentCellDy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
 
 	struct AvoidanceGuard
 	{
@@ -906,293 +978,329 @@ public:
 		void Toggle() const
 		{
 			if (foot)
-				reinterpret_cast<void (__thiscall*)(Address, Address)>(0x0042ACF0)(astar, foot);
+				reinterpret_cast<void(__thiscall*)(Address, Address)>(0x0042ACF0)(astar, foot);
 		}
 	};
 
-	static thread_local RegularPathScratch g_RegularScratch;
+	static thread_local RegularPathScratch RegularScratch;
 
-DEFINE_HOOK(0x429A90, AStarClass_FindPathRegular_Fast, 0x7) {
-    const Address astar = R->ECX();
-    if (!astar || !R->ESP()) return 0;
-    const Address from_ptr = Read<Address>(R->ESP(), 4);
-    const Address to_ptr = Read<Address>(R->ESP(), 8);
-    const Address foot = Read<Address>(R->ESP(), 12);
-    auto *const moves = Read<int *>(R->ESP(), 16);
-    int max_loops = Read<int>(R->ESP(), 20);
-    bool const with_hs = Read<unsigned char>(R->ESP(), 24) != 0;
-    if (!from_ptr || !to_ptr || !foot || !moves) return 0;
+	DEFINE_HOOK(0x429A90, AStarClass_FindPathRegular_Fast, 0x7)
+	{
+		const Address astar = R->ECX();
+		if (!astar || !R->ESP()) return 0;
+		const Address fromPtr = Read<Address>(R->ESP(), 4);
+		const Address toPtr = Read<Address>(R->ESP(), 8);
+		const Address foot = Read<Address>(R->ESP(), 12);
+		auto* const moves = Read<int*>(R->ESP(), 16);
+		int maxLoops = Read<int>(R->ESP(), 20);
+		bool const withHS = Read<unsigned char>(R->ESP(), 24) != 0;
+		if (!fromPtr || !toPtr || !foot || !moves) return 0;
 
-    auto const *map_array = Read<const Address *>(0x0087F924);
-    int const stride = Read<int>(0x0089C2DC);
-    Address const cell_subzones = Read<Address>(0x0087F858);
-    int const cell_zone_count = Read<int>(0x0087F854);
-    int const play_w = Read<int>(0x0087F8DC);
-    int const play_h = Read<int>(0x0087F8E0);
-    if (!map_array || Read<int>(0x0087F928) < 0x40000 || stride <= 0 || stride > 1024
-        || !cell_subzones || cell_zone_count <= 0 || unsigned(cell_zone_count) > (UINTPTR_MAX - cell_subzones) / 10u
-        || play_w <= 0 || play_w > 512 || play_h <= 0 || play_h > 512) return 0;
+		auto const* mapArray = Read<const Address*>(0x0087F924);
+		int const stride = Read<int>(0x0089C2DC);
+		Address const cellSubzones = Read<Address>(0x0087F858);
+		int const cellZoneCount = Read<int>(0x0087F854);
+		int const playWidth = Read<int>(0x0087F8DC);
+		int const playHeight = Read<int>(0x0087F8E0);
+		if (!mapArray || Read<int>(0x0087F928) < 0x40000 || stride <= 0 || stride > 1024 || !cellSubzones || cellZoneCount <= 0 || unsigned(cellZoneCount) > (UINTPTR_MAX - cellSubzones) / 10u || playWidth <= 0 || playWidth > 512 || playHeight <= 0 || playHeight > 512) return 0;
 
-    auto const in_map = [](CellWord w) {
-        return static_cast<unsigned>(w.x) < 512u && static_cast<unsigned>(w.y) < 512u;
-    };
-    auto const from_w = Read<CellWord>(from_ptr);
-    auto const to_w = Read<CellWord>(to_ptr);
-    if (!in_map(from_w) || !in_map(to_w)) return 0;
-    auto const *from_slot = &map_array[(from_w.y << 9) + from_w.x];
-    auto const *to_slot = &map_array[(to_w.y << 9) + to_w.x];
-    Address const from_cell = *from_slot, to_cell = *to_slot;
-    auto const no_path = [&] {
-        R->EAX(0);
-        return 0x0042A43Bu;
-    };
-    if (!from_cell || !to_cell) return no_path();
-    if (from_w.x >= stride || from_w.y >= stride || to_w.x >= stride || to_w.y >= stride) return 0;
+		auto const inMap = [](CellWord w)
+		{
+			return static_cast<unsigned>(w.x) < 512u && static_cast<unsigned>(w.y) < 512u;
+		};
+		auto const fromCoords = Read<CellWord>(fromPtr);
+		auto const toCoords = Read<CellWord>(toPtr);
+		if (!inMap(fromCoords) || !inMap(toCoords)) return 0;
+		auto const* fromSlot = &mapArray[(fromCoords.y << 9) + fromCoords.x];
+		auto const* toSlot = &mapArray[(toCoords.y << 9) + toCoords.x];
+		Address const fromCell = *fromSlot, toCell = *toSlot;
+		auto const noPath = [&]
+		{
+			R->EAX(0);
+			return 0x0042A43Bu;
+		};
+		if (!fromCell || !toCell) return noPath();
+		if (fromCoords.x >= stride || fromCoords.y >= stride || toCoords.x >= stride || toCoords.y >= stride) return 0;
 
-    if (!Read<Address>(foot)) return 0;
-    auto const query_rtti = Method<QueryInt>(foot, 0x2C);
-    auto const query_type = Method<QueryType>(foot, 0x84);
-    if (!query_rtti || !query_type) return 0;
-    int const rtti = query_rtti(foot);
-    Address const ttype = query_type(foot);
-    if (!ttype || Read<unsigned char>(ttype, 0xC94) != 0) return 0;
+		if (!Read<Address>(foot)) return 0;
+		auto const queryRtti = Method<QueryInt>(foot, 0x2C);
+		auto const queryType = Method<QueryType>(foot, 0x84);
+		if (!queryRtti || !queryType) return 0;
+		int const rtti = queryRtti(foot);
+		Address const ttype = queryType(foot);
+		if (!ttype || Read<unsigned char>(ttype, 0xC94) != 0) return 0;
 
-    int const dest_height = int(Read<signed char>(to_cell, 0x11B))
-        + ((rtti == 2 || !(Read<std::uint32_t>(to_cell, 0x140) & 0x100u)) ? 0 : 4);
-    int const start_height = int(Read<signed char>(from_cell, 0x11B));
-    int cur_height = start_height + ((rtti == 2 || !Read<unsigned char>(foot, 0x8C)) ? 0 : 4);
-    Write<int>(astar, dest_height, 0x34);
-    Write<int>(astar, cur_height, 0x30);
-    Write<int>(astar, Read<int>(ttype, 0x67C), 0x2C);
-    Write<int>(astar, 0, 0x6C);
-    Write<CellWord>(astar, from_w, 0x70);
-    if (from_w.x == to_w.x && from_w.y == to_w.y && cur_height == dest_height) return no_path();
+		int const destHeight = int(Read<signed char>(toCell, 0x11B)) + ((rtti == 2 || !(Read<std::uint32_t>(toCell, 0x140) & 0x100u)) ? 0 : 4);
+		int const startHeight = int(Read<signed char>(fromCell, 0x11B));
+		int curHeight = startHeight + ((rtti == 2 || !Read<unsigned char>(foot, 0x8C)) ? 0 : 4);
+		Write<int>(astar, destHeight, 0x34);
+		Write<int>(astar, curHeight, 0x30);
+		Write<int>(astar, Read<int>(ttype, 0x67C), 0x2C);
+		Write<int>(astar, 0, 0x6C);
+		Write<CellWord>(astar, fromCoords, 0x70);
+		if (fromCoords.x == toCoords.x && fromCoords.y == toCoords.y && curHeight == destHeight) return noPath();
 
-    auto *const reg_vis = Read<int *>(astar, 0x18);
-    auto *const br_vis = Read<int *>(astar, 0x1C);
-    auto *const br_cost = Read<float *>(astar, 0x20);
-    auto *const reg_cost = Read<float *>(astar, 0x24);
-    int const unique_id = Read<int>(astar, 0x28);
-    auto const *fine_final_ids = Read<const int *>(astar, 0x40);
-    int const fine_count = with_hs ? Read<int>(0x0087F85C) : 0;
-    int const avoidance = Read<int>(astar, 0x3C);
-    float const move_mul = Read<float>(astar, 0x04);
-    bool const use_loco = Read<unsigned char>(astar, 0x08) != 0;
-    if (!reg_vis || !br_vis || !br_cost || !reg_cost || (with_hs && (!fine_final_ids || fine_count <= 0))) return 0;
-    int const grid_cells = stride * stride;
-    if (grid_cells <= 0 || grid_cells > 1048576) return 0;
+		auto* const regVis = Read<int*>(astar, 0x18);
+		auto* const brVis = Read<int*>(astar, 0x1C);
+		auto* const brCost = Read<float*>(astar, 0x20);
+		auto* const regCost = Read<float*>(astar, 0x24);
+		int const uniqueId = Read<int>(astar, 0x28);
+		auto const* fineFinalIds = Read<const int*>(astar, 0x40);
+		int const fineCount = withHS ? Read<int>(0x0087F85C) : 0;
+		int const avoidance = Read<int>(astar, 0x3C);
+		float const moveMul = Read<float>(astar, 0x04);
+		bool const useLoco = Read<unsigned char>(astar, 0x08) != 0;
+		if (!regVis || !brVis || !brCost || !regCost || (withHS && (!fineFinalIds || fineCount <= 0))) return 0;
+		int const gridCells = stride * stride;
+		if (gridCells <= 0 || gridCells > 1048576) return 0;
 
-    using CanEnterCellFn = int (__thiscall *)(Address, Address, int, int, Address, bool);
-    using GetMoveCostFn = double (__thiscall *)(Address, Address, Address, bool, int, Address);
-    auto const can_enter_fn = Method<CanEnterCellFn>(foot, 0x1AC);
-    auto const get_cost_fn = reinterpret_cast<GetMoveCostFn>(0x00429830);
-    if (!can_enter_fn) return 0;
+		using CanEnterCellFn = int(__thiscall*)(Address, Address, int, int, Address, bool);
+		using GetMoveCostFn = double(__thiscall*)(Address, Address, Address, bool, int, Address);
+		auto const canEnterFn = Method<CanEnterCellFn>(foot, 0x1AC);
+		auto const getCostFn = reinterpret_cast<GetMoveCostFn>(0x00429830);
+		if (!canEnterFn) return 0;
 
-    AvoidanceGuard guard(astar, foot, avoidance);
-    if (!g_RegularScratch.Reset(grid_cells)) return 0;
-    static thread_local RetailFastSqrtLut g_RegularSqrtLut;
-    auto const *sqrt_table = reinterpret_cast<const std::uint32_t *>(0x008650BCu);
-    int const dx0 = from_w.x - to_w.x, dy0 = from_w.y - to_w.y;
-    if (g_RegularScratch.AllocNode(reinterpret_cast<Address>(from_slot), -1, cur_height, 1, 0.0f,
-                                   g_RegularSqrtLut.Lookup(dx0 * dx0 + dy0 * dy0, sqrt_table), 0) < 0) return 0;
-    int const start_idx = from_w.x + stride * from_w.y;
-    if (cur_height > start_height) {
-        br_vis[start_idx] = unique_id;
-        br_cost[start_idx] = 0.0f;
-    } else {
-        reg_vis[start_idx] = unique_id;
-        reg_cost[start_idx] = 0.0f;
-    }
+		AvoidanceGuard guard(astar, foot, avoidance);
+		if (!RegularScratch.Reset(gridCells)) return 0;
+		static thread_local RetailFastSqrtLut RegularSqrtLut;
+		auto const* sqrtTable = reinterpret_cast<const std::uint32_t*>(0x008650BCu);
+		int const dx0 = fromCoords.x - toCoords.x, dy0 = fromCoords.y - toCoords.y;
+		if (RegularScratch.AllocNode(reinterpret_cast<Address>(fromSlot), -1, curHeight, 1, 0.0f,
+									 RegularSqrtLut.Lookup(dx0 * dx0 + dy0 * dy0, sqrtTable), 0) < 0) return 0;
+		int const startIndex = fromCoords.x + stride * fromCoords.y;
+		if (curHeight > startHeight)
+		{
+			brVis[startIndex] = uniqueId;
+			brCost[startIndex] = 0.0f;
+		}
+		else
+		{
+			regVis[startIndex] = uniqueId;
+			regCost[startIndex] = 0.0f;
+		}
 
-    Address const unit_type = rtti == 1 ? Read<Address>(foot, 0x6C4) : 0;
-    bool const is_passive = unit_type && Read<unsigned char>(unit_type, 0xE0C) != 0;
-    if (max_loops < 0) max_loops = 0xFFF7;
-    auto const facing_offsets = Read<std::array<int, 8>>(0x0089A304);
-    int const zone_stride = play_w + play_h + 1;
-    auto const *tubes = Read<const Address *>(0x008B413C);
-    auto const *hier_path0 = reinterpret_cast<const std::uint16_t *>(astar + 0xBCu);
-    static constexpr int offsets[8] = {-512, -511, 1, 513, 512, 511, -1, -513};
-    static constexpr float facing_costs[8] = {0.001f, 0.005f, 0.002f, 0.006f, 0.003f, 0.007f, 0.004f, 0.008f};
+		Address const unitType = rtti == 1 ? Read<Address>(foot, 0x6C4) : 0;
+		bool const isPassive = unitType && Read<unsigned char>(unitType, 0xE0C) != 0;
+		if (maxLoops < 0) maxLoops = 0xFFF7;
+		int facingOffsets[8] = {};
+		std::memcpy(facingOffsets, reinterpret_cast<const void*>(static_cast<Address>(0x0089A304)), sizeof(facingOffsets));
+		int const zoneStride = playWidth + playHeight + 1;
+		auto const* tubes = Read<const Address*>(0x008B413C);
+		auto const* hierPath0 = reinterpret_cast<const std::uint16_t*>(astar + 0xBCu);
+		static constexpr int offsets[8] = {-512, -511, 1, 513, 512, 511, -1, -513};
+		static constexpr float facingCosts[8] = {0.001f, 0.005f, 0.002f, 0.006f, 0.003f, 0.007f, 0.004f, 0.008f};
 
-    int tries = 0;
-    int working_idx = 0;
-    while (working_idx >= 0 && tries < max_loops) {
-        auto const &working = g_RegularScratch.Node(working_idx);
-        if (working.cell_slot == reinterpret_cast<Address>(to_slot) && working.cell_height == dest_height) break;
-        auto const *working_from = reinterpret_cast<const Address *>(working.cell_slot);
-        Address const cur_cell = working_from[0];
-        if (!cur_cell) return no_path();
-        auto const cur_w = Read<CellWord>(cur_cell, 0x24);
-        int const from_idx = cur_w.x + stride * cur_w.y;
-        int const from_height = int(Read<signed char>(cur_cell, 0x11B));
-        bool const from_under_bridge = (Read<std::uint32_t>(cur_cell, 0x140) & 0x100u) != 0;
-        short const from_tube = Read<short>(cur_cell, 0x116);
-        int const face_limit = (from_tube >= 0 && tubes) ? 9 : 8;
-        int temp_idx = -1;
-        float temp_score = 0.0f;
-        for (int face = 0; face < face_limit; ++face) {
-            const Address *neighbor_slot;
-            if (face < 8) {
-                if (static_cast<unsigned>(cur_w.x + AdjacentCellDx[face]) >= 512u
-                    || static_cast<unsigned>(cur_w.y + AdjacentCellDy[face]) >= 512u) continue;
-                neighbor_slot = working_from + offsets[face];
-            } else {
-                Address const tube_obj = tubes[from_tube];
-                if (!tube_obj) continue;
-                auto const exit_w = Read<CellWord>(tube_obj, 0x28);
-                if (!in_map(exit_w)) continue;
-                neighbor_slot = &map_array[(exit_w.y << 9) + exit_w.x];
-            }
-            Address const ncell = *neighbor_slot;
-            if (!ncell) continue;
-            auto const nw = Read<CellWord>(ncell, 0x24);
-            if (!in_map(nw)) continue;
-            int const node_idx = face < 8 ? from_idx + facing_offsets[face] : nw.x + stride * nw.y;
-            if (static_cast<unsigned>(node_idx) >= static_cast<unsigned>(grid_cells)) continue;
-            std::uint32_t const nflags = Read<std::uint32_t>(ncell, 0x140);
-            int const nheight = int(Read<signed char>(ncell, 0x11B));
-            bool const base_level = !(nflags & 0x100u) || std::abs(cur_height - nheight) <= 1;
-            bool const is_dest_slot = neighbor_slot == to_slot;
-            int *const vis_arr = base_level ? reg_vis : br_vis;
-            // Only the destination can end the search on a repeat visit.
-            if (!is_dest_slot && vis_arr[node_idx] == unique_id) continue;
+		int tries = 0;
+		int workingIndex = 0;
+		while (workingIndex >= 0 && tries < maxLoops)
+		{
+			auto const& working = RegularScratch.Node(workingIndex);
+			if (working.CellSlot == reinterpret_cast<Address>(toSlot) && working.CellHeight == destHeight) break;
+			auto const* workingFrom = reinterpret_cast<const Address*>(working.CellSlot);
+			Address const curCell = workingFrom[0];
+			if (!curCell) return noPath();
+			auto const curCoords = Read<CellWord>(curCell, 0x24);
+			int const fromIndex = curCoords.x + stride * curCoords.y;
+			int const fromHeight = int(Read<signed char>(curCell, 0x11B));
+			bool const fromUnderBridge = (Read<std::uint32_t>(curCell, 0x140) & 0x100u) != 0;
+			short const fromTube = Read<short>(curCell, 0x116);
+			int const faceLimit = (fromTube >= 0 && tubes) ? 9 : 8;
+			int tempIndex = -1;
+			float tempScore = 0.0f;
+			for (int face = 0; face < faceLimit; ++face)
+			{
+				const Address* neighborSlot;
+				if (face < 8)
+				{
+					if (static_cast<unsigned>(curCoords.x + AdjacentCellDx[face]) >= 512u || static_cast<unsigned>(curCoords.y + AdjacentCellDy[face]) >= 512u) continue;
+					neighborSlot = workingFrom + offsets[face];
+				}
+				else
+				{
+					Address const tubeObj = tubes[fromTube];
+					if (!tubeObj) continue;
+					auto const exitCoords = Read<CellWord>(tubeObj, 0x28);
+					if (!inMap(exitCoords)) continue;
+					neighborSlot = &mapArray[(exitCoords.y << 9) + exitCoords.x];
+				}
+				Address const ncell = *neighborSlot;
+				if (!ncell) continue;
+				auto const nw = Read<CellWord>(ncell, 0x24);
+				if (!inMap(nw)) continue;
+				int const NodeIndex = face < 8 ? fromIndex + facingOffsets[face] : nw.x + stride * nw.y;
+				if (static_cast<unsigned>(NodeIndex) >= static_cast<unsigned>(gridCells)) continue;
+				std::uint32_t const nflags = Read<std::uint32_t>(ncell, 0x140);
+				int const nheight = int(Read<signed char>(ncell, 0x11B));
+				bool const baseLevel = !(nflags & 0x100u) || AbsValue(curHeight - nheight) <= 1;
+				bool const isDestSlot = neighborSlot == toSlot;
+				int* const visArr = baseLevel ? regVis : brVis;
+				// Only the destination can end the search on a repeat visit.
+				if (!isDestSlot && visArr[NodeIndex] == uniqueId) continue;
 
-            int const zone_idx = std::clamp(nw.y * zone_stride + nw.x, 0, cell_zone_count - 1);
-            int const subzone_id = int(Read<std::int16_t>(cell_subzones, static_cast<unsigned>(zone_idx) * 10u));
-            if (with_hs && base_level
-                && (subzone_id < 0 || subzone_id >= fine_count || fine_final_ids[subzone_id] != unique_id)
-                && Read<unsigned char>(ncell, 0x122) == 0) continue;
-            float *const cost_arr = base_level ? reg_cost : br_cost;
-            if (vis_arr[node_idx] == unique_id && working.move_cost + 1.009 > double(cost_arr[node_idx])) continue;
+				const int zoneValue = nw.y * zoneStride + nw.x;
+				int const zoneIndex = zoneValue < 0 ? 0 : (zoneValue >= cellZoneCount ? cellZoneCount - 1 : zoneValue);
+				int const subzoneId = int(Read<std::int16_t>(cellSubzones, static_cast<unsigned>(zoneIndex) * 10u));
+				if (withHS && baseLevel && (subzoneId < 0 || subzoneId >= fineCount || fineFinalIds[subzoneId] != uniqueId) && Read<unsigned char>(ncell, 0x122) == 0) continue;
+				float* const costArr = baseLevel ? regCost : brCost;
+				if (visArr[NodeIndex] == uniqueId && working.MoveCost + 1.009 > double(costArr[NodeIndex])) continue;
 
-            bool const flat_ground = !from_under_bridge && !(nflags & 0x100u) && from_tube < 0
-                && Read<short>(ncell, 0x116) < 0 && cur_height == from_height && cur_height == nheight
-                && !is_dest_slot && face < 8;
-            if (flat_ground && g_RegularScratch.IsFlatBlocked(node_idx, cur_height)) continue;
-            int const move = can_enter_fn(foot, ncell, face, cur_height, cur_cell, use_loco);
-            if (move >= 7) {
-                if (flat_ground) g_RegularScratch.MarkFlatBlocked(node_idx, cur_height);
-                else if (is_dest_slot && !is_passive && std::abs(cur_height - dest_height) <= 1) goto breakout;
-                continue;
-            }
-            if (vis_arr[node_idx] == unique_id) continue;
+				bool const flatGround = !fromUnderBridge && !(nflags & 0x100u) && fromTube < 0 && Read<short>(ncell, 0x116) < 0 && curHeight == fromHeight && curHeight == nheight && !isDestSlot && face < 8;
+				if (flatGround && RegularScratch.IsFlatBlocked(NodeIndex, curHeight)) continue;
+				int const move = canEnterFn(foot, ncell, face, curHeight, curCell, useLoco);
+				if (move >= 7)
+				{
+					if (flatGround)
+						RegularScratch.MarkFlatBlocked(NodeIndex, curHeight);
+					else if (isDestSlot && !isPassive && AbsValue(curHeight - destHeight) <= 1)
+						goto breakout;
+					continue;
+				}
+				if (visArr[NodeIndex] == uniqueId) continue;
 
-            float step_cost;
-            if (face == 8) {
-                step_cost = float(std::max(std::abs(cur_w.x - nw.x), std::abs(cur_w.y - nw.y)));
-            } else if (move == 0 && base_level && !(nflags & 0x40000u)) {
-                step_cost = move_mul + facing_costs[face];
-            } else {
-                step_cost = float(get_cost_fn(astar, working.cell_slot, reinterpret_cast<Address>(neighbor_slot),
-                                              !base_level, move, foot)) * move_mul + facing_costs[face];
-            }
-            int new_height = nheight;
-            if ((nflags & 0x100u) && ((from_under_bridge && working.cell_height == from_height + 4)
-                || (!from_under_bridge && std::abs((nheight - working.cell_height) + 3) <= 1))) new_height += 4;
+				float stepCost;
+				if (face == 8)
+				{
+					const int stepX = AbsValue(curCoords.x - nw.x);
+					const int stepY = AbsValue(curCoords.y - nw.y);
+					stepCost = float(stepX > stepY ? stepX : stepY);
+				}
+				else if (move == 0 && baseLevel && !(nflags & 0x40000u))
+				{
+					stepCost = moveMul + facingCosts[face];
+				}
+				else
+				{
+					stepCost = float(getCostFn(astar, working.CellSlot, reinterpret_cast<Address>(neighborSlot),
+											   !baseLevel, move, foot)) *
+								   moveMul +
+							   facingCosts[face];
+				}
+				int newHeight = nheight;
+				if ((nflags & 0x100u) && ((fromUnderBridge && working.CellHeight == fromHeight + 4) || (!fromUnderBridge && AbsValue((nheight - working.CellHeight) + 3) <= 1))) newHeight += 4;
 
-            float const new_move_cost = working.move_cost + step_cost;
-            int const dx = nw.x - to_w.x, dy = nw.y - to_w.y;
-            float const new_score = new_move_cost + g_RegularSqrtLut.Lookup(dx * dx + dy * dy, sqrt_table);
-            int const new_idx = g_RegularScratch.AllocNode(reinterpret_cast<Address>(neighbor_slot), working_idx,
-                new_height, working.path_len + 1, new_move_cost, new_score, static_cast<std::uint8_t>(face));
-            if (new_idx < 0) return no_path();
+				float const newMoveCost = working.MoveCost + stepCost;
+				int const dx = nw.x - toCoords.x, dy = nw.y - toCoords.y;
+				float const newScore = newMoveCost + RegularSqrtLut.Lookup(dx * dx + dy * dy, sqrtTable);
+				int const newIndex = RegularScratch.AllocNode(reinterpret_cast<Address>(neighborSlot), workingIndex,
+															  newHeight, working.PathLength + 1, newMoveCost, newScore, static_cast<std::uint8_t>(face));
+				if (newIndex < 0) return noPath();
 
-            // Hold the lowest scoring neighbor for the next heap replacement.
-            if (temp_idx < 0 || new_score < temp_score) {
-                if (temp_idx >= 0) g_RegularScratch.Heap().Push(temp_score, static_cast<std::uint32_t>(temp_idx));
-                temp_idx = new_idx;
-                temp_score = new_score;
-            } else {
-                g_RegularScratch.Heap().Push(new_score, static_cast<std::uint32_t>(new_idx));
-            }
-            vis_arr[node_idx] = unique_id;
-            cost_arr[node_idx] = new_move_cost;
-            int const hidx = Read<int>(astar, 0x6C);
-            if (hidx >= 0 && hidx < 499 && subzone_id == int(hier_path0[hidx + 1])) {
-                Write<int>(astar, hidx + 1, 0x6C);
-                Write<CellWord>(astar, nw, 0x70);
-            }
-        }
-        working_idx = g_RegularScratch.Heap().ReplaceOrPop(temp_idx, temp_score);
-        if (working_idx >= 0) {
-            cur_height = g_RegularScratch.Node(working_idx).cell_height;
-            Write<int>(astar, cur_height, 0x30);
-        }
-        ++tries;
-    }
+				// Hold the lowest scoring neighbor for the next heap replacement.
+				if (tempIndex < 0 || newScore < tempScore)
+				{
+					if (tempIndex >= 0) RegularScratch.Heap().Push(tempScore, static_cast<std::uint32_t>(tempIndex));
+					tempIndex = newIndex;
+					tempScore = newScore;
+				}
+				else
+				{
+					RegularScratch.Heap().Push(newScore, static_cast<std::uint32_t>(newIndex));
+				}
+				visArr[NodeIndex] = uniqueId;
+				costArr[NodeIndex] = newMoveCost;
+				int const hidx = Read<int>(astar, 0x6C);
+				if (hidx >= 0 && hidx < 499 && subzoneId == int(hierPath0[hidx + 1]))
+				{
+					Write<int>(astar, hidx + 1, 0x6C);
+					Write<CellWord>(astar, nw, 0x70);
+				}
+			}
+			workingIndex = RegularScratch.Heap().ReplaceOrPop(tempIndex, tempScore);
+			if (workingIndex >= 0)
+			{
+				curHeight = RegularScratch.Node(workingIndex).CellHeight;
+				Write<int>(astar, curHeight, 0x30);
+			}
+			++tries;
+		}
 
-breakout:
-    if (tries == 10000 || working_idx < 0 || tries == max_loops
-        || g_RegularScratch.Node(working_idx).path_len < 2) return no_path();
+	breakout:
+		if (tries == 10000 || workingIndex < 0 || tries == maxLoops || RegularScratch.Node(workingIndex).PathLength < 2) return noPath();
 
-    auto const &fin = g_RegularScratch.Node(working_idx);
-    int const plen = fin.path_len;
-    int cost_i = static_cast<int>(fin.score);
-    if (cost_i == 0) cost_i = 1;
-    constexpr Address path = 0x0089A2D8u;
-    constexpr Address heights = 0x0089A324u;
-    Write<int>(path, cost_i, 4);
-    Write<int>(path, plen, 8);
-    Write<Address>(path, reinterpret_cast<Address>(moves), 12);
-    Write<Address>(path, 0, 16);
-    Write<Address>(path, heights, 20);
-    Write<CellWord>(path, CellWord{0, 0}, 24);
+		auto const& fin = RegularScratch.Node(workingIndex);
+		int const plen = fin.PathLength;
+		int costIndex = static_cast<int>(fin.score);
+		if (costIndex == 0) costIndex = 1;
+		constexpr Address path = 0x0089A2D8u;
+		constexpr Address heights = 0x0089A324u;
+		Write<int>(path, costIndex, 4);
+		Write<int>(path, plen, 8);
+		Write<Address>(path, reinterpret_cast<Address>(moves), 12);
+		Write<Address>(path, 0, 16);
+		Write<Address>(path, heights, 20);
+		Write<CellWord>(path, CellWord{0, 0}, 24);
 
-    auto *cell_heights = reinterpret_cast<std::uint32_t *>(heights);
-    int cur_i = working_idx;
-    for (int i = plen - 2; i >= 0; --i) {
-        auto const &cn = g_RegularScratch.Node(cur_i);
-        int const p_i = cn.parent;
-        if (p_i >= 0) {
-            if (i < 2000) cell_heights[i] = static_cast<std::uint32_t>(g_RegularScratch.Node(p_i).cell_height);
-            moves[i] = static_cast<int>(cn.step_face);
-        }
-        cur_i = p_i;
-        if (cur_i < 0) break;
-    }
-    moves[plen - 1] = -1;
-    Write<CellWord>(path, from_w, 0);
-    using PathPass = void (__thiscall *)(Address, Address, Address);
-    reinterpret_cast<PathPass>(0x0042B210)(astar, path, foot);
-    reinterpret_cast<PathPass>(0x0042B7F0)(astar, path, foot);
-    R->EAX(path);
-    return 0x0042A43Bu;
-}
+		auto* cellHeights = reinterpret_cast<std::uint32_t*>(heights);
+		int curIndex = workingIndex;
+		for (int i = plen - 2; i >= 0; --i)
+		{
+			auto const& cn = RegularScratch.Node(curIndex);
+			int const parentIndex = cn.parent;
+			if (parentIndex >= 0)
+			{
+				if (i < 2000) cellHeights[i] = static_cast<std::uint32_t>(RegularScratch.Node(parentIndex).CellHeight);
+				moves[i] = static_cast<int>(cn.StepFace);
+			}
+			curIndex = parentIndex;
+			if (curIndex < 0) break;
+		}
+		moves[plen - 1] = -1;
+		Write<CellWord>(path, fromCoords, 0);
+		using PathPass = void(__thiscall*)(Address, Address, Address);
+		reinterpret_cast<PathPass>(0x0042B210)(astar, path, foot);
+		reinterpret_cast<PathPass>(0x0042B7F0)(astar, path, foot);
+		R->EAX(path);
+		return 0x0042A43Bu;
+	}
 
 	struct HierHeapItem
 	{
 		float score;
-		std::uint32_t node_idx;
+		std::uint32_t NodeIndex;
 	};
 
 	class HierMinHeap
 	{
-		std::array<HierHeapItem, 10001> items_{};
-		unsigned size_ = 0;
+		HierHeapItem* Items = nullptr;
+		unsigned ItemCount = 0;
 
 	public:
-		void Clear() { size_ = 0; }
-		bool Empty() const { return size_ == 0; }
+		void Clear()
+		{
+			ItemCount = 0;
+		}
+		bool Empty() const
+		{
+			return ItemCount == 0;
+		}
 
 		void Push(float score, std::uint32_t idx)
 		{
-			if (size_ == items_.size())
+			if (ItemCount == 10001)
 				return;
 
-			unsigned pos = size_++;
+			if (!Items)
+			{
+				Items = static_cast<HierHeapItem*>(std::malloc(10001u * sizeof(HierHeapItem)));
+
+				if (!Items)
+					return;
+			}
+
+			unsigned pos = ItemCount++;
 
 			while (pos)
 			{
 				const unsigned parent = (pos - 1) / 2;
 
-				if (!(score < items_[parent].score))
+				if (!(score < Items[parent].score))
 					break;
 
-				items_[pos] = items_[parent];
+				Items[pos] = Items[parent];
 				pos = parent;
 			}
 
-			items_[pos] = { score, idx };
+			Items[pos] = {score, idx};
 		}
 
 		HierHeapItem Pop()
@@ -1200,25 +1308,25 @@ breakout:
 			if (Empty())
 				return {};
 
-			const auto top = items_[0];
-			const auto tail = items_[--size_];
+			const auto top = Items[0];
+			const auto tail = Items[--ItemCount];
 			unsigned pos = 0;
 
-			while (pos * 2 + 1 < size_)
+			while (pos * 2 + 1 < ItemCount)
 			{
 				unsigned child = pos * 2 + 1;
 
-				if (child + 1 < size_ && items_[child + 1].score < items_[child].score)
+				if (child + 1 < ItemCount && Items[child + 1].score < Items[child].score)
 					++child;
 
-				if (!(items_[child].score < tail.score))
+				if (!(Items[child].score < tail.score))
 					break;
 
-				items_[pos] = items_[child];
+				Items[pos] = Items[child];
 				pos = child;
 			}
 
-			items_[pos] = tail;
+			Items[pos] = tail;
 			return top;
 		}
 	};
@@ -1231,48 +1339,49 @@ breakout:
 		struct Entry
 		{
 			std::uint64_t epoch = 0;
-			int level_count = 0;
+			int LevelCount = 0;
 			int start = -1;
 			int end = -1;
 			int mzone = -1;
 			int count = 0;
 			bool ok = false;
-			std::array<std::uint16_t, 500> path{};
+			std::uint16_t path[500]{};
 		};
 
 		void Sync(std::uint64_t epoch, int frame)
 		{
-			if (frame < last_frame_)
-				++local_epoch_;
+			if (frame < LastFrame)
+				++LocalEpoch;
 
-			last_frame_ = frame;
-			const auto key_epoch = KeyEpoch(epoch);
+			LastFrame = frame;
+			const auto keyEpoch = KeyEpoch(epoch);
 
-			if (key_epoch != current_epoch_)
+			if (keyEpoch != CurrentEpoch)
 			{
-				current_epoch_ = key_epoch;
-				next_.fill(0);
+				CurrentEpoch = keyEpoch;
+				NextProbe[0] = 0;
+				NextProbe[1] = 0;
+				NextProbe[2] = 0;
 			}
 		}
 
-		const Entry* Find(int level, std::uint64_t epoch, int level_count, int start, int end, int mzone) const
+		const Entry* Find(int level, std::uint64_t epoch, int LevelCount, int start, int end, int mzone) const
 		{
-			if (static_cast<unsigned>(level) >= levels_.size() || levels_[level].empty())
+			if (level < 0 || level >= 3 || !Levels[level])
 				return nullptr;
 
-			const auto key_epoch = KeyEpoch(epoch);
+			const auto keyEpoch = KeyEpoch(epoch);
 
-			if (key_epoch != current_epoch_)
+			if (keyEpoch != CurrentEpoch)
 				return nullptr;
 
 			const unsigned index = Index(start, end, mzone);
 
 			for (unsigned probe = 0; probe < 2; ++probe)
 			{
-				const auto& slot = levels_[level][(index + probe) & (Slots - 1u)];
+				const auto& slot = Levels[level][(index + probe) & (Slots - 1u)];
 
-				if (slot.epoch == key_epoch && slot.level_count == level_count
-					&& slot.start == start && slot.end == end && slot.mzone == mzone)
+				if (slot.epoch == keyEpoch && slot.LevelCount == LevelCount && slot.start == start && slot.end == end && slot.mzone == mzone)
 				{
 					return &slot;
 				}
@@ -1281,28 +1390,32 @@ breakout:
 			return nullptr;
 		}
 
-		void Store(int level, std::uint64_t epoch, int level_count, int start, int end, int mzone,
-			bool ok, const std::uint16_t* path, int count)
+		void Store(int level, std::uint64_t epoch, int LevelCount, int start, int end, int mzone,
+				   bool ok, const std::uint16_t* path, int count)
 		{
-			if (static_cast<unsigned>(level) >= levels_.size() || level_count <= 0
-				|| (ok && (!path || count <= 0 || count > 500)))
+			if (level < 0 || level >= 3 || LevelCount <= 0 || (ok && (!path || count <= 0 || count > 500)))
 			{
 				return;
 			}
 
-			Sync(epoch, last_frame_);
-			auto& slots = levels_[level];
+			Sync(epoch, LastFrame);
+			Entry* slots = Levels[level];
 
-			if (slots.empty())
+			if (!slots)
 			{
-				try
-				{
-					slots.resize(Slots);
-				}
-				catch (...)
-				{
+				slots = static_cast<Entry*>(std::calloc(Slots, sizeof(Entry)));
+
+				if (!slots)
 					return;
+
+				for (unsigned i = 0; i < Slots; ++i)
+				{
+					slots[i].start = -1;
+					slots[i].end = -1;
+					slots[i].mzone = -1;
 				}
+
+				Levels[level] = slots;
 			}
 
 			const unsigned index = Index(start, end, mzone);
@@ -1312,25 +1425,24 @@ breakout:
 			{
 				auto& slot = slots[(index + probe) & (Slots - 1u)];
 
-				if (slot.start == start && slot.end == end && slot.mzone == mzone
-					&& slot.level_count == level_count)
+				if (slot.start == start && slot.end == end && slot.mzone == mzone && slot.LevelCount == LevelCount)
 				{
 					target = &slot;
 					break;
 				}
 
-				if (!target && (slot.epoch != current_epoch_ || !slot.level_count))
+				if (!target && (slot.epoch != CurrentEpoch || !slot.LevelCount))
 					target = &slot;
 			}
 
 			if (!target)
 			{
-				target = &slots[(index + next_[level]) & (Slots - 1u)];
-				next_[level] ^= 1u;
+				target = &slots[(index + NextProbe[level]) & (Slots - 1u)];
+				NextProbe[level] ^= 1u;
 			}
 
-			target->epoch = current_epoch_;
-			target->level_count = level_count;
+			target->epoch = CurrentEpoch;
+			target->LevelCount = LevelCount;
 			target->start = start;
 			target->end = end;
 			target->mzone = mzone;
@@ -1338,19 +1450,22 @@ breakout:
 			target->count = ok ? count : 0;
 
 			if (ok)
-				std::copy_n(path, count, target->path.data());
+			{
+				for (int i = 0; i < count; ++i)
+					target->path[i] = path[i];
+			}
 		}
 
 	private:
-		std::array<std::vector<Entry>, 3> levels_;
-		std::array<unsigned, 3> next_{};
-		std::uint64_t local_epoch_ = 0;
-		std::uint64_t current_epoch_ = 0;
-		int last_frame_ = -1;
+		Entry* Levels[3] = {};
+		unsigned NextProbe[3] = {};
+		std::uint64_t LocalEpoch = 0;
+		std::uint64_t CurrentEpoch = 0;
+		int LastFrame = -1;
 
 		std::uint64_t KeyEpoch(std::uint64_t epoch) const
 		{
-			return epoch ^ (local_epoch_ << 32);
+			return epoch ^ (LocalEpoch << 32);
 		}
 
 		static unsigned Index(int start, int end, int mzone)
@@ -1363,12 +1478,12 @@ breakout:
 	{
 		int start;
 		int end;
-		int entry_count;
+		int EntryCount;
 		int bound;
-		int* final_ids;
-		int* working_ids;
+		int* FinalIds;
+		int* WorkingIds;
 		float* costs;
-		Address track_vec;
+		Address TrackVec;
 	};
 
 	struct HierNode
@@ -1381,37 +1496,37 @@ breakout:
 
 	static_assert(sizeof(HierNode) == 16);
 
-	static thread_local HierMinHeap g_HierHeap;
-	static thread_local HierPathCache g_HierCache;
-	static std::atomic<std::uint64_t> g_MapTopologyEpoch{ 1 };
+	static thread_local HierMinHeap HierHeap;
+	static thread_local HierPathCache HierCache;
+	static std::uint64_t MapTopologyEpoch = 1;
 
 	int SearchHierLevel(const HierLevel& level, const HierLevel* coarser, int lvl, Address nodePool,
-		int uniqueId, const int* passTable, Address house, double threatAvoidance)
+						int uniqueId, const int* passTable, Address house, double threatAvoidance)
 	{
-		static constexpr float passScore[8] = { 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f };
-		using QueryThreat = int (__thiscall*)(Address, Address, int, int, int);
-		auto& heap = g_HierHeap;
+		static constexpr float passScore[8] = {1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f};
+		using QueryThreat = int(__thiscall*)(Address, Address, int, int, int);
+		auto& heap = HierHeap;
 		heap.Clear();
-		Write(nodePool, HierNode{ -1, level.start, 0.0f, 0 });
+		Write(nodePool, HierNode{-1, level.start, 0.0f, 0});
 		int nodeCount = 1;
-		level.working_ids[level.start] = uniqueId;
+		level.WorkingIds[level.start] = uniqueId;
 		level.costs[level.start] = 0.0f;
 		heap.Push(0.0f, 0u);
 
 		while (!heap.Empty())
 		{
 			const auto top = heap.Pop();
-			const Address bestNode = nodePool + top.node_idx * sizeof(HierNode);
+			const Address bestNode = nodePool + top.NodeIndex * sizeof(HierNode);
 			const int fromSub = Read<int>(bestNode, 4);
 
 			if (fromSub == level.end)
-				return static_cast<int>(top.node_idx);
+				return static_cast<int>(top.NodeIndex);
 
 			if (top.score > level.costs[fromSub])
 				continue;
 
 			const int nextDepth = Read<int>(bestNode, 12) + 1;
-			const Address fromTr = level.track_vec + static_cast<unsigned>(fromSub) * 36u;
+			const Address fromTr = level.TrackVec + static_cast<unsigned>(fromSub) * 36u;
 			const int connCount = Read<int>(fromTr, 0x10);
 			const Address connVec = Read<Address>(fromTr, 0x04);
 
@@ -1426,7 +1541,7 @@ breakout:
 				if (static_cast<unsigned>(toSub) >= static_cast<unsigned>(level.bound))
 					continue;
 
-				const Address toTr = level.track_vec + static_cast<unsigned>(toSub) * 36u;
+				const Address toTr = level.TrackVec + static_cast<unsigned>(toSub) * 36u;
 				const int pass = Read<int>(toTr, 0x1C);
 
 				if (static_cast<unsigned>(pass) >= 8u || passTable[pass] != 1)
@@ -1436,8 +1551,7 @@ breakout:
 				{
 					const int parentSub = Read<short>(toTr, 0x18);
 
-					if (static_cast<unsigned>(parentSub) >= static_cast<unsigned>(coarser->entry_count)
-						|| coarser->final_ids[parentSub] != uniqueId)
+					if (static_cast<unsigned>(parentSub) >= static_cast<unsigned>(coarser->EntryCount) || coarser->FinalIds[parentSub] != uniqueId)
 					{
 						continue;
 					}
@@ -1448,21 +1562,22 @@ breakout:
 				if (threatAvoidance > 0.00001)
 				{
 					threat = static_cast<int>(reinterpret_cast<QueryThreat>(0x00585F40)(
-						0x0087F7E8, house, lvl, fromSub, toSub) * threatAvoidance);
+												  0x0087F7E8, house, lvl, fromSub, toSub) *
+											  threatAvoidance);
 				}
 
 				const double extra = Read<unsigned char>(connection, 4) ? 0.001 : 0.0;
 				const float score = static_cast<float>(passScore[pass] + top.score + double(threat) + extra);
 
-				if (level.working_ids[toSub] != uniqueId || level.costs[toSub] > score)
+				if (level.WorkingIds[toSub] != uniqueId || level.costs[toSub] > score)
 				{
 					if (nodeCount >= 10000)
 						break;
 
 					Write(nodePool + nodeCount * sizeof(HierNode),
-						HierNode{ static_cast<int>(top.node_idx), toSub, score, nextDepth });
+						  HierNode{static_cast<int>(top.NodeIndex), toSub, score, nextDepth});
 					heap.Push(score, static_cast<std::uint32_t>(nodeCount));
-					level.working_ids[toSub] = uniqueId;
+					level.WorkingIds[toSub] = uniqueId;
 					level.costs[toSub] = score;
 					++nodeCount;
 				}
@@ -1474,19 +1589,19 @@ breakout:
 
 	DEFINE_HOOK(0x42C1C0, AStarClass_Reset_HierCacheEpoch, 0x8)
 	{
-		g_MapTopologyEpoch.fetch_add(1, std::memory_order_relaxed);
+		++MapTopologyEpoch;
 		return 0;
 	}
 
 	DEFINE_HOOK(0x584E50, SubzoneClass_Unreg_HierCacheEpoch, 0x7)
 	{
-		g_MapTopologyEpoch.fetch_add(1, std::memory_order_relaxed);
+		++MapTopologyEpoch;
 		return 0;
 	}
 
 	DEFINE_HOOK(0x5851B0, SubzoneClass_Reg_HierCacheEpoch, 0x7)
 	{
-		g_MapTopologyEpoch.fetch_add(1, std::memory_order_relaxed);
+		++MapTopologyEpoch;
 		return 0;
 	}
 
@@ -1516,7 +1631,7 @@ breakout:
 
 		if (foot)
 		{
-			threatAvoidance = reinterpret_cast<double (__thiscall*)(Address)>(0x004DC760)(foot);
+			threatAvoidance = reinterpret_cast<double(__thiscall*)(Address)>(0x004DC760)(foot);
 			house = Read<Address>(foot, 0x21C);
 		}
 
@@ -1528,7 +1643,7 @@ breakout:
 		if (!cellSubzones || !nodePool)
 			return 0;
 
-		using CellIndex = int (__thiscall*)(Address, Address);
+		using CellIndex = int(__thiscall*)(Address, Address);
 		const auto cellIndex = reinterpret_cast<CellIndex>(0x0056D3F0);
 		const int fromIdx = cellIndex(0x0087F7E8, fromPtr);
 		const int toIdx = cellIndex(0x0087F7E8, toPtr);
@@ -1543,24 +1658,22 @@ breakout:
 			auto& level = levels[lvl];
 			level.start = Read<std::int16_t>(cellSubzones, fromIdx * 10u + lvl * 2u);
 			level.end = Read<std::int16_t>(cellSubzones, toIdx * 10u + lvl * 2u);
-			level.final_ids = Read<int*>(astar, 0x40u + lvl * 4u);
-			level.working_ids = Read<int*>(astar, 0x4Cu + lvl * 4u);
+			level.FinalIds = Read<int*>(astar, 0x40u + lvl * 4u);
+			level.WorkingIds = Read<int*>(astar, 0x4Cu + lvl * 4u);
 			level.costs = Read<float*>(astar, 0x58u + lvl * 4u);
-			level.track_vec = Read<Address>(0x0087F878u + lvl * 24u);
+			level.TrackVec = Read<Address>(0x0087F878u + lvl * 24u);
 			const int trackCount = Read<int>(0x0087F884u + lvl * 24u);
-			level.entry_count = Read<int>(0x0087F85Cu + lvl * 4u);
-			level.bound = std::min(trackCount, level.entry_count);
+			level.EntryCount = Read<int>(0x0087F85Cu + lvl * 4u);
+			level.bound = trackCount < level.EntryCount ? trackCount : level.EntryCount;
 
-			if (!level.final_ids || !level.working_ids || !level.costs || !level.track_vec
-				|| level.start < 0 || level.start >= level.bound
-				|| level.end < 0 || level.end >= level.bound)
+			if (!level.FinalIds || !level.WorkingIds || !level.costs || !level.TrackVec || level.start < 0 || level.start >= level.bound || level.end < 0 || level.end >= level.bound)
 			{
 				return 0;
 			}
 		}
 
-		const auto epoch = g_MapTopologyEpoch.load(std::memory_order_relaxed);
-		g_HierCache.Sync(epoch, Read<int>(0x00A8ED84));
+		const auto epoch = MapTopologyEpoch;
+		HierCache.Sync(epoch, Read<int>(0x00A8ED84));
 		const auto* passTable = reinterpret_cast<const int*>(0x0082A594u + static_cast<unsigned>(mzone) * 32u);
 		auto finish = [&](bool ok)
 		{
@@ -1574,7 +1687,7 @@ breakout:
 			const int sSub = level.start;
 			const int eSub = level.end;
 			const int bound = level.bound;
-			auto* finalIds = level.final_ids;
+			auto* finalIds = level.FinalIds;
 			auto* outPath = reinterpret_cast<std::uint16_t*>(astar + 0xBCu + lvl * 1000u);
 			auto* outCount = reinterpret_cast<int*>(astar + 0xC74u + lvl * 4u);
 			finalIds[sSub] = uniqueId;
@@ -1595,7 +1708,7 @@ breakout:
 
 			if (!avoidThreats)
 			{
-				if (const auto* hit = g_HierCache.Find(lvl, epoch, bound, sSub, eSub, mzone))
+				if (const auto* hit = HierCache.Find(lvl, epoch, bound, sSub, eSub, mzone))
 				{
 					if (!hit->ok)
 						return finish(false);
@@ -1617,12 +1730,12 @@ breakout:
 			}
 
 			int bestIdx = SearchHierLevel(level, lvl < 2 ? &levels[lvl + 1] : nullptr, lvl,
-				nodePool, uniqueId, passTable, house, threatAvoidance);
+										  nodePool, uniqueId, passTable, house, threatAvoidance);
 
 			if (bestIdx < 0)
 			{
 				if (!avoidThreats)
-					g_HierCache.Store(lvl, epoch, bound, sSub, eSub, mzone, false, nullptr, 0);
+					HierCache.Store(lvl, epoch, bound, sSub, eSub, mzone, false, nullptr, 0);
 
 				return finish(false);
 			}
@@ -1643,7 +1756,7 @@ breakout:
 			*outCount = pathCount;
 
 			if (!avoidThreats)
-				g_HierCache.Store(lvl, epoch, bound, sSub, eSub, mzone, true, outPath, pathCount);
+				HierCache.Store(lvl, epoch, bound, sSub, eSub, mzone, true, outPath, pathCount);
 		}
 
 		return finish(true);
