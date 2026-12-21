@@ -3537,4 +3537,401 @@ namespace Performance
 
 		return 0;
 	}
+
+	bool BlitClip(BoxRect& drect, const BoxRect& dwindow, BoxRect& srect, const BoxRect& swindow)
+	{
+		if (drect.width == srect.width && drect.height == srect.height)
+		{
+			if (drect.x < 0)
+			{
+				srect.x += -drect.x;
+				srect.width -= -drect.x;
+				drect.width -= -drect.x;
+				drect.x = 0;
+			}
+
+			if (drect.y < 0)
+			{
+				srect.y += -drect.y;
+				srect.height -= -drect.y;
+				drect.height -= -drect.y;
+				drect.y = 0;
+			}
+
+			int rightspill = (drect.x + drect.width) - dwindow.width;
+
+			if (rightspill > 0)
+			{
+				srect.width -= rightspill;
+				drect.width -= rightspill;
+			}
+
+			int bottomspill = (drect.y + drect.height) - dwindow.height;
+
+			if (bottomspill > 0)
+			{
+				srect.height -= bottomspill;
+				drect.height -= bottomspill;
+			}
+
+			if (srect.x < 0)
+			{
+				drect.x += -srect.x;
+				srect.width -= -srect.x;
+				drect.width -= -srect.x;
+				srect.x = 0;
+			}
+
+			if (srect.y < 0)
+			{
+				drect.y += -srect.y;
+				srect.height -= -srect.y;
+				drect.height -= -srect.y;
+				srect.y = 0;
+			}
+
+			rightspill = (srect.x + srect.width) - swindow.width;
+
+			if (rightspill > 0)
+			{
+				srect.width -= rightspill;
+				drect.width -= rightspill;
+			}
+
+			bottomspill = (srect.y + srect.height) - swindow.height;
+
+			if (bottomspill > 0)
+			{
+				srect.height -= bottomspill;
+				drect.height -= bottomspill;
+			}
+		}
+		else
+		{
+			drect = IntersectRect(drect, dwindow);
+			srect = IntersectRect(srect, swindow);
+		}
+
+		return drect.Valid() && srect.Valid();
+	}
+
+	struct IonSpan
+	{
+		std::uint16_t y, x0, x1;
+	};
+
+	class IonBlastSpanCache
+	{
+		struct Frame
+		{
+			const signed char* Source = nullptr;
+			IonSpan* Spans = nullptr;
+			int Count = 0;
+			int Capacity = 0;
+		};
+
+		Frame Frames[80]{};
+
+		static bool Ensure(Frame& frame, int needed)
+		{
+			if (needed <= frame.Capacity)
+				return true;
+
+			int capacity = frame.Capacity ? frame.Capacity : 256;
+
+			while (capacity < needed)
+				capacity *= 2;
+
+			IonSpan* spans = static_cast<IonSpan*>(std::realloc(frame.Spans, static_cast<size_t>(capacity) * sizeof(IonSpan)));
+
+			if (!spans)
+				return false;
+
+			frame.Spans = spans;
+			frame.Capacity = capacity;
+			return true;
+		}
+
+	public:
+		~IonBlastSpanCache()
+		{
+			for (auto& frame : Frames)
+			{
+				if (frame.Spans)
+					std::free(frame.Spans);
+			}
+		}
+
+		bool SpansFor(int lifetime, const signed char* src, const IonSpan*& outSpans, int& outCount)
+		{
+			outSpans = nullptr;
+			outCount = 0;
+
+			if (!src || static_cast<unsigned>(lifetime) >= 80u)
+				return false;
+
+			Frame& frame = Frames[lifetime];
+
+			if (frame.Source == src)
+			{
+				outSpans = frame.Spans;
+				outCount = frame.Count;
+				return true;
+			}
+
+			frame.Source = nullptr;
+			frame.Count = 0;
+
+			for (int y = 0; y < 256; ++y)
+			{
+				const signed char* row = src + y * 512;
+				int x = 0;
+
+				while (x < 512)
+				{
+					while (x < 512 && row[x] <= 0)
+						++x;
+
+					const int start = x;
+
+					while (x < 512 && row[x] > 0)
+						++x;
+
+					if (start < x)
+					{
+						if (!Ensure(frame, frame.Count + 1))
+							return false;
+
+						frame.Spans[frame.Count++] = {
+							static_cast<std::uint16_t>(y),
+							static_cast<std::uint16_t>(start),
+							static_cast<std::uint16_t>(x)
+						};
+					}
+				}
+			}
+
+			frame.Source = src;
+			outSpans = frame.Spans;
+			outCount = frame.Count;
+			return true;
+		}
+	};
+
+	class IonBlastDedupSet
+	{
+		struct Slot
+		{
+			unsigned Stamp = 0;
+			int Life = 0, X = 0, Y = 0;
+		};
+
+		Slot Slots[256]{};
+		unsigned Stamp = 1;
+
+	public:
+		void BeginFrame()
+		{
+			if (++Stamp == 0)
+			{
+				for (auto& slot : Slots)
+					slot = {};
+
+				Stamp = 1;
+			}
+		}
+
+		bool SeenOrInsert(int lifetime, int px, int py)
+		{
+			const int x = px >> 4, y = py >> 4;
+			const unsigned h = static_cast<unsigned>(x) * 73u ^ static_cast<unsigned>(y) * 151u
+				^ static_cast<unsigned>(lifetime) * 37u;
+
+			for (unsigned i = 0; i < 256; ++i)
+			{
+				auto& slot = Slots[(h + i) & 255u];
+
+				if (slot.Stamp != Stamp)
+				{
+					slot = { Stamp, lifetime, x, y };
+					return false;
+				}
+
+				if (slot.Life == lifetime && slot.X == x && slot.Y == y)
+					return true;
+			}
+
+			return false;
+		}
+	};
+
+	DEFINE_HOOK(0x53D8B6, IonBlastClass_DrawAll_Fast, 0x5)
+	{
+		constexpr unsigned Done = 0x0053D8D3u;
+
+		if (Read<int>(0x00A8EB78) != 2)
+			return Done;
+
+		const int count = Read<int>(0x00AA0128);
+		const Address* items = Read<const Address*>(0x00AA011C);
+
+		if (count <= 0 || !items)
+			return Done;
+
+		const Address logical = Read<Address>(0x00887314);
+		const Address tactical = Read<Address>(0x00887324);
+		const Address zbuf = Read<Address>(0x00887644);
+
+		if (!logical || !tactical || !zbuf || Method<QueryInt>(logical, 0x70)(logical) != 2)
+			return 0;
+
+		const int surfW = Method<QueryInt>(logical, 0x7C)(logical);
+		const int surfH = Method<QueryInt>(logical, 0x80)(logical);
+		const int stride = Method<QueryInt>(logical, 0x74)(logical);
+
+		if (surfW <= 0 || surfH <= 0 || stride / 2 < surfW
+			|| static_cast<std::int64_t>(stride) * surfH > 0x7FFFFFFF)
+		{
+			return 0;
+		}
+
+		using LockFn = void*(__thiscall*)(Address, int, int);
+		using UnlockFn = bool(__thiscall*)(Address);
+		auto* basePtr = static_cast<unsigned char*>(Method<LockFn>(logical, 0x5C)(logical, 0, 0));
+
+		if (!basePtr)
+			return 0;
+
+		struct UnlockGuard
+		{
+			Address Surface;
+			~UnlockGuard() { Method<UnlockFn>(Surface, 0x60)(Surface); }
+		} guard{ logical };
+
+		const BoxRect dclip = IntersectRect({ 0, 0, surfW, surfH },
+			{ Read<int>(0x00886FA0), Read<int>(0x00886FA4),
+			  Read<int>(0x00886FA8), Read<int>(0x00886FAC) - 7 });
+
+		if (!dclip.Valid())
+			return Done;
+
+		auto* const baseU16 = reinterpret_cast<std::uint16_t*>(basePtr);
+		const std::ptrdiff_t totalU16 = (static_cast<std::ptrdiff_t>(stride) * surfH) / 2;
+		const int* lut = reinterpret_cast<const int*>(0x00A9FAE8);
+		const std::uint16_t zScroll = Read<std::uint16_t>(zbuf, 0x24);
+		const int zBw = Read<int>(zbuf, 0x28);
+		const Address zEnd = Read<Address>(zbuf, 0x1C);
+
+		if (zBw <= 0 || !zEnd)
+			return 0;
+
+		using CoordToPixelFn = bool(__thiscall*)(Address, Address, int*);
+		using ZLeptonToPixelFn = int(__fastcall*)(int);
+		using ZBufOffsetFn = Address(__thiscall*)(Address, int, int);
+		const auto offset = reinterpret_cast<ZBufOffsetFn>(0x007BD130);
+
+		static IonBlastSpanCache SpanCache;
+		static IonBlastDedupSet Dedup;
+		Dedup.BeginFrame();
+
+		for (int i = count - 1; i >= 0; --i)
+		{
+			const Address blast = items[i];
+
+			if (!blast)
+				continue;
+
+			const int life = Read<int>(blast, 0x0C);
+
+			if (static_cast<unsigned>(life) >= 80u)
+				continue;
+
+			int pt[2]{};
+
+			if (!reinterpret_cast<CoordToPixelFn>(0x006D2140)(tactical, blast, pt))
+				continue;
+
+			if (count > 12 && Dedup.SeenOrInsert(life, pt[0], pt[1]))
+				continue;
+
+			const Address bsurf = Read<Address>(0x00A9FFC8, static_cast<unsigned>(life) * 4u);
+
+			if (!bsurf || Read<Address>(bsurf) != 0x007E2070 || Read<int>(bsurf, 4) != 512
+				|| Read<int>(bsurf, 8) != 256 || Read<int>(bsurf, 0x10) != 1)
+			{
+				continue;
+			}
+
+			const signed char* srcBuf = Read<const signed char*>(bsurf, 0x14);
+
+			if (!srcBuf)
+				continue;
+
+			BoxRect drect{ pt[0] - 256, pt[1] - 128, 512, 256 };
+			BoxRect srect{ 0, 0, 512, 256 };
+
+			if (!BlitClip(drect, dclip, srect, { 0, 0, 512, 256 }))
+				continue;
+
+			const int depthZ = reinterpret_cast<ZLeptonToPixelFn>(0x006D20E0)(Read<int>(blast, 8));
+			const std::uint16_t drawZ0 = static_cast<std::uint16_t>(
+				zScroll - static_cast<std::uint16_t>(depthZ)
+				- static_cast<std::uint16_t>(drect.y) - 3u);
+			const Address zBaseAddr = offset(zbuf, 0, drect.y);
+			const bool fastZ = zBaseAddr && zBaseAddr
+				+ (static_cast<std::uint64_t>(surfW) + static_cast<std::uint64_t>(srect.height + 1) * zBw) * 2u < zEnd;
+			const IonSpan* spans = nullptr;
+			int spanCount = 0;
+
+			if (!SpanCache.SpansFor(life, srcBuf, spans, spanCount) || !spans)
+				continue;
+
+			for (int s = 0; s < spanCount; ++s)
+			{
+				const auto& span = spans[s];
+
+				if (span.y < srect.y)
+					continue;
+
+				if (span.y >= srect.y + srect.height)
+					break;
+
+				const int sx0 = span.x0 > srect.x ? span.x0 : srect.x;
+				const int sx1 = span.x1 < srect.x + srect.width ? span.x1 : srect.x + srect.width;
+
+				if (sx0 >= sx1)
+					continue;
+
+				const int ry = span.y - srect.y;
+				const std::uint16_t drawZ = static_cast<std::uint16_t>(drawZ0 - ry);
+				auto* drow = reinterpret_cast<std::uint16_t*>(basePtr
+					+ static_cast<std::ptrdiff_t>(dclip.y + drect.y + ry) * stride) + dclip.x + drect.x;
+				const signed char* srow = srcBuf + static_cast<std::size_t>(span.y) * 512u;
+				const std::uint16_t* zrow = fastZ ? reinterpret_cast<const std::uint16_t*>(zBaseAddr)
+					+ static_cast<std::ptrdiff_t>(ry) * zBw + drect.x : nullptr;
+
+				for (int sx = sx0; sx < sx1; ++sx)
+				{
+					const int rx = sx - srect.x;
+					const int idx = srow[sx];
+
+					if (idx <= 0)
+						continue;
+
+					const std::uint16_t* zp = zrow ? zrow + rx : reinterpret_cast<const std::uint16_t*>(
+						offset(zbuf, drect.x + rx, drect.y + ry));
+
+					if (zp && *zp > drawZ)
+					{
+						const std::ptrdiff_t srcOff = (drow + rx - baseU16) + lut[idx];
+
+						if (srcOff >= 0 && srcOff < totalU16)
+							drow[rx] = baseU16[srcOff];
+					}
+				}
+			}
+		}
+
+		return Done;
+	}
 }
