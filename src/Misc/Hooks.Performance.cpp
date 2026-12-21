@@ -3934,4 +3934,2268 @@ namespace Performance
 
 		return Done;
 	}
+
+	BoxRect UnionBoxRect(const BoxRect& rect1, const BoxRect& rect2)
+	{
+		if (rect1.Valid())
+		{
+			if (rect2.Valid())
+			{
+				BoxRect res = rect1;
+
+				if (res.x > rect2.x)
+				{
+					res.width += res.x - rect2.x;
+					res.x = rect2.x;
+				}
+
+				if (res.y > rect2.y)
+				{
+					res.height += res.y - rect2.y;
+					res.y = rect2.y;
+				}
+
+				if (res.x + res.width < rect2.x + rect2.width)
+					res.width = (rect2.x + rect2.width - res.x) + 1;
+
+				if (res.y + res.height < rect2.y + rect2.height)
+					res.height = (rect2.y + rect2.height - res.y) + 1;
+
+				return res;
+			}
+
+			return rect1;
+		}
+
+		return rect2;
+	}
+
+	bool RetailTechnoTable(Address object)
+	{
+		const Address table = Read<Address>(object);
+		return table >= 0x7E1608 && table <= 0x811074 - 0x3FC;
+	}
+
+	struct VoxelPoseEntry
+	{
+		const unsigned char* Packed = nullptr;
+		int Width = 0;
+		int Height = 0;
+		std::uint64_t Epoch = 0;
+		unsigned char* Decoded = nullptr;
+		int DecodedSize = 0;
+	};
+
+	class VoxelPoseCache
+	{
+		static constexpr unsigned Slots = 2048;
+
+		VoxelPoseEntry* Entries = nullptr;
+		std::uint64_t Generation = 1;
+		std::uint64_t LastExternalEpoch = 0;
+		bool HasExternalEpoch = false;
+		const unsigned char* LastBuf = nullptr;
+		const unsigned char* LastCur = nullptr;
+
+		static std::uint16_t RowBytes(const unsigned char* row)
+		{
+			std::uint16_t bytes = 0;
+			std::memcpy(&bytes, row, sizeof(bytes));
+			return bytes;
+		}
+
+		bool EnsureEntries()
+		{
+			if (Entries)
+				return true;
+
+			Entries = static_cast<VoxelPoseEntry*>(std::calloc(Slots, sizeof(VoxelPoseEntry)));
+			return Entries != nullptr;
+		}
+
+	public:
+		~VoxelPoseCache()
+		{
+			if (!Entries)
+				return;
+
+			for (unsigned i = 0; i < Slots; ++i)
+			{
+				if (Entries[i].Decoded)
+					std::free(Entries[i].Decoded);
+			}
+
+			std::free(Entries);
+		}
+
+		void SyncArena(const unsigned char* buf, const unsigned char* cur, std::uint64_t externalEpoch)
+		{
+			bool invalidate = false;
+
+			if (!HasExternalEpoch || externalEpoch != LastExternalEpoch)
+			{
+				if (HasExternalEpoch)
+					invalidate = true;
+
+				LastExternalEpoch = externalEpoch;
+				HasExternalEpoch = true;
+			}
+
+			if (buf != LastBuf || (LastCur && cur < LastCur))
+			{
+				if (LastBuf != nullptr)
+					invalidate = true;
+			}
+
+			if (invalidate)
+				++Generation;
+
+			LastBuf = buf;
+			LastCur = cur;
+		}
+
+		const unsigned char* Decode(const unsigned char* packed, const unsigned char* arenaEnd, int width, int height)
+		{
+			if (!packed || width <= 0 || height <= 0 || static_cast<std::uint64_t>(width) * height > 65536u)
+				return nullptr;
+
+			if (arenaEnd && packed >= arenaEnd)
+				return nullptr;
+
+			if (!EnsureEntries())
+				return nullptr;
+
+			const auto key = reinterpret_cast<std::uintptr_t>(packed);
+			VoxelPoseEntry& pose = Entries[((key >> 4) ^ (key >> 14)) & (Slots - 1u)];
+
+			if (pose.Epoch != Generation || pose.Packed != packed || pose.Width != width || pose.Height != height)
+			{
+				pose.Packed = packed;
+				pose.Width = width;
+				pose.Height = height;
+				pose.Epoch = Generation;
+				pose.DecodedSize = 0;
+			}
+
+			const int total = width * height;
+
+			if (pose.DecodedSize == total)
+				return pose.Decoded;
+
+			unsigned char* out = static_cast<unsigned char*>(std::realloc(pose.Decoded, static_cast<size_t>(total)));
+
+			if (!out)
+				return nullptr;
+
+			pose.Decoded = out;
+			const unsigned char* row = packed;
+
+			for (int y = 0; y < height; ++y)
+			{
+				if (arenaEnd && static_cast<std::size_t>(arenaEnd - row) < sizeof(std::uint16_t))
+				{
+					pose.DecodedSize = 0;
+					return nullptr;
+				}
+
+				const int bytes = RowBytes(row);
+
+				if (bytes < static_cast<int>(sizeof(std::uint16_t))
+					|| (arenaEnd && static_cast<std::size_t>(arenaEnd - row) < static_cast<std::size_t>(bytes)))
+				{
+					pose.DecodedSize = 0;
+					return nullptr;
+				}
+
+				const unsigned char* in = row + sizeof(std::uint16_t);
+				const unsigned char* end = row + bytes;
+
+				for (int x = 0; x < width;)
+				{
+					if (in == end)
+					{
+						pose.DecodedSize = 0;
+						return nullptr;
+					}
+
+					const unsigned char val = *in++;
+
+					if (val)
+					{
+						out[x++] = val;
+					}
+					else
+					{
+						if (in == end || *in == 0)
+						{
+							pose.DecodedSize = 0;
+							return nullptr;
+						}
+
+						const int runValue = width - x;
+						const unsigned char runByte = *in++;
+						const int run = runByte < runValue ? runByte : runValue;
+						std::memset(out + x, 0, static_cast<size_t>(run));
+						x += run;
+					}
+				}
+
+				out += width;
+				row = end;
+			}
+
+			pose.DecodedSize = total;
+			return pose.Decoded;
+		}
+
+		bool TryBlit(unsigned char* destBase, int destW, int destH, int destStride,
+					 const BoxRect& clip, const BoxRect& destination,
+					 const unsigned char* packed, const unsigned char* arenaEnd,
+					 const unsigned char* translator)
+		{
+			if (!destBase || !translator || !packed || destW <= 0 || destH <= 0 || destStride < destW)
+				return false;
+
+			if (clip.x < 0 || clip.y < 0 || !clip.Valid()
+				|| clip.width > destW - clip.x || clip.height > destH - clip.y)
+			{
+				return false;
+			}
+
+			if (!destination.Valid() || static_cast<std::uint64_t>(destination.width) * destination.height > 65536u
+				|| destination.x < -1048576 || destination.x > 1048576
+				|| destination.y < -1048576 || destination.y > 1048576)
+			{
+				return false;
+			}
+
+			BoxRect draw = destination;
+			const BoxRect bounds{ 0, 0, destination.width, destination.height };
+			BoxRect source = bounds;
+
+			if (!BlitClip(draw, clip, source, bounds))
+				return true;
+
+			const unsigned char* pixels = Decode(packed, arenaEnd, bounds.width, bounds.height);
+
+			if (!pixels)
+				return false;
+
+			pixels += static_cast<std::size_t>(source.y) * static_cast<std::size_t>(bounds.width) + source.x;
+			unsigned char* out = destBase
+				+ static_cast<std::size_t>(clip.y + draw.y) * static_cast<std::size_t>(destStride)
+				+ static_cast<std::size_t>(clip.x + draw.x);
+
+			for (int y = 0; y < source.height; ++y)
+			{
+				int x = 0;
+
+				for (; x + 16 <= source.width; x += 16)
+				{
+					const __m128i chunk = _mm_loadu_si128(reinterpret_cast<const __m128i*>(pixels + x));
+					const int zeros = _mm_movemask_epi8(_mm_cmpeq_epi8(chunk, _mm_setzero_si128()));
+
+					if (zeros == 0xFFFF)
+						continue;
+
+					for (unsigned lanes = 0xFFFFu ^ static_cast<unsigned>(zeros); lanes; lanes &= lanes - 1)
+					{
+						const int i = x + FastCtz32(lanes);
+						out[i] = translator[pixels[i]];
+					}
+				}
+
+				for (; x < source.width; ++x)
+				{
+					if (pixels[x])
+						out[x] = translator[pixels[x]];
+				}
+
+				out += destStride;
+				pixels += bounds.width;
+			}
+
+			return true;
+		}
+	};
+
+	struct BulletVoxelKey
+	{
+		std::uintptr_t Voxlib = 0;
+		std::uintptr_t Motlib = 0;
+		int Frame = 0;
+		std::uint32_t MatrixWords[12]{};
+		std::uint32_t LightWords[3]{};
+		std::uint32_t CamHash = 0;
+	};
+
+	struct BulletVoxelSlot
+	{
+		BulletVoxelKey Key{};
+		std::uint64_t Epoch = 0;
+		int PointX = 0;
+		int PointY = 0;
+		int Width = 0;
+		int Height = 0;
+		unsigned char* Pixels = nullptr;
+		int PixelsCapacity = 0;
+	};
+
+	class BulletVoxelCache
+	{
+		static constexpr unsigned Slots = 2048;
+
+		BulletVoxelSlot* SlotsData = nullptr;
+		std::uint64_t EpochCounter = 1;
+		std::uint64_t ExternalEpoch = 0;
+
+		static unsigned Rotl(unsigned value, int bits)
+		{
+			return (value << bits) | (value >> (32 - bits));
+		}
+
+		static unsigned Index(const BulletVoxelKey& key)
+		{
+			unsigned hash = static_cast<unsigned>(key.Voxlib) ^ Rotl(static_cast<unsigned>(key.Motlib), 13);
+
+			auto mix = [&](std::uint32_t word)
+			{
+				hash = Rotl(hash ^ word, 7) * 16777619u;
+			};
+
+			mix(static_cast<unsigned>(key.Frame));
+
+			for (unsigned i = 0; i < 12; ++i)
+				mix(key.MatrixWords[i]);
+
+			for (unsigned i = 0; i < 3; ++i)
+				mix(key.LightWords[i]);
+
+			mix(key.CamHash);
+			return (hash ^ (hash >> 16)) & (Slots - 1u);
+		}
+
+		static bool KeyEqual(const BulletVoxelKey& a, const BulletVoxelKey& b)
+		{
+			if (a.Voxlib != b.Voxlib || a.Motlib != b.Motlib || a.Frame != b.Frame || a.CamHash != b.CamHash)
+				return false;
+
+			for (unsigned i = 0; i < 12; ++i)
+			{
+				if (a.MatrixWords[i] != b.MatrixWords[i])
+					return false;
+			}
+
+			for (unsigned i = 0; i < 3; ++i)
+			{
+				if (a.LightWords[i] != b.LightWords[i])
+					return false;
+			}
+
+			return true;
+		}
+
+		bool EnsureSlots()
+		{
+			if (SlotsData)
+				return true;
+
+			SlotsData = static_cast<BulletVoxelSlot*>(std::calloc(Slots, sizeof(BulletVoxelSlot)));
+			return SlotsData != nullptr;
+		}
+
+	public:
+		~BulletVoxelCache()
+		{
+			if (!SlotsData)
+				return;
+
+			for (unsigned i = 0; i < Slots; ++i)
+			{
+				if (SlotsData[i].Pixels)
+					std::free(SlotsData[i].Pixels);
+			}
+
+			std::free(SlotsData);
+		}
+
+		void SyncEpoch(std::uint64_t externalEpoch)
+		{
+			if (externalEpoch != ExternalEpoch)
+			{
+				ExternalEpoch = externalEpoch;
+				++EpochCounter;
+			}
+		}
+
+		const BulletVoxelSlot* Find(const BulletVoxelKey& key) const
+		{
+			if (!SlotsData)
+				return nullptr;
+
+			const BulletVoxelSlot& slot = SlotsData[Index(key)];
+			return slot.Epoch == EpochCounter && KeyEqual(slot.Key, key) ? &slot : nullptr;
+		}
+
+		bool Store(const BulletVoxelKey& key, int pointX, int pointY, const unsigned char* surfBuf,
+				   int surfW, int surfH, int bx, int by, int bw, int bh)
+		{
+			if (!surfBuf || surfW <= 0 || surfH <= 0 || bx < 0 || by < 0 || bw <= 0 || bh <= 0
+				|| bw > surfW - bx || bh > surfH - by || static_cast<std::uint64_t>(bw) * bh > 65536u
+				|| static_cast<std::uint64_t>(surfW) * surfH > UINTPTR_MAX - reinterpret_cast<std::uintptr_t>(surfBuf))
+			{
+				return false;
+			}
+
+			if (!EnsureSlots())
+				return false;
+
+			BulletVoxelSlot& slot = SlotsData[Index(key)];
+			const int needed = bw * bh;
+
+			if (slot.PixelsCapacity < needed)
+			{
+				unsigned char* pixels = static_cast<unsigned char*>(std::realloc(slot.Pixels, static_cast<size_t>(needed)));
+
+				if (!pixels)
+					return false;
+
+				slot.Pixels = pixels;
+				slot.PixelsCapacity = needed;
+			}
+
+			for (int y = 0; y < bh; ++y)
+			{
+				std::memcpy(slot.Pixels + static_cast<size_t>(y) * bw,
+					surfBuf + static_cast<std::size_t>(by + y) * surfW + bx, static_cast<size_t>(bw));
+			}
+
+			slot.PointX = pointX;
+			slot.PointY = pointY;
+			slot.Width = bw;
+			slot.Height = bh;
+			slot.Key = key;
+			slot.Epoch = EpochCounter;
+			return true;
+		}
+	};
+
+	static VoxelPoseCache VoxelPose;
+	static BulletVoxelCache BulletVoxel;
+	static std::uint64_t VoxelEpoch = 1;
+
+	struct PendingBulletVoxel
+	{
+		BulletVoxelKey Key{};
+		Address Bullet = 0;
+		std::uint64_t Epoch = 0;
+		bool Active = false;
+	};
+
+	static PendingBulletVoxel PendingBullet{};
+
+	DEFINE_HOOK(0x5F99E0, VoxelCache_Reset_Epoch, 0x5)
+	{
+		++VoxelEpoch;
+		return 0;
+	}
+
+	DEFINE_HOOK(0x707480, TacticalClass_VoxelCacheBlit_Fast, 0x6)
+	{
+		if ((Read<unsigned>(R->ESP(), 0x10) & ~0x10u) != 0)
+			return 0;
+
+		const Address dest = Read<Address>(0x00887314);
+
+		if (!dest || Read<Address>(dest) != 0x7E2070 || Read<int>(dest, 0x10) != 1)
+			return 0;
+
+		const int surfW = Read<int>(dest, 0x04);
+		const int surfH = Read<int>(dest, 0x08);
+		unsigned char* surfBuf = Read<unsigned char*>(dest, 0x14);
+
+		if (surfW <= 0 || surfH <= 0 || !surfBuf)
+			return 0;
+
+		const Address self = R->ECX();
+
+		if (!self || !RetailTechnoTable(self))
+			return 0;
+
+		const Address entryAddr = Read<Address>(R->ESP(), 0x04);
+		const Address pointAddr = Read<Address>(R->ESP(), 0x08);
+		const Address clipAddr = Read<Address>(R->ESP(), 0x0C);
+
+		if (!entryAddr || !pointAddr || !clipAddr)
+			return 0;
+
+		const int ew = Read<std::uint16_t>(entryAddr, 4);
+		const int eh = Read<std::uint16_t>(entryAddr, 6);
+		const unsigned char* packed = Read<const unsigned char*>(entryAddr, 8);
+
+		if (ew <= 0 || eh <= 0 || !packed || static_cast<std::uint64_t>(ew) * eh > 65536u)
+			return 0;
+
+		const unsigned char* voxBuf = Read<const unsigned char*>(0x00887464);
+		const unsigned char* voxCur = Read<const unsigned char*>(0x00887468);
+
+		if (!voxBuf || !voxCur || packed < voxBuf || packed >= voxCur)
+			return 0;
+
+		const int rtti = Method<QueryInt>(self, 0x2C)(self);
+		const Address converter = (rtti == 1 && Read<unsigned char>(self, 0x6D3))
+			? Read<Address>(0x00B1D140)
+			: Method<QueryType>(self, 0x1E4)(self);
+
+		if (!converter || Read<int>(converter, 0x04) != 1
+			|| !Read<Address>(converter, 0x08) || !Read<Address>(converter, 0xD0))
+		{
+			return 0;
+		}
+
+		const unsigned char* translator = Read<const unsigned char*>(converter, 0x174);
+
+		if (!translator)
+			return 0;
+
+		const int dx = static_cast<int>(Read<short>(entryAddr, 0)) + Read<int>(pointAddr, 0);
+		const int dy = static_cast<int>(Read<short>(entryAddr, 2)) + Read<int>(pointAddr, 4);
+		const BoxRect destRect{ dx, dy, ew, eh };
+		const BoxRect clip = Read<BoxRect>(clipAddr);
+
+		VoxelPose.SyncArena(voxBuf, voxCur, VoxelEpoch);
+
+		if (!VoxelPose.TryBlit(surfBuf, surfW, surfH, surfW, clip, destRect, packed, voxCur, translator))
+			return 0;
+
+		if (rtti == 1)
+			Write(0x00B1CFC0, UnionBoxRect(Read<BoxRect>(0x00B1CFC0), destRect));
+
+		return 0x0070774Bu;
+	}
+
+	DEFINE_HOOK(0x46B0C0, BulletClass_DrawVoxel_Fast, 0x6)
+	{
+		PendingBullet.Active = false;
+
+		if (!R->ECX() || !R->ESP())
+			return 0;
+
+		const Address voxelData = Read<Address>(R->ESP(), 0x04);
+		const Address transform = Read<Address>(R->ESP(), 0x08);
+		const Address drawPoint = Read<Address>(R->ESP(), 0x0C);
+		const Address clipRect = Read<Address>(R->ESP(), 0x10);
+
+		if (!voxelData || !transform || !drawPoint || !clipRect)
+			return 0;
+
+		BulletVoxelKey key{};
+		key.Voxlib = Read<Address>(voxelData);
+
+		if (!key.Voxlib)
+			return 0;
+
+		key.Motlib = Read<Address>(voxelData, 4);
+		key.Frame = Read<int>(R->ESP(), 0x14);
+		std::memcpy(key.MatrixWords, reinterpret_cast<const void*>(transform), sizeof(key.MatrixWords));
+		std::memcpy(key.LightWords, reinterpret_cast<const void*>(0x00887470), sizeof(key.LightWords));
+		key.CamHash = 2166136261u;
+
+		for (unsigned i = 0; i < sizeof(key.MatrixWords); ++i)
+			key.CamHash = (key.CamHash ^ Read<unsigned char>(0x00887430, i)) * 16777619u;
+
+		BulletVoxel.SyncEpoch(VoxelEpoch);
+		const BulletVoxelSlot* hit = BulletVoxel.Find(key);
+
+		if (!hit)
+		{
+			PendingBullet.Key = key;
+			PendingBullet.Bullet = R->ECX();
+			PendingBullet.Epoch = VoxelEpoch;
+			PendingBullet.Active = true;
+			return 0;
+		}
+
+		const Address btype = Read<Address>(R->ECX(), 0xAC);
+		const Address schemes = Read<Address>(0x00B054D4);
+		const Address logical = Read<Address>(0x00887314);
+
+		if (!btype || !schemes || !logical)
+			return 0;
+
+		const int colorIdx = Read<int>(btype, 0x2D4);
+
+		if (colorIdx < 0 || static_cast<unsigned>(colorIdx) > (UINTPTR_MAX - schemes) / 4u)
+			return 0;
+
+		const Address scheme = Read<Address>(schemes, static_cast<unsigned>(colorIdx) * 4u);
+		const Address converter = scheme ? Read<Address>(scheme, 0x30C) : 0;
+
+		if (!converter)
+			return 0;
+
+		const int flags = Read<int>(R->ESP(), 0x18);
+		const int brightness = Read<int>(R->ESP(), 0x1C);
+		const bool flat = Read<unsigned char>(btype, 0x2F7) != 0;
+		const int extra = flat ? Read<int>(0x0081AF00) : 0;
+		const int f = (flags & ~0x10) | (flat ? 0x2000 : 0);
+		const int zgrad = flat ? 0 : 2;
+
+		using BlitterFromFlagsFn = Address(__thiscall*)(Address, int);
+		const Address blitter = reinterpret_cast<BlitterFromFlagsFn>(0x00490B90)(converter, f);
+
+		if (!blitter)
+			return 0;
+
+		struct RetailBSurface
+		{
+			Address vtable;
+			int width, height, lock_count, bpp;
+			void* buf;
+			int buf_size;
+			unsigned char allocated, pad[3];
+		} cachedSurf{
+			0x007E2070, hit->Width, hit->Height, 0, 1,
+			const_cast<unsigned char*>(hit->Pixels), hit->Width * hit->Height, 0, {}
+		};
+
+		const BoxRect srcRect{ 0, 0, hit->Width, hit->Height };
+		struct Point2I { int x, y; } pt{
+			hit->PointX + Read<int>(drawPoint),
+			hit->PointY + Read<int>(drawPoint, 4)
+		};
+
+		using BlitBlockFn = void(__fastcall*)(Address, Address, Address, const BoxRect*, const Point2I*,
+											  Address, Address, Address, int, int, int, unsigned short, int);
+		reinterpret_cast<BlitBlockFn>(0x004AF2A0)(logical, converter, reinterpret_cast<Address>(&cachedSurf),
+			&srcRect, &pt, clipRect, 0, blitter, extra, zgrad, brightness, 0, 0);
+		return 0x0046B257u;
+	}
+
+	DEFINE_HOOK(0x46B18C, BulletClass_DrawVoxel_StoreFast, 0x6)
+	{
+		if (!PendingBullet.Active)
+			return 0;
+
+		PendingBullet.Active = false;
+
+		if (!R->ESP() || !R->EAX() || Read<Address>(R->ESP(), 0x10) != PendingBullet.Bullet
+			|| PendingBullet.Epoch != VoxelEpoch)
+		{
+			return 0;
+		}
+
+		struct SurfaceRegion { int px, py, bx, by, bw, bh; };
+		const auto region = Read<SurfaceRegion>(R->EAX());
+		using GetSurfaceFn = Address(__cdecl*)();
+		const Address surf = reinterpret_cast<GetSurfaceFn>(0x00753C70)();
+
+		if (!surf || Read<Address>(surf) != 0x007E2070 || Read<int>(surf, 0x10) != 1)
+			return 0;
+
+		const int w = Read<int>(surf, 4), h = Read<int>(surf, 8);
+		const int size = Read<int>(surf, 0x18);
+
+		if (size > 0 && static_cast<std::int64_t>(w) * h > size)
+			return 0;
+
+		BulletVoxel.Store(PendingBullet.Key, region.px, region.py, Read<const unsigned char*>(surf, 0x14),
+			w, h, region.bx, region.by, region.bw, region.bh);
+		return 0;
+	}
+
+	inline int RleSkipLeading(const unsigned char*& sptr, int count);
+
+	namespace BlitDetail
+	{
+		template <class WritePixel>
+		inline void WriteEight(WritePixel write)
+		{
+			write(0); write(1); write(2); write(3);
+			write(4); write(5); write(6); write(7);
+		}
+
+		enum class Encoding { Plain, Transparent, RLE };
+		enum class Color { Translate, Darken, Alpha, TintedAlpha };
+		enum class Depth { None, Read, Write };
+
+		struct Buffer16
+		{
+			std::uint16_t* ptr;
+			std::uintptr_t end;
+			std::size_t bytes;
+
+			bool Fits(int length) const
+			{
+				const auto start = reinterpret_cast<std::uintptr_t>(ptr);
+				return start <= end && static_cast<std::size_t>(length) <= (end - start) / 2u;
+			}
+
+			void Advance(int count)
+			{
+				const auto remaining = end - reinterpret_cast<std::uintptr_t>(ptr);
+				const auto step = static_cast<std::size_t>(count) * 2u;
+
+				if (step < remaining)
+				{
+					ptr += count;
+				}
+				else
+				{
+					const auto extra = step - remaining;
+					ptr = reinterpret_cast<std::uint16_t*>(end - bytes
+						+ (extra < bytes ? extra : extra % bytes));
+				}
+			}
+		};
+
+		struct DepthRow
+		{
+			int minimum;
+			Buffer16 buffer;
+			const signed char* shape = nullptr;
+		};
+
+		struct AlphaRow
+		{
+			Buffer16 buffer;
+			const std::uint16_t* lut;
+			std::uint16_t tint = 0;
+		};
+
+		inline __m128i Select8(__m128i pass, __m128i replacement, __m128i original)
+		{
+			return _mm_or_si128(_mm_and_si128(pass, replacement), _mm_andnot_si128(pass, original));
+		}
+
+		template <int Pct>
+		inline std::uint16_t Lucent(std::uint16_t d, std::uint16_t s, std::uint16_t mask)
+		{
+			static_assert(Pct == 25 || Pct == 50 || Pct == 75);
+			constexpr int shift = Pct == 50 ? 1 : 2;
+			const int dest = (d >> shift) & mask, source = (s >> shift) & mask;
+			return static_cast<std::uint16_t>((Pct == 75 ? 3 : 1) * dest + (Pct == 25 ? 3 : 1) * source);
+		}
+
+		template <int Pct>
+		inline __m128i Lucent8(__m128i d, __m128i s, __m128i mask)
+		{
+			constexpr int shift = Pct == 50 ? 1 : 2;
+			const __m128i dest = _mm_and_si128(_mm_srli_epi16(d, shift), mask);
+			const __m128i source = _mm_and_si128(_mm_srli_epi16(s, shift), mask);
+			const __m128i sum = _mm_add_epi16(dest, source);
+
+			if constexpr (Pct == 50)
+				return sum;
+			else
+				return _mm_add_epi16(sum, _mm_slli_epi16(Pct == 75 ? dest : source, 1));
+		}
+
+		inline bool RleOpaque8(const unsigned char* src)
+		{
+			if (!src[0] || !src[1] || !src[2] || !src[3] || !src[4] || !src[5])
+				return false;
+
+			const __m128i s8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(src));
+			return _mm_movemask_epi8(_mm_cmpeq_epi8(s8, _mm_setzero_si128())) == 0xFF00;
+		}
+
+		inline __m128i ShapeDepth8(const signed char* zs, __m128i zminV)
+		{
+			const __m128i zs8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(zs));
+			const __m128i zs16 = _mm_srai_epi16(_mm_unpacklo_epi8(_mm_setzero_si128(), zs8), 8);
+			return _mm_sub_epi16(zminV, zs16);
+		}
+
+		template <Color Mode, int Pct>
+		__forceinline void Paint8(std::uint16_t* dst, const unsigned char* src, __m128i pass,
+			const std::uint16_t* xlat, __m128i mask, const AlphaRow& alpha)
+		{
+			const int lanes = _mm_movemask_epi8(pass);
+
+			if (!lanes)
+				return;
+
+			auto* out = reinterpret_cast<__m128i*>(dst);
+
+			if constexpr (Mode == Color::Darken)
+			{
+				const __m128i d = _mm_loadu_si128(out);
+				const __m128i dark = _mm_and_si128(_mm_srli_epi16(d, 1), mask);
+				_mm_storeu_si128(out, Select8(pass, dark, d));
+			}
+			else
+			{
+				const auto* ab = alpha.buffer.ptr;
+				bool zeroAlpha = false;
+				unsigned base = 0;
+
+				if constexpr (Mode != Color::Translate)
+				{
+					const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ab));
+					zeroAlpha = _mm_movemask_epi8(_mm_cmpeq_epi16(a, _mm_setzero_si128())) == 0xFFFF;
+
+					if (zeroAlpha)
+						base = alpha.lut[0];
+				}
+
+				auto fetch = [&](int k) -> std::uint16_t
+				{
+					if constexpr (Mode == Color::Translate)
+					{
+						return xlat[src[k]];
+					}
+					else
+					{
+						auto color = xlat[src[k] | (zeroAlpha ? base : alpha.lut[ab[k]])];
+
+						if constexpr (Mode == Color::TintedAlpha)
+							color |= alpha.tint;
+
+						return color;
+					}
+				};
+
+				if (lanes == 0xFFFF)
+				{
+					if constexpr (Pct == 0)
+					{
+						WriteEight([&](int k) { dst[k] = fetch(k); });
+					}
+					else
+					{
+						const auto c0 = fetch(0), c1 = fetch(1), c2 = fetch(2), c3 = fetch(3);
+						const auto c4 = fetch(4), c5 = fetch(5), c6 = fetch(6), c7 = fetch(7);
+						const __m128i s = _mm_set_epi16(c7, c6, c5, c4, c3, c2, c1, c0);
+						_mm_storeu_si128(out, Lucent8<Pct>(_mm_loadu_si128(out), s, mask));
+					}
+				}
+				else
+				{
+					const auto maskScalar = static_cast<std::uint16_t>(_mm_cvtsi128_si32(mask));
+
+					for (unsigned bits = static_cast<unsigned>(lanes) & 0x5555u; bits; bits &= bits - 1)
+					{
+						const int k = FastCtz32(bits) >> 1;
+
+						if constexpr (Pct == 0)
+							dst[k] = fetch(k);
+						else
+							dst[k] = Lucent<Pct>(dst[k], fetch(k), maskScalar);
+					}
+				}
+			}
+		}
+
+		template <Encoding Input, Color Mode, Depth Z = Depth::None, int Pct = 0>
+		inline void Draw16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip,
+			const std::uint16_t* xlat, std::uint16_t mask = 0, DepthRow z = {}, AlphaRow alpha = {})
+		{
+			constexpr bool rle = Input == Encoding::RLE;
+			constexpr bool useZ = Z != Depth::None;
+			constexpr bool useAlpha = Mode == Color::Alpha || Mode == Color::TintedAlpha;
+
+			if (length <= 0)
+				return;
+
+			if constexpr (rle)
+			{
+				if (leadskip > 0)
+				{
+					const int extra = RleSkipLeading(src, leadskip);
+
+					if (extra >= length)
+						return;
+
+					dst += extra;
+					length -= extra;
+
+					if constexpr (useZ)
+						z.buffer.Advance(extra);
+
+					if constexpr (useAlpha)
+						alpha.buffer.Advance(extra);
+				}
+			}
+			else if constexpr (useZ)
+			{
+				if (z.minimum >= 65535)
+					return;
+			}
+
+			auto paint = [&](unsigned char v, int i)
+			{
+				int depth = z.minimum;
+
+				if constexpr (useZ)
+				{
+					if constexpr (rle)
+						depth -= int(z.shape[i]);
+
+					if (depth >= int(z.buffer.ptr[i]))
+						return;
+				}
+
+				if constexpr (Mode == Color::Darken)
+				{
+					dst[i] = static_cast<std::uint16_t>((dst[i] >> 1) & mask);
+				}
+				else
+				{
+					unsigned index = v;
+
+					if constexpr (useAlpha)
+						index |= alpha.lut[alpha.buffer.ptr[i]];
+
+					auto color = xlat[index];
+
+					if constexpr (Mode == Color::TintedAlpha)
+						color |= alpha.tint;
+
+					if constexpr (Pct != 0)
+						color = Lucent<Pct>(dst[i], color, mask);
+
+					dst[i] = color;
+				}
+
+				if constexpr (Z == Depth::Write)
+					z.buffer.ptr[i] = static_cast<std::uint16_t>(depth);
+			};
+
+			bool fits = true;
+
+			if constexpr (useZ)
+				fits = fits && z.buffer.Fits(length);
+
+			if constexpr (useAlpha)
+				fits = fits && alpha.buffer.Fits(length);
+
+			if (!fits)
+			{
+				while (length > 0)
+				{
+					const unsigned char v = *src++;
+					const int run = rle && !v ? *src++ : 1;
+
+					if (v || Input == Encoding::Plain)
+						paint(v, 0);
+
+					if (run >= length)
+						break;
+
+					length -= run;
+					dst += run;
+
+					if constexpr (useZ)
+						z.buffer.Advance(run);
+
+					if constexpr (useZ && rle)
+						z.shape += run;
+
+					if constexpr (useAlpha)
+						alpha.buffer.Advance(run);
+				}
+
+				return;
+			}
+
+			const bool vectorZ = !useZ || !rle || (z.minimum >= 128 && z.minimum <= 65407);
+			const __m128i zero = _mm_setzero_si128();
+			const __m128i full = _mm_set1_epi16(-1);
+			const __m128i sign = _mm_set1_epi16(static_cast<short>(0x8000));
+			const __m128i zmin = _mm_set1_epi16(static_cast<short>(z.minimum));
+			const __m128i mask8 = _mm_set1_epi16(static_cast<short>(mask));
+
+			for (int i = 0; i < length;)
+			{
+				if (length - i >= 8 && vectorZ && (!rle || RleOpaque8(src)))
+				{
+					const auto* block = src;
+					src += 8;
+					__m128i pass = full;
+
+					if constexpr (Input == Encoding::Transparent)
+					{
+						const __m128i v = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(block));
+						const __m128i empty = _mm_cmpeq_epi8(v, zero);
+
+						if (_mm_movemask_epi8(empty) == 0xFFFF)
+						{
+							i += 8;
+							continue;
+						}
+
+						pass = _mm_andnot_si128(_mm_unpacklo_epi8(empty, empty), full);
+					}
+
+					if constexpr (useZ)
+					{
+						auto* zb = reinterpret_cast<__m128i*>(z.buffer.ptr + i);
+						__m128i depth = zmin;
+
+						if constexpr (rle)
+							depth = ShapeDepth8(z.shape + i, zmin);
+
+						const __m128i old = _mm_loadu_si128(zb);
+
+						bool compareCloser = true;
+
+						if constexpr (!rle)
+							compareCloser = z.minimum >= 0;
+
+						if (compareCloser)
+						{
+							const __m128i closer = _mm_cmpgt_epi16(
+								_mm_xor_si128(old, sign), _mm_xor_si128(depth, sign));
+							pass = _mm_and_si128(pass, closer);
+						}
+
+						if constexpr (Z == Depth::Write)
+							_mm_storeu_si128(zb, Select8(pass, depth, old));
+					}
+
+					auto row = alpha;
+
+					if constexpr (useAlpha)
+						row.buffer.ptr += i;
+
+					Paint8<Mode, Pct>(dst + i, block, pass, xlat, mask8, row);
+					i += 8;
+				}
+				else
+				{
+					const unsigned char v = *src++;
+
+					if constexpr (rle)
+					{
+						if (!v)
+						{
+							const int run = *src++;
+
+							if (run >= length - i)
+								break;
+
+							i += run;
+							continue;
+						}
+					}
+
+					if (v || Input == Encoding::Plain)
+						paint(v, i);
+
+					++i;
+				}
+			}
+		}
+	}
+
+	using BlitDetail::Draw16;
+	using BlitDetail::Encoding;
+	using BlitDetail::Color;
+	using BlitDetail::Depth;
+	using BlitDetail::DepthRow;
+	using BlitDetail::AlphaRow;
+
+	inline const std::uint16_t* RetailAlphaRow(const std::uint16_t* alphaBase, int alphaLevel)
+	{
+		int lvl = alphaLevel <= 0 ? 0 : ((alphaLevel * 261) >> 11);
+		if (lvl > 254)
+			lvl = 254;
+
+		return alphaBase + static_cast<std::size_t>(lvl) * 256u;
+	}
+
+	inline int RleSkipLeading(const unsigned char*& sptr, int count)
+	{
+		while (count > 0)
+		{
+			const unsigned char v = *sptr++;
+
+			if (v == 0)
+				count -= *sptr++;
+			else
+				--count;
+		}
+
+		return -count;
+	}
+
+	inline std::uint16_t* WrapBlit16(std::uint16_t* p, std::uintptr_t endAddr, std::size_t byteSize)
+	{
+		if (reinterpret_cast<std::uintptr_t>(p) >= endAddr)
+			p = reinterpret_cast<std::uint16_t*>(reinterpret_cast<std::uintptr_t>(p) - byteSize);
+
+		return p;
+	}
+
+	inline void FastBlitPlainXlat16(std::uint16_t* dst, const unsigned char* src, int length, const std::uint16_t* xlat)
+	{
+		Draw16<Encoding::Plain, Color::Translate>(dst, src, length, 0, xlat);
+	}
+
+	inline void FastBlitTransXlat16(std::uint16_t* dst, const unsigned char* src, int length, const std::uint16_t* xlat)
+	{
+		Draw16<Encoding::Transparent, Color::Translate>(dst, src, length, 0, xlat);
+	}
+
+	inline void FastBlitTransDarken16(std::uint16_t* dst, const unsigned char* src, int length, std::uint16_t mask)
+	{
+		Draw16<Encoding::Transparent, Color::Darken>(dst, src, length, 0, nullptr, mask);
+	}
+
+	inline void FastBlitTransXlatZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize, const std::uint16_t* xlat)
+	{
+		Draw16<Encoding::Transparent, Color::Translate, Depth::Read>(
+			dst, src, length, 0, xlat, 0, { zMin, { zb, zEnd, zSize } });
+	}
+
+	inline void FastBlitTransDarkenZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize, std::uint16_t mask)
+	{
+		Draw16<Encoding::Transparent, Color::Darken, Depth::Read>(
+			dst, src, length, 0, nullptr, mask, { zMin, { zb, zEnd, zSize } });
+	}
+
+	inline void FastBlitTransXlatAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
+		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
+	{
+		const DepthRow z{ zMin, { zb, zEnd, zSize } };
+		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
+
+		if (tint)
+			Draw16<Encoding::Transparent, Color::TintedAlpha, Depth::Read>(dst, src, length, 0, xlat, 0, z, alpha);
+		else
+			Draw16<Encoding::Transparent, Color::Alpha, Depth::Read>(dst, src, length, 0, xlat, 0, z, alpha);
+	}
+
+	inline void FastBlitTransXlatAlphaZReadWrite16(std::uint16_t* dst, const unsigned char* src, int length,
+		int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
+		const std::uint16_t* xlat, const std::uint16_t* aLUT)
+	{
+		Draw16<Encoding::Transparent, Color::Alpha, Depth::Write>(
+			dst, src, length, 0, xlat, 0, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT });
+	}
+
+	template <int Pct>
+	inline void FastBlitTransLucentAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
+		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask)
+	{
+		Draw16<Encoding::Transparent, Color::Alpha, Depth::Read, Pct>(
+			dst, src, length, 0, xlat, mask, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT });
+	}
+
+	inline void FastRLEBlitTransXlat16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, const std::uint16_t* xlat)
+	{
+		Draw16<Encoding::RLE, Color::Translate>(dst, src, length, leadskip, xlat);
+	}
+
+	inline void FastRLEBlitTransDarken16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, std::uint16_t mask)
+	{
+		Draw16<Encoding::RLE, Color::Darken>(dst, src, length, leadskip, nullptr, mask);
+	}
+
+	template <int Pct>
+	inline void FastRLEBlitTransLucent16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, const std::uint16_t* xlat, std::uint16_t mask)
+	{
+		Draw16<Encoding::RLE, Color::Translate, Depth::None, Pct>(dst, src, length, leadskip, xlat, mask);
+	}
+
+	inline void FastRLEBlitTransXlatZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
+		const signed char* zs, const std::uint16_t* xlat)
+	{
+		Draw16<Encoding::RLE, Color::Translate, Depth::Read>(
+			dst, src, length, leadskip, xlat, 0, { zMin, { zb, zEnd, zSize }, zs });
+	}
+
+	inline void FastRLEBlitTransDarkenZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
+		const signed char* zs, std::uint16_t mask)
+	{
+		Draw16<Encoding::RLE, Color::Darken, Depth::Read>(
+			dst, src, length, leadskip, nullptr, mask, { zMin, { zb, zEnd, zSize }, zs });
+	}
+
+	template <int Pct>
+	inline void FastRLEBlitTransLucentZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
+		const signed char* zs, const std::uint16_t* xlat, std::uint16_t mask)
+	{
+		Draw16<Encoding::RLE, Color::Translate, Depth::Read, Pct>(
+			dst, src, length, leadskip, xlat, mask, { zMin, { zb, zEnd, zSize }, zs });
+	}
+
+	inline void FastRLEBlitTransXlatAlpha16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, std::uint16_t* ab, std::uintptr_t aEnd, std::size_t aSize,
+		const std::uint16_t* xlat, const std::uint16_t* aLUT)
+	{
+		Draw16<Encoding::RLE, Color::Alpha>(dst, src, length, leadskip, xlat, 0, {}, { { ab, aEnd, aSize }, aLUT });
+	}
+
+	template <int Pct>
+	inline void FastRLEBlitTransLucentAlpha16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, std::uint16_t* ab, std::uintptr_t aEnd, std::size_t aSize,
+		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask)
+	{
+		Draw16<Encoding::RLE, Color::Alpha, Depth::None, Pct>(
+			dst, src, length, leadskip, xlat, mask, {}, { { ab, aEnd, aSize }, aLUT });
+	}
+
+	inline void FastRLEBlitTransXlatAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
+		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
+	{
+		const DepthRow z{ zMin, { zb, zEnd, zSize }, zs };
+		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
+
+		if (tint)
+			Draw16<Encoding::RLE, Color::TintedAlpha, Depth::Read>(dst, src, length, leadskip, xlat, 0, z, alpha);
+		else
+			Draw16<Encoding::RLE, Color::Alpha, Depth::Read>(dst, src, length, leadskip, xlat, 0, z, alpha);
+	}
+
+	inline void FastRLEBlitTransXlatAlphaZReadWrite16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
+		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
+	{
+		const DepthRow z{ zMin, { zb, zEnd, zSize }, zs };
+		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
+
+		if (tint)
+			Draw16<Encoding::RLE, Color::TintedAlpha, Depth::Write>(dst, src, length, leadskip, xlat, 0, z, alpha);
+		else
+			Draw16<Encoding::RLE, Color::Alpha, Depth::Write>(dst, src, length, leadskip, xlat, 0, z, alpha);
+	}
+
+	template <int Pct>
+	inline void FastRLEBlitTransLucentAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
+		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask)
+	{
+		Draw16<Encoding::RLE, Color::Alpha, Depth::Read, Pct>(
+			dst, src, length, leadskip, xlat, mask,
+			{ zMin, { zb, zEnd, zSize }, zs }, { { ab, aEnd, aSize }, aLUT });
+	}
+
+	enum class BlitOp : std::uint8_t
+	{
+		BitPlainXlat, BitTransXlat, BitTransDarken, BitTransXlatZRead, BitTransDarkenZRead,
+		BitTransXlatAlphaZRead, BitTransXlatAlphaZReadWrite, BitTransLucent75AlphaZRead,
+		BitTransLucent50AlphaZRead, BitTransLucent25AlphaZRead,
+		RleTransXlat, RleTransDarken, RleTransLucent75, RleTransLucent50, RleTransLucent25,
+		RleTransXlatZRead, RleTransDarkenZRead, RleTransLucent75ZRead, RleTransLucent50ZRead,
+		RleTransLucent25ZRead, RleTransXlatAlpha, RleTransLucent75Alpha, RleTransLucent50Alpha,
+		RleTransLucent25Alpha, RleTransXlatAlphaZRead, RleTransXlatAlphaZReadWrite,
+		RleTransLucent75AlphaZRead, RleTransLucent50AlphaZRead, RleTransLucent25AlphaZRead
+	};
+
+	struct BlitCmd
+	{
+		BlitOp op{};
+		int y0 = 0, height = 0, width = 0, leadskip = 0;
+		unsigned char* dbuffer = nullptr;
+		int dstride = 0;
+		const unsigned char* sbuffer = nullptr;
+		int sstride = 0;
+		const std::uint16_t* xlat = nullptr, *aLUT = nullptr;
+		std::uint16_t mask = 0, tint = 0;
+		bool use_z = false, use_alpha = false, shaped = false;
+		std::uint16_t* zb = nullptr, *ab = nullptr;
+		std::uintptr_t z_end = 0, a_end = 0;
+		std::size_t z_size = 0, a_size = 0;
+		int z_pitch = 0, a_pitch = 0;
+		const signed char* zs = nullptr;
+		int z_shapew = 0;
+		int current_z = 0, z_frac = 0, z_den = 0, z_num = 0, z_inc = 0;
+	};
+
+	inline bool LoadBlitDepth(BlitCmd& cmd, REGISTERS* r, bool rle)
+	{
+		const Address zinst = Read<Address>(0x00887644);
+
+		if (!zinst)
+			return false;
+
+		const Address stack = r->ESP();
+		cmd.zb = Read<std::uint16_t*>(stack, rle ? 0x14 : 0x18);
+		cmd.z_end = Read<Address>(zinst, 0x1C);
+		cmd.z_size = Read<std::size_t>(zinst, 0x20);
+
+		if (!cmd.zb || !cmd.z_end || !cmd.z_size)
+			return false;
+
+		cmd.z_pitch = Read<int>(stack, rle ? 0x2C : 0x20);
+		cmd.current_z = static_cast<int>(rle ? r->ESI() : r->EBP());
+
+		if (rle)
+		{
+			cmd.zs = Read<const signed char*>(stack, 0x10);
+
+			if (!cmd.zs)
+				return false;
+
+			cmd.shaped = Read<Address>(stack, 0xA4) != 0;
+
+			if (cmd.shaped)
+			{
+				cmd.z_shapew = Read<int>(stack, 0x30);
+				return true;
+			}
+		}
+
+		const Address grad = Read<Address>(stack, rle ? 0x38 : 0x78);
+
+		if (!grad)
+			return false;
+
+		cmd.z_frac = Read<int>(stack, rle ? 0x8C : 0x1C);
+		cmd.z_den = Read<int>(stack, rle ? 0x20 : 0x28);
+		cmd.z_num = Read<int>(stack, rle ? 0x24 : 0x2C);
+		cmd.z_inc = Read<int>(grad, 0x10);
+		return true;
+	}
+
+	inline bool LoadBlitAlpha(BlitCmd& cmd, Address stack, Address blitter, bool rle)
+	{
+		const Address ainst = Read<Address>(0x0087E8A4);
+		const std::uint16_t* abase = Read<const std::uint16_t*>(blitter, 8);
+		cmd.ab = Read<std::uint16_t*>(stack, rle ? 0x18 : 0x10);
+
+		if (!ainst || !abase || !cmd.ab)
+			return false;
+
+		cmd.a_end = Read<Address>(ainst, 0x1C);
+		cmd.a_size = Read<std::size_t>(ainst, 0x20);
+
+		if (!cmd.a_end || !cmd.a_size)
+			return false;
+
+		cmd.a_pitch = Read<int>(stack, rle ? 0x34 : 0x24);
+		cmd.aLUT = RetailAlphaRow(abase, Read<int>(stack, rle ? 0x9C : 0x7C));
+		return true;
+	}
+
+	inline std::uint16_t* NextBlitRow(std::uint16_t* ptr, int pitch, std::uintptr_t end, std::size_t size)
+	{
+		const auto next = reinterpret_cast<std::uintptr_t>(ptr) + static_cast<std::size_t>(pitch) * sizeof(*ptr);
+		return WrapBlit16(reinterpret_cast<std::uint16_t*>(next), end, size);
+	}
+
+	inline void AdvanceBlitCmd(BlitCmd& c)
+	{
+		c.dbuffer += c.dstride;
+
+		if (c.op >= BlitOp::RleTransXlat)
+		{
+			std::uint16_t bytes;
+			std::memcpy(&bytes, c.sbuffer, sizeof(bytes));
+			c.sbuffer += bytes;
+		}
+		else
+		{
+			c.sbuffer += c.sstride;
+		}
+
+		if (c.use_z)
+		{
+			c.zb = NextBlitRow(c.zb, c.z_pitch, c.z_end, c.z_size);
+
+			if (c.shaped)
+			{
+				c.zs += c.z_shapew;
+			}
+			else
+			{
+				c.z_frac += c.z_den;
+
+				if (c.z_frac >= c.z_num)
+				{
+					c.current_z += c.z_inc;
+					c.z_frac -= c.z_num;
+				}
+			}
+		}
+
+		if (c.use_alpha)
+			c.ab = NextBlitRow(c.ab, c.a_pitch, c.a_end, c.a_size);
+	}
+
+	inline void ExecuteBlitCmd(const BlitCmd& cmd)
+	{
+		BlitCmd c = cmd;
+		const int n = c.width, skip = c.leadskip;
+		const std::uint16_t* xlat = c.xlat;
+
+		auto rows = [&](auto draw)
+		{
+			const int header = c.op >= BlitOp::RleTransXlat ? 2 : 0;
+
+			for (int y = 0;;)
+			{
+				draw(reinterpret_cast<std::uint16_t*>(c.dbuffer), c.sbuffer + header);
+
+				if (++y == c.height)
+					break;
+
+				AdvanceBlitCmd(c);
+			}
+		};
+
+		auto bitLucent = [&]<int Pct>()
+		{
+			rows([&](auto* d, auto* s)
+			{
+				FastBlitTransLucentAlphaZRead16<Pct>(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
+					c.a_end, c.a_size, xlat, c.aLUT, c.mask);
+			});
+		};
+
+		auto rleLucent = [&]<int Pct, bool Z, bool Alpha>()
+		{
+			rows([&](auto* d, auto* s)
+			{
+				if constexpr (Z && Alpha)
+				{
+					FastRLEBlitTransLucentAlphaZRead16<Pct>(d, s, n, skip, c.current_z, c.zb, c.ab,
+						c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.mask);
+				}
+				else if constexpr (Z)
+				{
+					FastRLEBlitTransLucentZRead16<Pct>(d, s, n, skip, c.current_z, c.zb, c.z_end,
+						c.z_size, c.zs, xlat, c.mask);
+				}
+				else if constexpr (Alpha)
+				{
+					FastRLEBlitTransLucentAlpha16<Pct>(d, s, n, skip, c.ab, c.a_end, c.a_size, xlat, c.aLUT, c.mask);
+				}
+				else
+				{
+					FastRLEBlitTransLucent16<Pct>(d, s, n, skip, xlat, c.mask);
+				}
+			});
+		};
+
+		switch (c.op)
+		{
+		case BlitOp::BitPlainXlat:
+			return rows([&](auto* d, auto* s) { FastBlitPlainXlat16(d, s, n, xlat); });
+		case BlitOp::BitTransXlat:
+			return rows([&](auto* d, auto* s) { FastBlitTransXlat16(d, s, n, xlat); });
+		case BlitOp::BitTransDarken:
+			return rows([&](auto* d, auto* s) { FastBlitTransDarken16(d, s, n, c.mask); });
+		case BlitOp::BitTransXlatZRead:
+			return rows([&](auto* d, auto* s)
+			{
+				FastBlitTransXlatZRead16(d, s, n, c.current_z, c.zb, c.z_end, c.z_size, xlat);
+			});
+		case BlitOp::BitTransDarkenZRead:
+			return rows([&](auto* d, auto* s)
+			{
+				FastBlitTransDarkenZRead16(d, s, n, c.current_z, c.zb, c.z_end, c.z_size, c.mask);
+			});
+		case BlitOp::BitTransXlatAlphaZRead:
+			return rows([&](auto* d, auto* s)
+			{
+				FastBlitTransXlatAlphaZRead16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
+					c.a_end, c.a_size, xlat, c.aLUT, c.tint);
+			});
+		case BlitOp::BitTransXlatAlphaZReadWrite:
+			return rows([&](auto* d, auto* s)
+			{
+				FastBlitTransXlatAlphaZReadWrite16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
+					c.a_end, c.a_size, xlat, c.aLUT);
+			});
+		case BlitOp::BitTransLucent75AlphaZRead: return bitLucent.template operator()<75>();
+		case BlitOp::BitTransLucent50AlphaZRead: return bitLucent.template operator()<50>();
+		case BlitOp::BitTransLucent25AlphaZRead: return bitLucent.template operator()<25>();
+		case BlitOp::RleTransXlat:
+			return rows([&](auto* d, auto* s) { FastRLEBlitTransXlat16(d, s, n, skip, xlat); });
+		case BlitOp::RleTransDarken:
+			return rows([&](auto* d, auto* s) { FastRLEBlitTransDarken16(d, s, n, skip, c.mask); });
+		case BlitOp::RleTransLucent75: return rleLucent.template operator()<75, false, false>();
+		case BlitOp::RleTransLucent50: return rleLucent.template operator()<50, false, false>();
+		case BlitOp::RleTransLucent25: return rleLucent.template operator()<25, false, false>();
+		case BlitOp::RleTransXlatZRead:
+			return rows([&](auto* d, auto* s)
+			{
+				FastRLEBlitTransXlatZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end, c.z_size, c.zs, xlat);
+			});
+		case BlitOp::RleTransDarkenZRead:
+			return rows([&](auto* d, auto* s)
+			{
+				FastRLEBlitTransDarkenZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end, c.z_size, c.zs, c.mask);
+			});
+		case BlitOp::RleTransLucent75ZRead: return rleLucent.template operator()<75, true, false>();
+		case BlitOp::RleTransLucent50ZRead: return rleLucent.template operator()<50, true, false>();
+		case BlitOp::RleTransLucent25ZRead: return rleLucent.template operator()<25, true, false>();
+		case BlitOp::RleTransXlatAlpha:
+			return rows([&](auto* d, auto* s)
+			{
+				FastRLEBlitTransXlatAlpha16(d, s, n, skip, c.ab, c.a_end, c.a_size, xlat, c.aLUT);
+			});
+		case BlitOp::RleTransLucent75Alpha: return rleLucent.template operator()<75, false, true>();
+		case BlitOp::RleTransLucent50Alpha: return rleLucent.template operator()<50, false, true>();
+		case BlitOp::RleTransLucent25Alpha: return rleLucent.template operator()<25, false, true>();
+		case BlitOp::RleTransXlatAlphaZRead:
+			return rows([&](auto* d, auto* s)
+			{
+				FastRLEBlitTransXlatAlphaZRead16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
+					c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.tint);
+			});
+		case BlitOp::RleTransXlatAlphaZReadWrite:
+			return rows([&](auto* d, auto* s)
+			{
+				FastRLEBlitTransXlatAlphaZReadWrite16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
+					c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.tint);
+			});
+		case BlitOp::RleTransLucent75AlphaZRead: return rleLucent.template operator()<75, true, true>();
+		case BlitOp::RleTransLucent50AlphaZRead: return rleLucent.template operator()<50, true, true>();
+		case BlitOp::RleTransLucent25AlphaZRead: return rleLucent.template operator()<25, true, true>();
+		}
+	}
+
+	enum BlitFlags : unsigned
+	{
+		BlitZ = 1, BlitAlpha = 2, BlitDarken = 4, BlitLucent = 8, BlitTint = 16
+	};
+
+	template <bool Rle>
+	struct BlitRows16
+	{
+		REGISTERS* regs;
+		Address blitter;
+		int height;
+		unsigned char* dbuffer;
+
+		unsigned Run(BlitOp op, unsigned flags = 0) const
+		{
+			constexpr unsigned done = Rle ? 0x00437EE0u : 0x0043797Au;
+			const Address stack = regs->ESP();
+			BlitCmd cmd;
+			cmd.op = op;
+			cmd.height = height;
+			cmd.width = Read<int>(stack, Rle ? 0x74 : 0x54);
+			cmd.dbuffer = dbuffer;
+			cmd.sbuffer = Rle
+				? reinterpret_cast<const unsigned char*>(regs->EDI())
+				: Read<const unsigned char*>(stack, 0x60);
+
+			if (cmd.width <= 0 || !cmd.dbuffer || !cmd.sbuffer)
+				return 0;
+
+			cmd.dstride = Read<int>(stack, Rle ? 0x94 : 0x68);
+
+			if constexpr (Rle)
+				cmd.leadskip = Read<int>(stack, 0x98);
+			else
+				cmd.sstride = Read<int>(stack, 0x74);
+
+			cmd.use_z = (flags & BlitZ) != 0;
+			cmd.use_alpha = (flags & BlitAlpha) != 0;
+
+			if (flags & BlitDarken)
+			{
+				cmd.mask = Read<std::uint16_t>(blitter, 4);
+			}
+			else
+			{
+				cmd.xlat = Read<const std::uint16_t*>(blitter, 4);
+
+				if (!cmd.xlat)
+					return 0;
+
+				if (flags & BlitLucent)
+					cmd.mask = Read<std::uint16_t>(blitter, cmd.use_alpha ? 0x0C : 8);
+
+				if (flags & BlitTint)
+					cmd.tint = Read<std::uint16_t>(stack, Rle ? 0xB0 : 0x80);
+			}
+
+			if (cmd.use_z && !LoadBlitDepth(cmd, regs, Rle))
+				return 0;
+
+			if (cmd.use_alpha && !LoadBlitAlpha(cmd, stack, blitter, Rle))
+				return 0;
+
+			ExecuteBlitCmd(cmd);
+			return done;
+		}
+	};
+
+	DEFINE_HOOK(0x437878, Surface_BitBlitFast, 0x7)
+	{
+		if (!R->ESP())
+			return 0;
+
+		unsigned char* dbuffer = Read<unsigned char*>(R->ESP(), 0x14);
+		const int height = static_cast<int>(R->ESI());
+
+		if (height <= 0)
+			return 0x0043797Au;
+
+		const Address blitter = Read<Address>(R->ESP(), 0x70);
+
+		if (!blitter || !Read<Address>(blitter))
+			return 0;
+
+		const BlitRows16<false> rows{ R, blitter, height, dbuffer };
+
+		switch (Method<Address>(blitter, 4))
+		{
+		case 0x4912B0u: return rows.Run(BlitOp::BitTransXlat);
+		case 0x4924C0u: return rows.Run(BlitOp::BitPlainXlat);
+		case 0x492670u: return rows.Run(BlitOp::BitTransDarken, BlitDarken);
+		case 0x492B00u: return rows.Run(BlitOp::BitTransXlatZRead, BlitZ);
+		case 0x492D20u: return rows.Run(BlitOp::BitTransDarkenZRead, BlitZ | BlitDarken);
+		case 0x494B60u: return rows.Run(BlitOp::BitTransXlatAlphaZRead, BlitZ | BlitAlpha | BlitTint);
+		case 0x4958D0u: return rows.Run(BlitOp::BitTransXlatAlphaZReadWrite, BlitZ | BlitAlpha);
+		case 0x494F20u: return rows.Run(BlitOp::BitTransLucent75AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
+		case 0x4950C0u: return rows.Run(BlitOp::BitTransLucent50AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
+		case 0x495250u: return rows.Run(BlitOp::BitTransLucent25AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
+		default: return 0;
+		}
+	}
+
+	DEFINE_HOOK(0x437D8F, Surface_RleBlitFast, 0x7)
+	{
+		if (!R->ESP())
+			return 0;
+
+		unsigned char* dbuffer = Read<unsigned char*>(R->ESP(), 0x88);
+		const int height = static_cast<int>(R->EAX());
+
+		if (height <= 0)
+			return 0x00437EE0u;
+
+		const Address blitter = Read<Address>(R->ESP(), 0x90);
+
+		if (!blitter || !Read<Address>(blitter))
+			return 0;
+
+		const BlitRows16<true> rows{ R, blitter, height, dbuffer };
+
+		switch (Method<Address>(blitter, 4))
+		{
+		case 0x4960A0u: return rows.Run(BlitOp::RleTransXlat);
+		case 0x496250u: return rows.Run(BlitOp::RleTransDarken, BlitDarken);
+		case 0x496310u: return rows.Run(BlitOp::RleTransLucent75, BlitLucent);
+		case 0x4963F0u: return rows.Run(BlitOp::RleTransLucent50, BlitLucent);
+		case 0x4964D0u: return rows.Run(BlitOp::RleTransLucent25, BlitLucent);
+		case 0x4965B0u: return rows.Run(BlitOp::RleTransXlatZRead, BlitZ);
+		case 0x496820u: return rows.Run(BlitOp::RleTransDarkenZRead, BlitZ | BlitDarken);
+		case 0x496930u: return rows.Run(BlitOp::RleTransLucent75ZRead, BlitZ | BlitLucent);
+		case 0x496A80u: return rows.Run(BlitOp::RleTransLucent50ZRead, BlitZ | BlitLucent);
+		case 0x496BC0u: return rows.Run(BlitOp::RleTransLucent25ZRead, BlitZ | BlitLucent);
+		case 0x4978C0u: return rows.Run(BlitOp::RleTransXlatAlpha, BlitAlpha);
+		case 0x497B80u: return rows.Run(BlitOp::RleTransLucent75Alpha, BlitAlpha | BlitLucent);
+		case 0x497CF0u: return rows.Run(BlitOp::RleTransLucent50Alpha, BlitAlpha | BlitLucent);
+		case 0x497E60u: return rows.Run(BlitOp::RleTransLucent25Alpha, BlitAlpha | BlitLucent);
+		case 0x497FD0u: return rows.Run(BlitOp::RleTransXlatAlphaZRead, BlitZ | BlitAlpha | BlitTint);
+		case 0x4990E0u: return rows.Run(BlitOp::RleTransXlatAlphaZReadWrite, BlitZ | BlitAlpha | BlitTint);
+		case 0x4984D0u: return rows.Run(BlitOp::RleTransLucent75AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
+		case 0x4986D0u: return rows.Run(BlitOp::RleTransLucent50AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
+		case 0x4988C0u: return rows.Run(BlitOp::RleTransLucent25AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
+		default: return 0;
+		}
+	}
+
+	struct GroundFrameEntry
+	{
+		int Index;
+		Address Object;
+		int X;
+		int Y;
+		std::uint8_t Owner;
+		std::uint8_t Rtti;
+		std::uint8_t Flags;
+	};
+
+	std::uint8_t GroundRTTI(Address object)
+	{
+		switch (Read<Address>(object))
+		{
+		case 0x7F5C70: return 1;
+		case 0x7E22A4: return 2;
+		case 0x7E3EBC: return 6;
+		case 0x7EB058: return 15;
+		default: return 0;
+		}
+	}
+
+	bool InvisibleBuilding(Address object, std::uint8_t rtti)
+	{
+		if (rtti != 6)
+			return false;
+
+		const Address btype = Read<Address>(object, 0x520);
+		return btype && Read<unsigned char>(btype, 0x1701) != 0;
+	}
+
+	GroundFrameEntry ReadGroundFrameEntry(Address vec, int index)
+	{
+		const Address object = Read<Address>(vec, static_cast<unsigned>(index) * 4u);
+		const GroundFrameEntry invalid{ index, object, 0, 0, 32, 0, 0 };
+
+		if (!object || !RetailTechnoTable(object) || Method<Address>(object, 0x3C) != 0x6F9DC0)
+			return invalid;
+
+		if (Read<int>(object, 0x94) != 2 || Read<unsigned char>(object, 0x81) != 0
+			|| Read<int>(object, 0x6C) <= 0 || Read<unsigned char>(object, 0x3D5) == 0)
+		{
+			return { -1, object, 0, 0, 0, 0, 0 };
+		}
+
+		const std::uint8_t rtti = GroundRTTI(object);
+
+		if (InvisibleBuilding(object, rtti))
+			return { -1, object, 0, 0, 0, 0, 0 };
+
+		const Address house = Read<Address>(object, 0x21C);
+
+		if (!house)
+			return invalid;
+
+		const int owner = Read<int>(house, 0x30);
+
+		if (static_cast<unsigned>(owner) >= 32u)
+			return invalid;
+
+		std::uint8_t flags = Read<unsigned char>(object, 0x8C) ? 1u : 0u;
+
+		if (Read<unsigned char>(object, 0x41A) || Read<unsigned char>(object, 0x41B))
+			flags |= 2u;
+
+		return {
+			index, object, Read<int>(object, 0x9C), Read<int>(object, 0xA0),
+			static_cast<std::uint8_t>(owner), rtti, flags
+		};
+	}
+
+	class GroundFrameCache
+	{
+		int CachedFrame = -1;
+		int CachedCount = -1;
+		Address CachedVec = 0;
+		Address CachedFirst = 0;
+		Address CachedMid = 0;
+		Address CachedLast = 0;
+		bool Valid = false;
+		GroundFrameEntry* Scratch = nullptr;
+		int ScratchCapacity = 0;
+		std::uint64_t TileMask[32][16]{};
+
+	public:
+		~GroundFrameCache()
+		{
+			if (Scratch)
+				std::free(Scratch);
+		}
+
+		bool Matches(int frame, int count, Address vec, Address first, Address mid, Address last) const
+		{
+			return Valid && CachedFrame == frame && CachedCount == count && CachedVec == vec
+				&& CachedFirst == first && CachedMid == mid && CachedLast == last;
+		}
+
+		void Invalidate()
+		{
+			Valid = false;
+		}
+
+		const GroundFrameEntry* EntryAt(int index) const
+		{
+			if (!Valid || index < 0 || index >= CachedCount)
+				return nullptr;
+
+			const GroundFrameEntry& entry = Scratch[index];
+			return entry.Index == index ? &entry : nullptr;
+		}
+
+		bool Build(int frame, int count, Address vec, Address first, Address mid, Address last)
+		{
+			Invalidate();
+
+			if (count < 0)
+				return false;
+
+			if (count > ScratchCapacity)
+			{
+				GroundFrameEntry* scratch = static_cast<GroundFrameEntry*>(
+					std::realloc(Scratch, static_cast<std::size_t>(count) * sizeof(GroundFrameEntry)));
+
+				if (!scratch)
+					return false;
+
+				Scratch = scratch;
+				ScratchCapacity = count;
+			}
+
+			for (int i = 0; i < count; ++i)
+			{
+				const GroundFrameEntry entry = ReadGroundFrameEntry(vec, i);
+
+				if (entry.Index < 0)
+					Scratch[i].Index = -1;
+				else if (entry.Owner >= 32)
+					return false;
+				else
+					Scratch[i] = entry;
+			}
+
+			std::memset(TileMask, 0, sizeof(TileMask));
+
+			for (int i = 0; i < count; ++i)
+			{
+				if (Scratch[i].Index < 0)
+					continue;
+
+				const GroundFrameEntry& entry = Scratch[i];
+				int tx = entry.X >> 11;
+				int ty = entry.Y >> 11;
+				tx = tx < 0 ? 0 : (tx > 31 ? 31 : tx);
+				ty = ty < 0 ? 0 : (ty > 31 ? 31 : ty);
+				const int bit = (ty << 5) | tx;
+				TileMask[entry.Owner][bit >> 6] |= (std::uint64_t(1) << (bit & 63));
+			}
+
+			CachedFrame = frame;
+			CachedCount = count;
+			CachedVec = vec;
+			CachedFirst = first;
+			CachedMid = mid;
+			CachedLast = last;
+			Valid = true;
+			return true;
+		}
+
+		bool HasAnyInCellBox(std::uint32_t ownerMask, int cx, int cy, int padRadius) const
+		{
+			if (!Valid || !ownerMask || padRadius < 0)
+				return false;
+
+			int tx0 = (cx - padRadius) >> 3;
+			int tx1 = (cx + padRadius) >> 3;
+			int ty0 = (cy - padRadius) >> 3;
+			int ty1 = (cy + padRadius) >> 3;
+
+			tx0 = tx0 < 0 ? 0 : (tx0 > 31 ? 31 : tx0);
+			tx1 = tx1 < 0 ? 0 : (tx1 > 31 ? 31 : tx1);
+			ty0 = ty0 < 0 ? 0 : (ty0 > 31 ? 31 : ty0);
+			ty1 = ty1 < 0 ? 0 : (ty1 > 31 ? 31 : ty1);
+
+			const std::uint64_t rowMask = ((std::uint64_t(1) << (tx1 - tx0 + 1)) - 1) << tx0;
+
+			for (; ownerMask; ownerMask &= ownerMask - 1)
+			{
+				const int owner = FastCtz32(ownerMask);
+				const auto* tiles = TileMask[owner];
+
+				for (int ty = ty0; ty <= ty1; ++ty)
+				{
+					if (tiles[ty >> 1] & (rowMask << ((ty & 1) * 32)))
+						return true;
+				}
+			}
+
+			return false;
+		}
+
+		template <class Visit>
+		int VisitHousesOrdered(std::uint32_t ownerMask, Visit visit) const
+		{
+			if (!Valid)
+				return -1;
+
+			for (int i = 0; i < CachedCount; ++i)
+			{
+				const GroundFrameEntry& entry = Scratch[i];
+
+				if (entry.Index < 0)
+					continue;
+
+				if ((ownerMask & (std::uint32_t(1) << entry.Owner)) == 0)
+					continue;
+
+				if (!visit(entry))
+					return entry.Index + 1;
+			}
+
+			return CachedCount;
+		}
+	};
+
+	static GroundFrameCache GroundCache;
+	static bool GroundScanBusy = false;
+
+	constexpr Address GroundTechnosAddress = 0x00A8EC78;
+
+	struct GroundRelations
+	{
+		std::uint32_t Allied = 0;
+		std::uint32_t Permitted = 0;
+	};
+
+	struct GroundScan
+	{
+		Address Attacker;
+		Address Stack;
+		Address AttackerTclass;
+		int Method;
+		int Mask;
+		int Zone;
+		int Range;
+		Address Coord;
+		bool Controlled;
+		bool EnemyOnly;
+		bool CheckRtti;
+		bool RequireDiscovered;
+		bool CheckZone;
+		int AttackerMzone;
+		Address BestObject;
+		int BestScore;
+
+		explicit GroundScan(REGISTERS* r, Address spiralType = 0, Address spiralCoord = 0)
+			: Attacker(r->ESI()), Stack(r->ESP()),
+			  AttackerTclass(spiralType ? spiralType : Performance::Method<QueryType>(Attacker, 0x84)(Attacker)),
+			  Method(Read<int>(Stack, 0x70)), Mask(Read<int>(Stack, 0x14)),
+			  Zone(spiralType ? -1 : Read<int>(Stack, 0x3C)),
+			  Range(spiralType ? Read<int>(Stack, 0x2C) : -1),
+			  Coord(spiralType ? spiralCoord : r->EBP()),
+			  Controlled(Read<unsigned char>(Stack, 0x13) != 0),
+			  EnemyOnly(Read<unsigned char>(Stack, 0x78) != 0),
+			  BestObject(Read<Address>(Stack, 0x20)),
+			  BestScore(Read<int>(Stack, 0x1C))
+		{
+			CheckRtti = (Mask & 2) == 0;
+			const Address attackerHouse = Read<Address>(Attacker, 0x21C);
+			RequireDiscovered = Read<int>(0x00A8B238) == 0 && attackerHouse
+				&& reinterpret_cast<bool(__thiscall*)(Address)>(0x0050B6F0)(attackerHouse);
+			CheckZone = Zone >= 0 && AttackerTclass;
+			AttackerMzone = CheckZone ? Read<int>(AttackerTclass, 0x5B4) : -1;
+
+			if (static_cast<unsigned>(AttackerMzone) >= 12u)
+				CheckZone = false;
+		}
+
+		static int Count()
+		{
+			return Read<int>(GroundTechnosAddress, 0x10);
+		}
+
+		static Address ObjectAt(int i)
+		{
+			return Read<Address>(Read<Address>(GroundTechnosAddress, 4), static_cast<unsigned>(i) * 4u);
+		}
+
+		int QueryZone(int x, int y) const
+		{
+			short cell[2] = { static_cast<short>(x >> 8), static_cast<short>(y >> 8) };
+			using QueryZoneFn = int(__thiscall*)(Address, const short*, int, bool);
+			return reinterpret_cast<QueryZoneFn>(0x0056D230)(0x0087F7E8, cell, AttackerMzone, false);
+		}
+
+		bool AllowsFriendly() const
+		{
+			if (Controlled || Read<unsigned char>(Attacker, 0x298))
+				return true;
+
+			if (!AttackerTclass || Read<unsigned char>(AttackerTclass, 0x6C0))
+				return true;
+
+			using CombatDamage = int(__thiscall*)(Address, int);
+
+			if (reinterpret_cast<CombatDamage>(0x6F3970)(Attacker, -1) < 0)
+				return true;
+
+			using HumanPlayer = bool(__thiscall*)(Address);
+			return !reinterpret_cast<HumanPlayer>(0x50B730)(Read<Address>(Attacker, 0x21C))
+				&& Performance::Method<QueryInt>(Attacker, 0x2C)(Attacker) == 15
+				&& Read<unsigned char>(Read<Address>(Attacker, 0x6C0), 0xEC3) != 0;
+		}
+
+		bool Relations(GroundRelations& out) const
+		{
+			const Address house = Read<Address>(Attacker, 0x21C);
+
+			if (!house)
+				return false;
+
+			const int id = Read<int>(house, 0x30);
+
+			if (static_cast<unsigned>(id) >= 32u)
+				return false;
+
+			std::uint32_t allies = Read<std::uint32_t>(house, 0x5788);
+			const bool alliesOnly = (Method & 0x4000) != 0;
+			const int enemy = Read<int>(house, 0x5600);
+			allies |= (std::uint32_t(1) << id);
+			std::uint32_t owners = alliesOnly ? allies : 0xFFFFFFFFu;
+
+			if (EnemyOnly)
+				owners &= static_cast<unsigned>(enemy) < 32u ? (std::uint32_t(1) << enemy) : 0u;
+
+			out.Allied = allies;
+			out.Permitted = owners;
+			return true;
+		}
+
+		unsigned Finish() const
+		{
+			Write(Stack, BestObject, 0x20);
+			Write(Stack, BestScore, 0x1C);
+			return 0x006F9DA1u;
+		}
+
+		unsigned Resume(REGISTERS* r, int index) const
+		{
+			Write(Stack, BestObject, 0x20);
+			Write(Stack, BestScore, 0x1C);
+
+			if (index >= Read<int>(GroundTechnosAddress, 0x10))
+				return 0x006F9DA1u;
+
+			r->EBX(index);
+			r->EBP(Coord);
+			return 0x006F9C7Au;
+		}
+	};
+
+	inline void ScoreGroundTarget(GroundScan& scan, Address object)
+	{
+		int value = 0;
+		using CanTarget = bool(__thiscall*)(Address, int, int, int, Address, int&, int, Address);
+
+		if (!reinterpret_cast<CanTarget>(0x6F7CA0)(scan.Attacker, scan.Method, scan.Mask,
+			scan.Range, object, value, scan.Zone, scan.Coord))
+		{
+			return;
+		}
+
+		if (value > scan.BestScore)
+		{
+			scan.BestObject = object;
+			scan.BestScore = value;
+		}
+	}
+
+	Address EnsureGroundFrameCache(int frame, int count)
+	{
+		const Address vec = Read<Address>(GroundTechnosAddress, 4);
+
+		if (!vec || count <= 0 || Read<int>(GroundTechnosAddress, 0x10) != count)
+		{
+			GroundCache.Invalidate();
+			return 0;
+		}
+
+		const Address first = Read<Address>(vec);
+		const Address mid = Read<Address>(vec, static_cast<unsigned>(count / 2) * 4u);
+		const Address last = Read<Address>(vec, static_cast<unsigned>(count - 1) * 4u);
+
+		if (GroundCache.Matches(frame, count, vec, first, mid, last))
+			return vec;
+
+		return GroundCache.Build(frame, count, vec, first, mid, last) ? vec : 0;
+	}
+
+	unsigned ScanGroundFrame(REGISTERS* r, GroundScan& scan, Address vec, int frame, int count, int padRadius = -1)
+	{
+		GroundRelations relations;
+
+		if (!scan.Relations(relations))
+			return 0;
+
+		const std::uint32_t owners = relations.Permitted & (scan.AllowsFriendly() ? ~0u : ~relations.Allied);
+		const bool spiral = padRadius >= 0;
+		const int cx = spiral ? Read<short>(r->ESP(), 0x58) : Read<int>(scan.Attacker, 0x9C) >> 8;
+		const int cy = spiral ? Read<short>(r->ESP(), 0x5A) : Read<int>(scan.Attacker, 0xA0) >> 8;
+
+		auto unchanged = [&]()
+		{
+			return GroundScan::Count() == count && Read<Address>(GroundTechnosAddress, 4) == vec;
+		};
+
+		if (!unchanged())
+		{
+			GroundCache.Invalidate();
+			return 0;
+		}
+
+		if (spiral && !GroundCache.HasAnyInCellBox(owners, cx, cy, padRadius))
+			return 0x006F9DA1u;
+
+		auto eligible = [&](const GroundFrameEntry& entry)
+		{
+			if (entry.Object == scan.Attacker)
+				return false;
+
+			if (spiral && (AbsValue((entry.X >> 8) - cx) > padRadius
+				|| AbsValue((entry.Y >> 8) - cy) > padRadius))
+			{
+				return false;
+			}
+
+			if (scan.CheckRtti && entry.Rtti && ((1u << entry.Rtti) & static_cast<unsigned>(scan.Mask)) == 0)
+				return false;
+
+			if (scan.RequireDiscovered && entry.Rtti != 2 && (entry.Flags & 2u) == 0)
+				return false;
+
+			if (!spiral && (scan.Method & 0x9000) != 0 && entry.Rtti != 6)
+				return false;
+
+			if (scan.CheckZone && (entry.Rtti == 1 || entry.Rtti == 15) && (entry.Flags & 1u) == 0)
+				return scan.QueryZone(entry.X, entry.Y) == scan.Zone;
+
+			return true;
+		};
+
+		auto current = [&](const GroundFrameEntry& entry)
+		{
+			return unchanged()
+				&& Read<Address>(vec, static_cast<unsigned>(entry.Index) * 4u) == entry.Object;
+		};
+
+		auto live = [](Address object)
+		{
+			return Read<int>(object, 0x6C) > 0 && Read<unsigned char>(object, 0x81) == 0
+				&& Read<unsigned char>(object, 0x3D5) != 0;
+		};
+
+		bool mutated = false, resumeCurrent = false;
+		const int next = GroundCache.VisitHousesOrdered(owners, [&](const GroundFrameEntry& entry)
+		{
+			if (!eligible(entry))
+				return true;
+
+			if (!current(entry))
+			{
+				mutated = resumeCurrent = true;
+				return false;
+			}
+
+			if (!live(entry.Object))
+				return true;
+
+			ScoreGroundTarget(scan, entry.Object);
+
+			if (!unchanged())
+			{
+				mutated = true;
+				return false;
+			}
+
+			return true;
+		});
+
+		if (next < 0)
+			return 0;
+
+		if (mutated || !unchanged())
+		{
+			GroundCache.Invalidate();
+
+			if (spiral)
+				return 0;
+
+			return scan.Resume(r, next - static_cast<int>(resumeCurrent));
+		}
+
+		return spiral ? scan.Finish() : scan.Resume(r, count);
+	}
+
+	struct GroundScanGuard
+	{
+		GroundScanGuard() { GroundScanBusy = true; }
+		~GroundScanGuard() { GroundScanBusy = false; }
+	};
+
+	DEFINE_HOOK(0x6F9C7A, TacticalClass_GroundScan_Fast, 0x6)
+	{
+		if (!R->ESI() || !R->ESP() || R->EBX() != 0 || GroundScanBusy)
+			return 0;
+
+		if (!RetailTechnoTable(R->ESI()))
+			return 0;
+
+		const int count = Read<int>(GroundTechnosAddress, 0x10);
+
+		if (count <= 0)
+			return 0;
+
+		GroundScanGuard guard;
+		GroundScan scan(R);
+		const int frame = Read<int>(0x00A8ED84);
+		const Address vec = EnsureGroundFrameCache(frame, count);
+
+		if (!vec)
+			return 0;
+
+		return ScanGroundFrame(R, scan, vec, frame, count);
+	}
+
+	DEFINE_HOOK(0x6F93A1, TacticalClass_GroundSpiralSkip_Fast, 0x6)
+	{
+		if (!R->ESI() || !R->ESP() || GroundScanBusy)
+			return 0;
+
+		const int crange = Read<int>(R->ESP(), 0x38);
+
+		if (crange < 2 || crange > INT32_MAX - 32768 - 6)
+			return 0;
+
+		const Address attacker = R->ESI();
+
+		if (!RetailTechnoTable(attacker))
+			return 0;
+
+		GroundScanGuard guard;
+		const Address tclass = Method<QueryType>(attacker, 0x84)(attacker);
+
+		if (!tclass || Read<unsigned char>(tclass, 0x6B0) != 0)
+			return 0;
+
+		const Address house = Read<Address>(attacker, 0x21C);
+
+		if (!house)
+			return 0;
+
+		using HumanPlayer = bool(__thiscall*)(Address);
+		const bool human = reinterpret_cast<HumanPlayer>(0x0050B730)(house);
+
+		if (!human && Read<Address>(R->ESP(), 0x20) == 0)
+		{
+			const Address rules = Read<Address>(0x008871E0);
+			const int diff = Read<int>(house, 0x184);
+
+			if (!rules || static_cast<unsigned>(diff) >= 3u
+				|| Read<unsigned char>(rules, 0x1581u + static_cast<unsigned>(diff) * 0x50u) != 0)
+			{
+				return 0;
+			}
+		}
+
+		const int frame = Read<int>(0x00A8ED84);
+		const int count = GroundScan::Count();
+		const Address vec = EnsureGroundFrameCache(frame, count);
+
+		if (!vec)
+			return 0;
+
+		int zeroCoord[3]{};
+		GroundScan scan(R, tclass, reinterpret_cast<Address>(zeroCoord));
+		return ScanGroundFrame(R, scan, vec, frame, count, crange + 6);
+	}
 }
