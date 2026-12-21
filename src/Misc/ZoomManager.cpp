@@ -43,13 +43,32 @@ bool ZoomManager::CanPlayerZoom()
 	if (!Enabled)
 		return false;
 
+	return IsGameViewActive();
+}
+
+// Checks whether the current view is a normal, interactive game view
+// (not a special dialog such as the ESC menu or the mission briefing)
+bool ZoomManager::IsGameViewActive()
+{
+	if (!Game::IsActive)
+		return false;
+
+	if (Game::SpecialDialog != 0)
+		return false;
+
 	if (Unsorted::UserInputLocked)
 		return false;
 
-	if (ScenarioClass::Instance && ScenarioClass::Instance->UserInputLocked)
+	if (ScenarioClass::Instance && (ScenarioClass::Instance->UserInputLocked || ScenarioClass::Instance->IsGamePaused))
 		return false;
 
-	return true;
+	return TacticalClass::Instance != nullptr;
+}
+
+// Checks whether zoomed rendering and interaction should be applied to the current view
+bool ZoomManager::CanApplyZoom()
+{
+	return IsZoomed() && IsGameViewActive();
 }
 
 // Applies scripted tactical zoom from map triggers with resolution clamping and transition rate
@@ -82,11 +101,15 @@ void ZoomManager::SetScriptZoom(double targetZoom, int transitionRate, int minWi
 	{
 		CurrentZoom = TargetZoom;
 		ActiveSmoothRate = SmoothRate;
-		Point2D currentPos = TacticalClass::Instance->TacticalCoord1;
-		if (ClampTacticalPos(&currentPos))
-			TacticalClass::Instance->SetTacticalPosition(&currentPos);
 
-		MapClass::Instance.MarkNeedsRedraw(1);
+		if (IsGameViewActive())
+		{
+			Point2D currentPos = TacticalClass::Instance->TacticalCoord1;
+			if (ClampTacticalPos(&currentPos))
+				TacticalClass::Instance->SetTacticalPosition(&currentPos);
+
+			MapClass::Instance.MarkNeedsRedraw(1);
+		}
 	}
 	else
 	{
@@ -177,6 +200,7 @@ void ZoomManager::Update()
 	LastInputLockedState = currentLocked;
 
 	const double effectiveRate = (ActiveSmoothRate > 0.0) ? ActiveSmoothRate : SmoothRate;
+	const bool applyToCamera = IsGameViewActive();
 
 	static bool wasZoomed = false;
 
@@ -190,25 +214,32 @@ void ZoomManager::Update()
 			ActiveSmoothRate = SmoothRate;
 		}
 
-		Point2D currentPos = TacticalClass::Instance->TacticalCoord1;
-		if (ClampTacticalPos(&currentPos))
-			TacticalClass::Instance->SetTacticalPosition(&currentPos);
+		if (applyToCamera)
+		{
+			Point2D currentPos = TacticalClass::Instance->TacticalCoord1;
+			if (ClampTacticalPos(&currentPos))
+				TacticalClass::Instance->SetTacticalPosition(&currentPos);
 
-		MapClass::Instance.MarkNeedsRedraw(1);
+			MapClass::Instance.MarkNeedsRedraw(1);
+		}
 	}
 	else if (CurrentZoom != TargetZoom)
 	{
 		CurrentZoom = TargetZoom;
 		ActiveSmoothRate = SmoothRate;
-		Point2D currentPos = TacticalClass::Instance->TacticalCoord1;
-		if (ClampTacticalPos(&currentPos))
-			TacticalClass::Instance->SetTacticalPosition(&currentPos);
 
-		MapClass::Instance.MarkNeedsRedraw(1);
+		if (applyToCamera)
+		{
+			Point2D currentPos = TacticalClass::Instance->TacticalCoord1;
+			if (ClampTacticalPos(&currentPos))
+				TacticalClass::Instance->SetTacticalPosition(&currentPos);
+
+			MapClass::Instance.MarkNeedsRedraw(1);
+		}
 	}
 
 	const bool isZoomedNow = IsZoomed();
-	if (wasZoomed && !isZoomedNow)
+	if (applyToCamera && wasZoomed && !isZoomedNow)
 		MapClass::Instance.MarkNeedsRedraw(1);
 
 	wasZoomed = isZoomedNow;
@@ -226,7 +257,7 @@ void ZoomManager::GetBlitRects(RectangleStruct& srcRect, RectangleStruct& dstRec
 		return;
 	}
 
-	if (!IsZoomed())
+	if (!CanApplyZoom())
 	{
 		srcRect = vb;
 		return;
@@ -321,7 +352,7 @@ bool ZoomManager::ClampTacticalPos(Point2D* pPoint)
 // Maps screen pixel coordinates into tactical surface space under zoom
 Point2D ZoomManager::ScreenToTactical(const Point2D& screenPoint)
 {
-	if (!IsZoomed())
+	if (!CanApplyZoom())
 		return screenPoint;
 
 	RectangleStruct srcRect, dstRect;
@@ -349,7 +380,7 @@ Point2D ZoomManager::ScreenToTactical(const Point2D& screenPoint)
 // Maps tactical surface coordinates back to screen pixel space
 Point2D ZoomManager::TacticalToScreen(const Point2D& virtualPoint)
 {
-	if (!IsZoomed())
+	if (!CanApplyZoom())
 		return virtualPoint;
 
 	RectangleStruct srcRect, dstRect;
@@ -367,7 +398,7 @@ Point2D ZoomManager::TacticalToScreen(const Point2D& virtualPoint)
 
 bool ZoomManager::IsPointInVisibleArea(const Point2D& point)
 {
-	if (!IsZoomed())
+	if (!CanApplyZoom())
 		return true;
 
 	RectangleStruct srcRect, dstRect;
@@ -385,7 +416,7 @@ bool ZoomManager::IsPointInVisibleArea(const Point2D& point)
 
 void ZoomManager::FilterTacticalSelectables()
 {
-	if (!IsZoomed() || !TacticalClass::Instance)
+	if (!CanApplyZoom() || !TacticalClass::Instance)
 		return;
 
 	auto const pTactical = TacticalClass::Instance;
@@ -601,7 +632,7 @@ void ZoomManager::ApplyTacticalBlit()
 {
 	RestoreSurfaces();
 
-	if (!IsZoomed() || !DSurface::Alternate || !DSurface::Composite)
+	if (!CanApplyZoom() || !DSurface::Alternate || !DSurface::Composite)
 		return;
 
 	BlitAppliedThisFrame = true;

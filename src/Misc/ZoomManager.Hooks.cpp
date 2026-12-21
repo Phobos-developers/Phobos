@@ -16,7 +16,7 @@ static Point2D radarCenterPixel = { 0, 0 };
 // Translate screen click coordinates into tactical space for mouse hover and selection targeting
 DEFINE_HOOK(0x692300, DisplayClass_ProcessClickCoords_TranslateCoordinates, 0x7)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	GET_STACK(Point2D*, pPoint, 0x4);
@@ -34,7 +34,7 @@ DEFINE_HOOK(0x692300, DisplayClass_ProcessClickCoords_TranslateCoordinates, 0x7)
 // Translate mouse coordinates on initial mouse button press for the unit selection box (rubberband)
 DEFINE_HOOK(0x4AC310, DisplayClass_MouseLeftPress_TranslateCoordinates, 0x6)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	GET_STACK(Point2D*, pPoint, 0x4);
@@ -52,7 +52,7 @@ DEFINE_HOOK(0x4AC310, DisplayClass_MouseLeftPress_TranslateCoordinates, 0x6)
 // Translate mouse coordinates for the unit selection box (rubberband)
 DEFINE_HOOK(0x4AC380, DisplayClass_UpdateDragBand_TranslateCoordinates, 0x6)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	GET_STACK(Point2D*, pPoint, 0x4);
@@ -72,7 +72,7 @@ DEFINE_HOOK(0x6930A0, ScrollClass_MessageHandler_MiddleClickReset, 0x5)
 {
 	GET_STACK(const UINT*, pMessage, 0x8);
 
-	if (ZoomManager::IsZoomed() && ZoomManager::ScrollEnabled && pMessage && *pMessage == WM_MBUTTONDOWN)
+	if (ZoomManager::CanApplyZoom() && ZoomManager::ScrollEnabled && pMessage && *pMessage == WM_MBUTTONDOWN)
 		ZoomManager::ResetZoom();
 
 	return 0;
@@ -89,7 +89,7 @@ DEFINE_HOOK(0x4F4480, GScreenClass_Render_ZoomUpdate, 0x9)
 // Render tactical terrain and units onto Alternate surface, apply scaled blit to Composite, and preserve unscaled UI
 DEFINE_HOOK(0x4F44CB, GScreenClass_Render_TacticalAndCommandBar, 0x5)
 {
-	if (!ZoomManager::IsZoomed() || !TacticalClass::Instance || !DSurface::Alternate || !DSurface::Composite)
+	if (!ZoomManager::CanApplyZoom() || !TacticalClass::Instance || !DSurface::Alternate || !DSurface::Composite)
 		return 0;
 
 	GET(GScreenClass*, pGScreen, ESI);
@@ -117,7 +117,7 @@ DEFINE_HOOK(0x4F44CB, GScreenClass_Render_TacticalAndCommandBar, 0x5)
 // Blit zoomed tactical map before on-screen timers (superweapon countdowns, mission timer) are rendered
 DEFINE_HOOK(0x6D4941, TacticalClass_Render_Pass2_WorldEnd, 0x6)
 {
-	if (ZoomManager::IsZoomed())
+	if (ZoomManager::CanApplyZoom())
 	{
 		ZoomManager::FilterTacticalSelectables();
 		ZoomManager::ApplyTacticalBlit();
@@ -129,7 +129,7 @@ DEFINE_HOOK(0x6D4941, TacticalClass_Render_Pass2_WorldEnd, 0x6)
 // Evaluate camera scrolling boundary in Scroll_Not_Really with zoom-scaled limits
 DEFINE_HOOK(0x6DA2FE, TacticalClass_Scroll_Not_Really_ClampCandidate, 0x6)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	GET(int, candX, ESI);
@@ -148,7 +148,7 @@ DEFINE_HOOK(0x6DA2FE, TacticalClass_Scroll_Not_Really_ClampCandidate, 0x6)
 // Update camera coordinates in TacticalClass::Update with zoom-aware boundary clamping
 DEFINE_HOOK(0x6D2727, TacticalClass_Update_ClampDesiredPos, 0x8)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	GET(TacticalClass*, pTactical, ESI);
@@ -166,7 +166,7 @@ DEFINE_HOOK(0x6D2727, TacticalClass_Update_ClampDesiredPos, 0x8)
 // Restrict camera position in TacticalClass::SetTacticalPosition(Point2D*) with zoom-scaled limits
 DEFINE_HOOK(0x6D600B, TacticalClass_SetTacticalPosition_ClampPos, 0x7)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	GET(Point2D*, pPoint, EDI);
@@ -184,7 +184,7 @@ DEFINE_HOOK(0x6D600B, TacticalClass_SetTacticalPosition_ClampPos, 0x7)
 // Restrict camera position in TacticalClass::SetTacticalPosition(CoordStruct*) with zoom-scaled limits
 DEFINE_HOOK(0x6D611A, TacticalClass_SetTacticalPosition_Coord_ClampPos, 0xB)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	GET(int, candX, ESI);
@@ -214,7 +214,7 @@ DEFINE_HOOK(0x657013, RadarClass_Render_Radar_RecordCenter, 0x6)
 // Scale and center the white viewport bounding box on the radar minimap
 DEFINE_HOOK(0x657134, RadarClass_Render_Radar_ScaleViewRect, 0x6)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	GET(RadarClass*, pRadar, ESI);
@@ -248,7 +248,7 @@ DEFINE_HOOK(0x657134, RadarClass_Render_Radar_ScaleViewRect, 0x6)
 // Scale horizontal radar click boundary to match effective zoomed viewport width
 DEFINE_HOOK(0x653D92, RadarClass_RTacticalClass_Action_ClampWidth, 0x6)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	const double zoom = ZoomManager::CurrentZoom;
@@ -262,7 +262,7 @@ DEFINE_HOOK(0x653D92, RadarClass_RTacticalClass_Action_ClampWidth, 0x6)
 // Scale vertical radar click boundary to match effective zoomed viewport height
 DEFINE_HOOK(0x653DAC, RadarClass_RTacticalClass_Action_ClampHeight, 0x6)
 {
-	if (!ZoomManager::IsZoomed())
+	if (!ZoomManager::CanApplyZoom())
 		return 0;
 
 	const double zoom = ZoomManager::CurrentZoom;

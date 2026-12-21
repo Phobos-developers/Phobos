@@ -31,6 +31,12 @@ public:
 	// Checks whether player manual zoom interaction is allowed
 	static bool CanPlayerZoom();
 
+	// Checks whether the current view is a normal, interactive game view
+	static bool IsGameViewActive();
+
+	// Checks whether zoomed rendering and interaction should be applied to the current view
+	static bool CanApplyZoom();
+
 	// Applies scripted tactical zoom from map triggers with optional resolution clamping
 	static void SetScriptZoom(double targetZoom, int transitionRate, int minWidth, int minHeight);
 
