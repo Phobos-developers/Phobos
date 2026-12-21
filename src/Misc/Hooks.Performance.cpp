@@ -355,9 +355,6 @@ namespace Performance
 
 	DEFINE_HOOK(0x4E0550, DynamicVectorClass_ID_FastFindPtr, 0x6)
 	{
-		if (!Phobos::Config::FastVectorFind)
-			return 0;
-
 		GET(AbstractVector*, pThis, ECX);
 		const auto pTarget = R->Stack<AbstractClass*>(0x4);
 
@@ -379,9 +376,6 @@ namespace Performance
 
 	DEFINE_HOOK(0x6D2790, TacticalClass_RegisterDirtyArea_Fast, 0x9)
 	{
-		if (!Phobos::Config::FastDirtyArea)
-			return 0;
-
 		const auto area = R->Stack<RectangleStruct>(0x4);
 		const bool refresh = R->Stack<unsigned char>(0x14) != 0;
 		auto* vec = *Make_Pointer<RetailDirtyArea*>(DirtyAreaVectorAddress);
@@ -399,9 +393,6 @@ namespace Performance
 
 	DEFINE_HOOK(0x7BB161, XSurface_FillRect_Fast, 0x7)
 	{
-		if (!Phobos::Config::FastSurfaceFill)
-			return 0;
-
 		GET(Surface*, pSurface, EDI);
 		GET(void*, pBuffer, ESI);
 
@@ -430,9 +421,6 @@ namespace Performance
 
 	DEFINE_HOOK(0x7BCAF0, ZBuffer_Set_FastClear, 0x5)
 	{
-		if (!Phobos::Config::FastBufferClear)
-			return 0;
-
 		WORD* dst = R->Stack<WORD*>(0x4);
 		const int size = R->Stack<int>(0x8);
 		const WORD value = R->Stack<WORD>(0xC);
@@ -449,9 +437,6 @@ namespace Performance
 
 	DEFINE_HOOK(0x410E70, ABuffer_Set_FastClear, 0x5)
 	{
-		if (!Phobos::Config::FastBufferClear)
-			return 0;
-
 		WORD* dst = R->Stack<WORD*>(0x4);
 		const int size = R->Stack<int>(0x8);
 		const WORD value = R->Stack<WORD>(0xC);
@@ -468,9 +453,6 @@ namespace Performance
 
 	DEFINE_HOOK(0x6551C0, RadarClass_BackgroundDirty_Fast, 0x6)
 	{
-		if (!Phobos::Config::FastRadar)
-			return 0;
-
 		const DWORD pThis = R->ECX();
 		const auto pCell = R->Stack<CellStruct*>(0x4);
 
@@ -631,9 +613,6 @@ namespace Performance
 
 	DEFINE_HOOK(0x421579, AlphaShapeClass_Draw_All_Fast, 0x5)
 	{
-		if (!Phobos::Config::FastAlphaShapes)
-			return 0;
-
 		const DWORD alphaPtr = R->EAX();
 		const DWORD shapePtr = R->EDI();
 		const DWORD pThis = R->ECX();
@@ -669,9 +648,6 @@ namespace Performance
 
 	DEFINE_HOOK(0x725A2E, AnimClass_DetachAnim_Fast, 0x5)
 	{
-		if (!Phobos::Config::DetachAnimFast)
-			return 0;
-
 		const DWORD target = R->ESI();
 		const bool all = (R->EDI() & 0xFF) != 0;
 

@@ -83,13 +83,6 @@ public:
 		static bool ToolTipBlur;
 		static bool PrioritySelectionFiltering;
 		static bool PriorityDeployFiltering;
-		static bool FastVectorFind;
-		static bool FastDirtyArea;
-		static bool FastRadar;
-		static bool FastSurfaceFill;
-		static bool FastBufferClear;
-		static bool FastAlphaShapes;
-		static bool DetachAnimFast;
 		static bool TypeSelectUseIFVMode;
 		static bool ArtImageSwap;
 		static bool ShowPlacementPreview;
