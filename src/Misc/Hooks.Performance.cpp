@@ -3260,7 +3260,7 @@ namespace Performance
 
 	const SightRingEntry* SightRingTable(int& outMaxOcc)
 	{
-		static SightRingEntry Table[369]{};
+		static SightRingEntry* Table = nullptr;
 		static int MaxOcc = 0;
 		static bool Initialized = false;
 
@@ -3272,6 +3272,14 @@ namespace Performance
 
 		if (Read<std::uint32_t>(0x00ABD494) == 0)
 			return nullptr;
+
+		if (!Table)
+		{
+			Table = static_cast<SightRingEntry*>(std::calloc(369u, sizeof(SightRingEntry)));
+
+			if (!Table)
+				return nullptr;
+		}
 
 		int occBound = 0;
 
@@ -3726,16 +3734,34 @@ namespace Performance
 			int Life = 0, X = 0, Y = 0;
 		};
 
-		Slot Slots[256]{};
+		Slot* Slots = nullptr;
 		unsigned Stamp = 1;
 
+		bool EnsureSlots()
+		{
+			if (Slots)
+				return true;
+
+			Slots = static_cast<Slot*>(std::calloc(256u, sizeof(Slot)));
+			return Slots != nullptr;
+		}
+
 	public:
+		~IonBlastDedupSet()
+		{
+			if (Slots)
+				std::free(Slots);
+		}
+
 		void BeginFrame()
 		{
 			if (++Stamp == 0)
 			{
-				for (auto& slot : Slots)
-					slot = {};
+				if (Slots)
+				{
+					for (unsigned i = 0; i < 256u; ++i)
+						Slots[i] = {};
+				}
 
 				Stamp = 1;
 			}
@@ -3743,6 +3769,9 @@ namespace Performance
 
 		bool SeenOrInsert(int lifetime, int px, int py)
 		{
+			if (!EnsureSlots())
+				return false;
+
 			const int x = px >> 4, y = py >> 4;
 			const unsigned h = static_cast<unsigned>(x) * 73u ^ static_cast<unsigned>(y) * 151u
 				^ static_cast<unsigned>(lifetime) * 37u;
@@ -5694,13 +5723,16 @@ namespace Performance
 		bool Valid = false;
 		GroundFrameEntry* Scratch = nullptr;
 		int ScratchCapacity = 0;
-		std::uint64_t TileMask[32][16]{};
+		std::uint64_t* TileMask = nullptr;
 
 	public:
 		~GroundFrameCache()
 		{
 			if (Scratch)
 				std::free(Scratch);
+
+			if (TileMask)
+				std::free(TileMask);
 		}
 
 		bool Matches(int frame, int count, Address vec, Address first, Address mid, Address last) const
@@ -5754,7 +5786,15 @@ namespace Performance
 					Scratch[i] = entry;
 			}
 
-			std::memset(TileMask, 0, sizeof(TileMask));
+			if (!TileMask)
+			{
+				TileMask = static_cast<std::uint64_t*>(std::calloc(32u * 16u, sizeof(std::uint64_t)));
+
+				if (!TileMask)
+					return false;
+			}
+
+			std::memset(TileMask, 0, 32u * 16u * sizeof(std::uint64_t));
 
 			for (int i = 0; i < count; ++i)
 			{
@@ -5767,7 +5807,7 @@ namespace Performance
 				tx = tx < 0 ? 0 : (tx > 31 ? 31 : tx);
 				ty = ty < 0 ? 0 : (ty > 31 ? 31 : ty);
 				const int bit = (ty << 5) | tx;
-				TileMask[entry.Owner][bit >> 6] |= (std::uint64_t(1) << (bit & 63));
+				TileMask[entry.Owner * 16u + (bit >> 6)] |= (std::uint64_t(1) << (bit & 63));
 			}
 
 			CachedFrame = frame;
@@ -5782,7 +5822,7 @@ namespace Performance
 
 		bool HasAnyInCellBox(std::uint32_t ownerMask, int cx, int cy, int padRadius) const
 		{
-			if (!Valid || !ownerMask || padRadius < 0)
+			if (!Valid || !ownerMask || padRadius < 0 || !TileMask)
 				return false;
 
 			int tx0 = (cx - padRadius) >> 3;
@@ -5800,7 +5840,7 @@ namespace Performance
 			for (; ownerMask; ownerMask &= ownerMask - 1)
 			{
 				const int owner = FastCtz32(ownerMask);
-				const auto* tiles = TileMask[owner];
+				const auto* tiles = TileMask + owner * 16;
 
 				for (int ty = ty0; ty <= ty1; ++ty)
 				{
@@ -5846,6 +5886,162 @@ namespace Performance
 		std::uint32_t Allied = 0;
 		std::uint32_t Permitted = 0;
 	};
+
+	struct GroundTileKey
+	{
+		int House = 0;
+		Address Tclass = 0;
+		int Method = 0;
+		int Mask = 0;
+		int Zone = 0;
+		int Range = 0;
+		int Tx = 0;
+		int Ty = 0;
+		bool EnemyOnly = false;
+		bool Spiral = false;
+	};
+
+	struct GroundTileSlot
+	{
+		GroundTileKey Key{};
+		int Frame = -1000;
+		std::uint8_t Count = 0;
+		Address Targets[4]{};
+		int Indices[4]{};
+	};
+
+	struct GroundTileTop
+	{
+		std::uint8_t Count = 0;
+		Address Targets[4]{};
+		int Scores[4]{};
+		int Indices[4]{};
+
+		void Add(Address target, int score, int index = -1)
+		{
+			if (!target || (Count == 4 && score <= Scores[3]))
+				return;
+
+			int pos = 0;
+
+			while (pos < Count && Targets[pos] != target)
+				++pos;
+
+			if (pos < Count)
+			{
+				if (score <= Scores[pos])
+					return;
+			}
+			else if (pos == 4)
+			{
+				--pos;
+			}
+			else
+			{
+				++Count;
+			}
+
+			while (pos > 0 && score > Scores[pos - 1])
+			{
+				Targets[pos] = Targets[pos - 1];
+				Scores[pos] = Scores[pos - 1];
+				Indices[pos] = Indices[pos - 1];
+				--pos;
+			}
+
+			Targets[pos] = target;
+			Scores[pos] = score;
+			Indices[pos] = index;
+		}
+	};
+
+	class GroundTileCache
+	{
+		GroundTileSlot* Slots = nullptr;
+
+		bool EnsureSlots()
+		{
+			if (Slots)
+				return true;
+
+			Slots = static_cast<GroundTileSlot*>(std::calloc(256u, sizeof(GroundTileSlot)));
+			return Slots != nullptr;
+		}
+
+		static unsigned Index(const GroundTileKey& key)
+		{
+			std::uint32_t hash = static_cast<std::uint32_t>(key.Tclass);
+
+			auto mix = [&](int value)
+			{
+				hash = (hash ^ static_cast<std::uint32_t>(value)) * 16777619u;
+			};
+
+			mix(key.House);
+			mix(key.Method);
+			mix(key.Mask);
+			mix(key.Zone);
+			mix(key.Range);
+			mix(key.Tx);
+			mix(key.Ty);
+			mix(static_cast<int>(key.EnemyOnly) | (static_cast<int>(key.Spiral) << 1));
+			return (hash ^ (hash >> 16)) & 255u;
+		}
+
+		static bool KeyEqual(const GroundTileKey& a, const GroundTileKey& b)
+		{
+			return a.House == b.House && a.Tclass == b.Tclass && a.Method == b.Method
+				&& a.Mask == b.Mask && a.Zone == b.Zone && a.Range == b.Range
+				&& a.Tx == b.Tx && a.Ty == b.Ty && a.EnemyOnly == b.EnemyOnly && a.Spiral == b.Spiral;
+		}
+
+	public:
+		~GroundTileCache()
+		{
+			if (Slots)
+				std::free(Slots);
+		}
+
+		const GroundTileSlot* Find(const GroundTileKey& key, int frame, int maxAge = 2) const
+		{
+			if (!Slots)
+				return nullptr;
+
+			const GroundTileSlot& slot = Slots[Index(key)];
+			return slot.Count > 0 && frame >= slot.Frame
+				&& static_cast<std::int64_t>(frame) - slot.Frame <= maxAge
+				&& KeyEqual(slot.Key, key) ? &slot : nullptr;
+		}
+
+		void Store(const GroundTileKey& key, int frame, const GroundTileTop& top)
+		{
+			if (!top.Count || !EnsureSlots())
+				return;
+
+			GroundTileSlot& slot = Slots[Index(key)];
+			slot.Key = key;
+			slot.Frame = frame;
+			slot.Count = top.Count;
+
+			for (unsigned i = 0; i < 4; ++i)
+			{
+				slot.Targets[i] = top.Targets[i];
+				slot.Indices[i] = top.Indices[i];
+			}
+		}
+
+		void Clear()
+		{
+			if (!Slots)
+				return;
+
+			for (unsigned i = 0; i < 256u; ++i)
+				Slots[i] = {};
+		}
+	};
+
+	static GroundTileCache GroundTiles;
+	static int GroundTileLastFrame = -1;
 
 	struct GroundScan
 	{
@@ -5972,7 +6168,7 @@ namespace Performance
 		}
 	};
 
-	inline void ScoreGroundTarget(GroundScan& scan, Address object)
+	inline void ScoreGroundTarget(GroundScan& scan, Address object, GroundTileTop* top = nullptr, int index = -1)
 	{
 		int value = 0;
 		using CanTarget = bool(__thiscall*)(Address, int, int, int, Address, int&, int, Address);
@@ -5988,10 +6184,17 @@ namespace Performance
 			scan.BestObject = object;
 			scan.BestScore = value;
 		}
+
+		if (top)
+			top->Add(object, value, index);
 	}
 
 	Address EnsureGroundFrameCache(int frame, int count)
 	{
+		if (frame < GroundTileLastFrame)
+			GroundTiles.Clear();
+
+		GroundTileLastFrame = frame;
 		const Address vec = Read<Address>(GroundTechnosAddress, 4);
 
 		if (!vec || count <= 0 || Read<int>(GroundTechnosAddress, 0x10) != count)
@@ -6074,6 +6277,79 @@ namespace Performance
 				&& Read<unsigned char>(object, 0x3D5) != 0;
 		};
 
+		const int session = Read<int>(0x00A8B238);
+		const bool useTile = (session == 0 || session == 5) && scan.AttackerTclass
+			&& !Read<unsigned char>(scan.AttackerTclass, 0x6B0) && (spiral || scan.BestObject == 0);
+		GroundTileKey tileKey{};
+		GroundTileTop tileTop{};
+
+		if (useTile)
+		{
+			const Address house = Read<Address>(scan.Attacker, 0x21C);
+
+			if (!house)
+				return 0;
+
+			tileKey.House = Read<int>(house, 0x30);
+			tileKey.Tclass = scan.AttackerTclass;
+			tileKey.Method = scan.Method;
+			tileKey.Mask = scan.Mask;
+			tileKey.Zone = scan.Zone;
+			tileKey.Range = scan.Range;
+			tileKey.Tx = cx >> 2;
+			tileKey.Ty = cy >> 2;
+			tileKey.EnemyOnly = scan.EnemyOnly;
+			tileKey.Spiral = spiral;
+
+			const GroundTileSlot* hit = scan.BestObject ? nullptr : GroundTiles.Find(tileKey, frame);
+
+			if (hit)
+			{
+				const Address previousObject = scan.BestObject;
+				const int previousScore = scan.BestScore;
+
+				for (unsigned i = 0; i < hit->Count; ++i)
+				{
+					const GroundFrameEntry* entry = GroundCache.EntryAt(hit->Indices[i]);
+
+					if (!entry || entry->Object != hit->Targets[i]
+						|| !(owners & (std::uint32_t(1) << entry->Owner)) || !eligible(*entry))
+					{
+						continue;
+					}
+
+					if (!current(*entry))
+					{
+						GroundCache.Invalidate();
+						return 0;
+					}
+
+					if (!live(entry->Object))
+						continue;
+
+					ScoreGroundTarget(scan, entry->Object);
+
+					if (!current(*entry))
+					{
+						GroundCache.Invalidate();
+						return 0;
+					}
+				}
+
+				const int vhpScan = Read<int>(scan.AttackerTclass, 0x394);
+				const Address bestObject = scan.BestObject;
+
+				if (bestObject && scan.BestScore > previousScore
+					&& (vhpScan == 0 || Read<int>(bestObject, 0x70) > 0))
+				{
+					return spiral ? scan.Finish() : scan.Resume(r, count);
+				}
+
+				scan.BestObject = previousObject;
+				scan.BestScore = previousScore;
+			}
+		}
+
 		bool mutated = false, resumeCurrent = false;
 		const int next = GroundCache.VisitHousesOrdered(owners, [&](const GroundFrameEntry& entry)
 		{
@@ -6089,7 +6365,7 @@ namespace Performance
 			if (!live(entry.Object))
 				return true;
 
-			ScoreGroundTarget(scan, entry.Object);
+			ScoreGroundTarget(scan, entry.Object, useTile ? &tileTop : nullptr, entry.Index);
 
 			if (!unchanged())
 			{
@@ -6112,6 +6388,9 @@ namespace Performance
 
 			return scan.Resume(r, next - static_cast<int>(resumeCurrent));
 		}
+
+		if (useTile && tileTop.Count)
+			GroundTiles.Store(tileKey, frame, tileTop);
 
 		return spiral ? scan.Finish() : scan.Resume(r, count);
 	}
@@ -6197,5 +6476,69 @@ namespace Performance
 		int zeroCoord[3]{};
 		GroundScan scan(R, tclass, reinterpret_cast<Address>(zeroCoord));
 		return ScanGroundFrame(R, scan, vec, frame, count, crange + 6);
+	}
+
+	DEFINE_HOOK(0x7BBDB4, Surface_XSurfaceBlit_Fast, 0x7)
+	{
+		if (!R->ESP())
+			return 0;
+
+		const Address dstSurf = R->ESI();
+		const Address srcSurf = Read<Address>(R->ESP(), 0x30);
+
+		if (!dstSurf || !srcSurf || dstSurf == srcSurf)
+			return 0;
+
+		if (Read<Address>(dstSurf) != 0x7E2070 || Read<Address>(srcSurf) != 0x7E2070)
+			return 0;
+
+		const int dstW = Read<int>(dstSurf, 4), dstH = Read<int>(dstSurf, 8);
+		const int srcW = Read<int>(srcSurf, 4), srcH = Read<int>(srcSurf, 8);
+		const int dstBpp = Read<int>(dstSurf, 0x10), srcBpp = Read<int>(srcSurf, 0x10);
+		unsigned char* dstBuf = Read<unsigned char*>(dstSurf, 0x14);
+		const unsigned char* srcBuf = Read<const unsigned char*>(srcSurf, 0x14);
+
+		if (dstBpp != srcBpp || (dstBpp != 1 && dstBpp != 2)
+			|| dstW <= 0 || dstH <= 0 || srcW <= 0 || srcH <= 0 || !dstBuf || !srcBuf)
+		{
+			return 0;
+		}
+
+		const int dstSize = Read<int>(dstSurf, 0x18);
+		const int srcSize = Read<int>(srcSurf, 0x18);
+
+		if ((dstSize > 0 && static_cast<std::int64_t>(dstW) * dstH * dstBpp > dstSize)
+			|| (srcSize > 0 && static_cast<std::int64_t>(srcW) * srcH * srcBpp > srcSize))
+		{
+			return 0;
+		}
+
+		BoxRect srect = Read<BoxRect>(R->ESP(), 0x04);
+		BoxRect drect = Read<BoxRect>(R->ESP(), 0x14);
+
+		if (drect.width != srect.width || drect.height != srect.height || drect.width <= 0 || drect.height < 32)
+			return 0;
+
+		if (!BlitClip(drect, { 0, 0, dstW, dstH }, srect, { 0, 0, srcW, srcH }))
+			return 0;
+
+		if (drect.width != srect.width || drect.height != srect.height)
+			return 0;
+
+		const int dstPitch = dstW * dstBpp;
+		const int srcPitch = srcW * srcBpp;
+		const std::size_t rowBytes = static_cast<std::size_t>(drect.width) * dstBpp;
+
+		for (int y = 0; y < drect.height; ++y)
+		{
+			std::memcpy(dstBuf + static_cast<std::size_t>(drect.y + y) * dstPitch
+				+ static_cast<std::size_t>(drect.x) * dstBpp,
+				srcBuf + static_cast<std::size_t>(srect.y + y) * srcPitch
+				+ static_cast<std::size_t>(srect.x) * srcBpp,
+				rowBytes);
+		}
+
+		R->EAX(1);
+		return 0x007BBE06u;
 	}
 }
