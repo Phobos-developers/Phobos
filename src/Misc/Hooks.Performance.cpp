@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <climits>
 #include <cmath>
 #include <cstdint>
@@ -1157,4 +1158,494 @@ breakout:
     R->EAX(path);
     return 0x0042A43Bu;
 }
+
+	struct HierHeapItem
+	{
+		float score;
+		std::uint32_t node_idx;
+	};
+
+	class HierMinHeap
+	{
+		std::array<HierHeapItem, 10001> items_{};
+		unsigned size_ = 0;
+
+	public:
+		void Clear() { size_ = 0; }
+		bool Empty() const { return size_ == 0; }
+
+		void Push(float score, std::uint32_t idx)
+		{
+			if (size_ == items_.size())
+				return;
+
+			unsigned pos = size_++;
+
+			while (pos)
+			{
+				const unsigned parent = (pos - 1) / 2;
+
+				if (!(score < items_[parent].score))
+					break;
+
+				items_[pos] = items_[parent];
+				pos = parent;
+			}
+
+			items_[pos] = { score, idx };
+		}
+
+		HierHeapItem Pop()
+		{
+			if (Empty())
+				return {};
+
+			const auto top = items_[0];
+			const auto tail = items_[--size_];
+			unsigned pos = 0;
+
+			while (pos * 2 + 1 < size_)
+			{
+				unsigned child = pos * 2 + 1;
+
+				if (child + 1 < size_ && items_[child + 1].score < items_[child].score)
+					++child;
+
+				if (!(items_[child].score < tail.score))
+					break;
+
+				items_[pos] = items_[child];
+				pos = child;
+			}
+
+			items_[pos] = tail;
+			return top;
+		}
+	};
+
+	class HierPathCache
+	{
+	public:
+		static constexpr unsigned Slots = 512;
+
+		struct Entry
+		{
+			std::uint64_t epoch = 0;
+			int level_count = 0;
+			int start = -1;
+			int end = -1;
+			int mzone = -1;
+			int count = 0;
+			bool ok = false;
+			std::array<std::uint16_t, 500> path{};
+		};
+
+		void Sync(std::uint64_t epoch, int frame)
+		{
+			if (frame < last_frame_)
+				++local_epoch_;
+
+			last_frame_ = frame;
+			const auto key_epoch = KeyEpoch(epoch);
+
+			if (key_epoch != current_epoch_)
+			{
+				current_epoch_ = key_epoch;
+				next_.fill(0);
+			}
+		}
+
+		const Entry* Find(int level, std::uint64_t epoch, int level_count, int start, int end, int mzone) const
+		{
+			if (static_cast<unsigned>(level) >= levels_.size() || levels_[level].empty())
+				return nullptr;
+
+			const auto key_epoch = KeyEpoch(epoch);
+
+			if (key_epoch != current_epoch_)
+				return nullptr;
+
+			const unsigned index = Index(start, end, mzone);
+
+			for (unsigned probe = 0; probe < 2; ++probe)
+			{
+				const auto& slot = levels_[level][(index + probe) & (Slots - 1u)];
+
+				if (slot.epoch == key_epoch && slot.level_count == level_count
+					&& slot.start == start && slot.end == end && slot.mzone == mzone)
+				{
+					return &slot;
+				}
+			}
+
+			return nullptr;
+		}
+
+		void Store(int level, std::uint64_t epoch, int level_count, int start, int end, int mzone,
+			bool ok, const std::uint16_t* path, int count)
+		{
+			if (static_cast<unsigned>(level) >= levels_.size() || level_count <= 0
+				|| (ok && (!path || count <= 0 || count > 500)))
+			{
+				return;
+			}
+
+			Sync(epoch, last_frame_);
+			auto& slots = levels_[level];
+
+			if (slots.empty())
+			{
+				try
+				{
+					slots.resize(Slots);
+				}
+				catch (...)
+				{
+					return;
+				}
+			}
+
+			const unsigned index = Index(start, end, mzone);
+			Entry* target = nullptr;
+
+			for (unsigned probe = 0; probe < 2; ++probe)
+			{
+				auto& slot = slots[(index + probe) & (Slots - 1u)];
+
+				if (slot.start == start && slot.end == end && slot.mzone == mzone
+					&& slot.level_count == level_count)
+				{
+					target = &slot;
+					break;
+				}
+
+				if (!target && (slot.epoch != current_epoch_ || !slot.level_count))
+					target = &slot;
+			}
+
+			if (!target)
+			{
+				target = &slots[(index + next_[level]) & (Slots - 1u)];
+				next_[level] ^= 1u;
+			}
+
+			target->epoch = current_epoch_;
+			target->level_count = level_count;
+			target->start = start;
+			target->end = end;
+			target->mzone = mzone;
+			target->ok = ok;
+			target->count = ok ? count : 0;
+
+			if (ok)
+				std::copy_n(path, count, target->path.data());
+		}
+
+	private:
+		std::array<std::vector<Entry>, 3> levels_;
+		std::array<unsigned, 3> next_{};
+		std::uint64_t local_epoch_ = 0;
+		std::uint64_t current_epoch_ = 0;
+		int last_frame_ = -1;
+
+		std::uint64_t KeyEpoch(std::uint64_t epoch) const
+		{
+			return epoch ^ (local_epoch_ << 32);
+		}
+
+		static unsigned Index(int start, int end, int mzone)
+		{
+			return ((start * 73856093u) ^ (end * 19349663u) ^ (mzone * 83492791u)) & (Slots - 1u);
+		}
+	};
+
+	struct HierLevel
+	{
+		int start;
+		int end;
+		int entry_count;
+		int bound;
+		int* final_ids;
+		int* working_ids;
+		float* costs;
+		Address track_vec;
+	};
+
+	struct HierNode
+	{
+		int parent;
+		int subzone;
+		float score;
+		int depth;
+	};
+
+	static_assert(sizeof(HierNode) == 16);
+
+	static thread_local HierMinHeap g_HierHeap;
+	static thread_local HierPathCache g_HierCache;
+	static std::atomic<std::uint64_t> g_MapTopologyEpoch{ 1 };
+
+	int SearchHierLevel(const HierLevel& level, const HierLevel* coarser, int lvl, Address nodePool,
+		int uniqueId, const int* passTable, Address house, double threatAvoidance)
+	{
+		static constexpr float passScore[8] = { 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f };
+		using QueryThreat = int (__thiscall*)(Address, Address, int, int, int);
+		auto& heap = g_HierHeap;
+		heap.Clear();
+		Write(nodePool, HierNode{ -1, level.start, 0.0f, 0 });
+		int nodeCount = 1;
+		level.working_ids[level.start] = uniqueId;
+		level.costs[level.start] = 0.0f;
+		heap.Push(0.0f, 0u);
+
+		while (!heap.Empty())
+		{
+			const auto top = heap.Pop();
+			const Address bestNode = nodePool + top.node_idx * sizeof(HierNode);
+			const int fromSub = Read<int>(bestNode, 4);
+
+			if (fromSub == level.end)
+				return static_cast<int>(top.node_idx);
+
+			if (top.score > level.costs[fromSub])
+				continue;
+
+			const int nextDepth = Read<int>(bestNode, 12) + 1;
+			const Address fromTr = level.track_vec + static_cast<unsigned>(fromSub) * 36u;
+			const int connCount = Read<int>(fromTr, 0x10);
+			const Address connVec = Read<Address>(fromTr, 0x04);
+
+			if (!connVec)
+				continue;
+
+			for (int c = 0; c < connCount; ++c)
+			{
+				const Address connection = connVec + c * 8u;
+				const int toSub = Read<int>(connection);
+
+				if (static_cast<unsigned>(toSub) >= static_cast<unsigned>(level.bound))
+					continue;
+
+				const Address toTr = level.track_vec + static_cast<unsigned>(toSub) * 36u;
+				const int pass = Read<int>(toTr, 0x1C);
+
+				if (static_cast<unsigned>(pass) >= 8u || passTable[pass] != 1)
+					continue;
+
+				if (coarser && pass != 1)
+				{
+					const int parentSub = Read<short>(toTr, 0x18);
+
+					if (static_cast<unsigned>(parentSub) >= static_cast<unsigned>(coarser->entry_count)
+						|| coarser->final_ids[parentSub] != uniqueId)
+					{
+						continue;
+					}
+				}
+
+				int threat = 0;
+
+				if (threatAvoidance > 0.00001)
+				{
+					threat = static_cast<int>(reinterpret_cast<QueryThreat>(0x00585F40)(
+						0x0087F7E8, house, lvl, fromSub, toSub) * threatAvoidance);
+				}
+
+				const double extra = Read<unsigned char>(connection, 4) ? 0.001 : 0.0;
+				const float score = static_cast<float>(passScore[pass] + top.score + double(threat) + extra);
+
+				if (level.working_ids[toSub] != uniqueId || level.costs[toSub] > score)
+				{
+					if (nodeCount >= 10000)
+						break;
+
+					Write(nodePool + nodeCount * sizeof(HierNode),
+						HierNode{ static_cast<int>(top.node_idx), toSub, score, nextDepth });
+					heap.Push(score, static_cast<std::uint32_t>(nodeCount));
+					level.working_ids[toSub] = uniqueId;
+					level.costs[toSub] = score;
+					++nodeCount;
+				}
+			}
+		}
+
+		return -1;
+	}
+
+	DEFINE_HOOK(0x42C1C0, AStarClass_Reset_HierCacheEpoch, 0x8)
+	{
+		g_MapTopologyEpoch.fetch_add(1, std::memory_order_relaxed);
+		return 0;
+	}
+
+	DEFINE_HOOK(0x584E50, SubzoneClass_Unreg_HierCacheEpoch, 0x7)
+	{
+		g_MapTopologyEpoch.fetch_add(1, std::memory_order_relaxed);
+		return 0;
+	}
+
+	DEFINE_HOOK(0x5851B0, SubzoneClass_Reg_HierCacheEpoch, 0x7)
+	{
+		g_MapTopologyEpoch.fetch_add(1, std::memory_order_relaxed);
+		return 0;
+	}
+
+	DEFINE_HOOK(0x42C290, AStarClass_FindPathHierarchical_Fast, 0x6)
+	{
+		const Address astar = R->ECX();
+
+		if (!astar || !R->ESP())
+			return 0;
+
+		const Address fromPtr = R->Stack<Address>(0x4);
+		const Address toPtr = R->Stack<Address>(0x8);
+		const int mzone = R->Stack<int>(0xC);
+		const Address foot = R->Stack<Address>(0x10);
+
+		if (!fromPtr || !toPtr || static_cast<unsigned>(mzone) >= 12u)
+			return 0;
+
+		for (unsigned lvl = 0; lvl < 3; ++lvl)
+		{
+			if (Read<int>(astar, 0x84u + lvl * 24u) != 0)
+				return 0;
+		}
+
+		double threatAvoidance = 0.0;
+		Address house = 0;
+
+		if (foot)
+		{
+			threatAvoidance = reinterpret_cast<double (__thiscall*)(Address)>(0x004DC760)(foot);
+			house = Read<Address>(foot, 0x21C);
+		}
+
+		const bool avoidThreats = threatAvoidance > 0.00001;
+		const Address cellSubzones = Read<Address>(0x0087F858);
+		const Address nodePool = Read<Address>(astar, 0x64);
+		const int uniqueId = Read<int>(astar, 0x28);
+
+		if (!cellSubzones || !nodePool)
+			return 0;
+
+		using CellIndex = int (__thiscall*)(Address, Address);
+		const auto cellIndex = reinterpret_cast<CellIndex>(0x0056D3F0);
+		const int fromIdx = cellIndex(0x0087F7E8, fromPtr);
+		const int toIdx = cellIndex(0x0087F7E8, toPtr);
+
+		if (fromIdx < 0 || toIdx < 0)
+			return 0;
+
+		HierLevel levels[3];
+
+		for (unsigned lvl = 0; lvl < 3; ++lvl)
+		{
+			auto& level = levels[lvl];
+			level.start = Read<std::int16_t>(cellSubzones, fromIdx * 10u + lvl * 2u);
+			level.end = Read<std::int16_t>(cellSubzones, toIdx * 10u + lvl * 2u);
+			level.final_ids = Read<int*>(astar, 0x40u + lvl * 4u);
+			level.working_ids = Read<int*>(astar, 0x4Cu + lvl * 4u);
+			level.costs = Read<float*>(astar, 0x58u + lvl * 4u);
+			level.track_vec = Read<Address>(0x0087F878u + lvl * 24u);
+			const int trackCount = Read<int>(0x0087F884u + lvl * 24u);
+			level.entry_count = Read<int>(0x0087F85Cu + lvl * 4u);
+			level.bound = std::min(trackCount, level.entry_count);
+
+			if (!level.final_ids || !level.working_ids || !level.costs || !level.track_vec
+				|| level.start < 0 || level.start >= level.bound
+				|| level.end < 0 || level.end >= level.bound)
+			{
+				return 0;
+			}
+		}
+
+		const auto epoch = g_MapTopologyEpoch.load(std::memory_order_relaxed);
+		g_HierCache.Sync(epoch, Read<int>(0x00A8ED84));
+		const auto* passTable = reinterpret_cast<const int*>(0x0082A594u + static_cast<unsigned>(mzone) * 32u);
+		auto finish = [&](bool ok)
+		{
+			R->EAX(ok ? 1u : 0u);
+			return 0x0042C8F5u;
+		};
+
+		for (int lvl = 2; lvl >= 0; --lvl)
+		{
+			const auto& level = levels[lvl];
+			const int sSub = level.start;
+			const int eSub = level.end;
+			const int bound = level.bound;
+			auto* finalIds = level.final_ids;
+			auto* outPath = reinterpret_cast<std::uint16_t*>(astar + 0xBCu + lvl * 1000u);
+			auto* outCount = reinterpret_cast<int*>(astar + 0xC74u + lvl * 4u);
+			finalIds[sSub] = uniqueId;
+			finalIds[eSub] = uniqueId;
+
+			if (sSub == eSub)
+			{
+				if (lvl == 0)
+				{
+					Write<int>(nodePool, 0, 0x0C);
+					Write<int>(nodePool, sSub, 0x04);
+				}
+
+				outPath[0] = static_cast<std::uint16_t>(sSub);
+				*outCount = 1;
+				continue;
+			}
+
+			if (!avoidThreats)
+			{
+				if (const auto* hit = g_HierCache.Find(lvl, epoch, bound, sSub, eSub, mzone))
+				{
+					if (!hit->ok)
+						return finish(false);
+
+					for (int k = 0; k < hit->count; ++k)
+					{
+						const int sub = hit->path[k];
+
+						if (sub >= bound)
+							return finish(false);
+
+						finalIds[sub] = uniqueId;
+						outPath[k] = hit->path[k];
+					}
+
+					*outCount = hit->count;
+					continue;
+				}
+			}
+
+			int bestIdx = SearchHierLevel(level, lvl < 2 ? &levels[lvl + 1] : nullptr, lvl,
+				nodePool, uniqueId, passTable, house, threatAvoidance);
+
+			if (bestIdx < 0)
+			{
+				if (!avoidThreats)
+					g_HierCache.Store(lvl, epoch, bound, sSub, eSub, mzone, false, nullptr, 0);
+
+				return finish(false);
+			}
+
+			const int pathCount = Read<int>(nodePool + bestIdx * sizeof(HierNode), 12) + 1;
+
+			if (pathCount > 500)
+				return finish(false);
+
+			for (int k = pathCount - 1; k >= 0; --k)
+			{
+				const auto node = Read<HierNode>(nodePool + bestIdx * sizeof(HierNode));
+				finalIds[node.subzone] = uniqueId;
+				outPath[k] = static_cast<std::uint16_t>(node.subzone);
+				bestIdx = node.parent;
+			}
+
+			*outCount = pathCount;
+
+			if (!avoidThreats)
+				g_HierCache.Store(lvl, epoch, bound, sSub, eSub, mzone, true, outPath, pathCount);
+		}
+
+		return finish(true);
+	}
 }
