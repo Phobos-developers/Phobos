@@ -630,6 +630,20 @@ void BuildingTypeExt::SetOriginVeterancy(TechnoClass* pTechno)
 	}
 }
 
+// Computes the top-left cell of the building that would be placed if the given
+// foot deployed into the given building type at its current location. Mirrors the
+// vanilla deploy logic, which offsets the top-left cell by (-1,-1) for any
+// foundation larger than 2x2.
+CellStruct BuildingTypeExt::GetBuildingTopLeftCellFromDeployCell(BuildingTypeClass* pBuilding, const CellStruct& cell)
+{
+	auto mapCoords = cell;
+
+	if (pBuilding->GetFoundationWidth() > 2 || pBuilding->GetFoundationHeight(false) > 2)
+		mapCoords += CellStruct { -1, -1 };
+
+	return mapCoords;
+}
+
 void BuildingTypeExt::Initialize()
 {
 	TechnoTypeExt::Initialize();
@@ -832,6 +846,8 @@ void BuildingTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 
 	this->AutoUpgrade.Read(exINI, pSection, "AutoUpgrade");
 	this->AI_BasePlan_Rebuild.Read(exINI, pSection, "AI.BasePlan.Rebuild");
+	this->Convert_Health_AfterBuildup.Read(exINI, pSection, "Convert.Health.AfterBuildup");
+	this->Convert_Direction.Read(exINI, pSection, "Convert.Direction");
 
 	// Ares tag
 	this->SpyEffect_Custom.Read(exINI, pSection, "SpyEffect.Custom");
@@ -1006,6 +1022,8 @@ void BuildingTypeExt::Serialize(T& Stm)
 		.Process(this->Academy_Country_Ignore)
 		.Process(this->AutoUpgrade)
 		.Process(this->AI_BasePlan_Rebuild)
+		.Process(this->Convert_Health_AfterBuildup)
+		.Process(this->Convert_Direction)
 
 		// Ares 0.2
 		.Process(this->CloningFacility)

@@ -152,6 +152,8 @@ public:
 
 	Valueable<bool> AutoUpgrade;
 	Nullable<bool> AI_BasePlan_Rebuild;
+	Valueable<bool> Convert_Health_AfterBuildup;
+	Nullable<DirType> Convert_Direction;
 
 	// Ares 0.2
 	Valueable<bool> CloningFacility;
@@ -278,6 +280,8 @@ public:
 
 		, AutoUpgrade { false }
 		, AI_BasePlan_Rebuild {}
+		, Convert_Health_AfterBuildup { false }
+		, Convert_Direction {}
 
 		// Ares 0.2
 		, CloningFacility { false }
@@ -387,5 +391,6 @@ public:
 	static void UpdateAcademy(HouseExt* pHouseExt, BuildingClass* pAcademy, bool added);
 	static void ApplyAcademy(TechnoClass* const pTechno, AbstractType const considerAs);
 	static void SetOriginVeterancy(TechnoClass* pTechno);
+	static CellStruct GetBuildingTopLeftCellFromDeployCell(BuildingTypeClass* pBuilding, const CellStruct &cell);
 };
 

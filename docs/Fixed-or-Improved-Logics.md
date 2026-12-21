@@ -350,6 +350,8 @@ This page describes all ingame logics that are fixed or improved in Phobos witho
 - Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation.
 - Fixed incorrect lighting after loading a saved game.
 - When entering a transport, the passengers' planning nodes won't be cleared and can follow its order after unloading. This can now be prevented by setting `[General] -> Passengers.KeepPlanningNode` to false.
+- Fixed inconsistent damage scaling for negative `PowerPlantEnhancer.Factor` values.
+- Vanilla `DeploysInto`, `UndeploysInto` and selling now also carry over the health percentage, veteran status, armor / firepower / speed multipliers and slave manager of the source techno to the new one, in addition to the mind control, shields, invulnerability and attached effects that were already transferred.
 
 ## Fixes / interactions with other extensions
 
