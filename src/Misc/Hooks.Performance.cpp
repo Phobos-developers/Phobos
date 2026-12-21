@@ -3094,4 +3094,447 @@ namespace Performance
 		R->EAX(drew ? 1u : 0u);
 		return 0x004BE9B3u;
 	}
+
+	class LayerSortScratch
+	{
+		int* Keys = nullptr;
+		int Capacity = 0;
+
+	public:
+		~LayerSortScratch()
+		{
+			if (Keys)
+				std::free(Keys);
+		}
+
+		int* Ensure(int count)
+		{
+			if (count <= Capacity)
+				return Keys;
+
+			int* keys = static_cast<int*>(std::realloc(Keys, static_cast<size_t>(count) * sizeof(int)));
+
+			if (!keys)
+				return nullptr;
+
+			Keys = keys;
+			Capacity = count;
+			return Keys;
+		}
+	};
+
+	static LayerSortScratch LayerSortKeys;
+
+	bool TryInlineSortY(Address obj, int& outKey)
+	{
+		if (!obj)
+			return false;
+
+		const Address vt = Read<Address>(obj);
+
+		if (vt < 0x7E1608 || vt > 0x811074 - 0xC0)
+			return false;
+
+		const Address sortFn = Read<Address>(vt, 0xB8);
+		const Address renderFn = Read<Address>(vt, 0xAC);
+		const Address centerFn = Read<Address>(vt, 0x48);
+
+		if (sortFn == 0x5F6BD0 && renderFn == 0x41BE00 && centerFn == 0x5F65A0)
+		{
+			outKey = static_cast<int>(static_cast<std::uint32_t>(Read<int>(obj, 0xA0))
+				+ static_cast<std::uint32_t>(Read<int>(obj, 0x9C)));
+			return true;
+		}
+
+		if (sortFn == 0x449410 && renderFn == 0x459EF0)
+		{
+			const Address btype = Read<Address>(obj, 0x520);
+
+			if (!btype)
+				return false;
+
+			const std::uint32_t base = (static_cast<std::uint32_t>(Read<int>(obj, 0xA0)) - 0x80u)
+				+ (static_cast<std::uint32_t>(Read<int>(obj, 0x9C)) - 0x80u);
+			const int adj = (Read<unsigned char>(btype, 0x16C5) ? 32 : 0)
+				- (Read<unsigned char>(btype, 0x16B7) ? 16 : 0);
+			outKey = static_cast<int>(base + static_cast<std::uint32_t>(adj));
+			return true;
+		}
+
+		if (sortFn == 0x422BC0 && renderFn == 0x41BE00 && centerFn == 0x422BE0)
+		{
+			const Address owner = Read<Address>(obj, 0xCC);
+			std::uint32_t ox = 0, oy = 0;
+
+			if (owner)
+			{
+				const Address ovt = Read<Address>(owner);
+
+				if (ovt < 0x7E1608 || ovt > 0x811074 - 0xC0 || Read<Address>(ovt, 0x48) != 0x5F65A0)
+					return false;
+
+				ox = static_cast<std::uint32_t>(Read<int>(owner, 0x9C));
+				oy = static_cast<std::uint32_t>(Read<int>(owner, 0xA0));
+			}
+
+			const std::uint32_t cx = ox + static_cast<std::uint32_t>(Read<int>(obj, 0x9C));
+			const std::uint32_t cy = oy + static_cast<std::uint32_t>(Read<int>(obj, 0xA0));
+			outKey = static_cast<int>(cy + cx + static_cast<std::uint32_t>(Read<int>(obj, 0x104)));
+			return true;
+		}
+
+		return false;
+	}
+
+	void SinglePassBubble(Address* items, const int* keys, int count)
+	{
+		if (count < 2)
+			return;
+
+		Address curObj = items[0];
+		int curKey = keys[0];
+
+		for (int i = 0; i < count - 1; ++i)
+		{
+			const Address nextObj = items[i + 1];
+			const int nextKey = keys[i + 1];
+
+			if (nextKey < curKey)
+			{
+				items[i] = nextObj;
+				items[i + 1] = curObj;
+			}
+			else
+			{
+				curObj = nextObj;
+				curKey = nextKey;
+			}
+		}
+	}
+
+	DEFINE_HOOK(0x551A41, TacticalClass_LayerSort_Fast, 0x7)
+	{
+		if (R->EBX() != 0 || !R->EBP())
+			return 0;
+
+		const int count = Read<int>(R->EBP(), 0x10);
+		const Address vecAddress = Read<Address>(R->EBP(), 0x04);
+
+		if (count < 2 || !vecAddress)
+			return 0;
+
+		static bool Busy = false;
+
+		if (Busy)
+			return 0;
+
+		Busy = true;
+
+		struct BusyReset
+		{
+			bool& Flag;
+			~BusyReset() { Flag = false; }
+		} reset{ Busy };
+
+		Address* items = reinterpret_cast<Address*>(vecAddress);
+		int* keys = LayerSortKeys.Ensure(count);
+
+		if (!keys)
+			return 0;
+
+		for (int i = 0; i < count; ++i)
+		{
+			if (!TryInlineSortY(items[i], keys[i]))
+				return 0;
+		}
+
+		SinglePassBubble(items, keys, count);
+		return 0x00551A7F;
+	}
+
+	struct SightRingEntry
+	{
+		short dx, dy, occX, occY;
+		std::uint8_t reqSight;
+	};
+
+	const SightRingEntry* SightRingTable(int& outMaxOcc)
+	{
+		static SightRingEntry Table[369]{};
+		static int MaxOcc = 0;
+		static bool Initialized = false;
+
+		if (Initialized)
+		{
+			outMaxOcc = MaxOcc;
+			return Table;
+		}
+
+		if (Read<std::uint32_t>(0x00ABD494) == 0)
+			return nullptr;
+
+		int occBound = 0;
+
+		for (int i = 0; i < 369; ++i)
+		{
+			const CellWord c = Read<CellWord>(0x00ABD490, static_cast<unsigned>(i * 4));
+			CellWord occ{ 0, 0 };
+
+			if (i < 309)
+			{
+				occ = Read<CellWord>(0x00ABCF60, static_cast<unsigned>(i * 4));
+				const int ox = occ.x < 0 ? -static_cast<int>(occ.x) : static_cast<int>(occ.x);
+				const int oy = occ.y < 0 ? -static_cast<int>(occ.y) : static_cast<int>(occ.y);
+
+				if (ox > occBound)
+					occBound = ox;
+
+				if (oy > occBound)
+					occBound = oy;
+			}
+
+			const int adx = c.x < 0 ? -static_cast<int>(c.x) : static_cast<int>(c.x);
+			const int dist = static_cast<int>(sqrt(double(c.x) * c.x + double(c.y) * c.y));
+			Table[i] = { c.x, c.y, occ.x, occ.y,
+				static_cast<std::uint8_t>(adx > dist ? adx : dist) };
+		}
+
+		MaxOcc = occBound;
+		Initialized = true;
+		outMaxOcc = MaxOcc;
+		return Table;
+	}
+
+	bool InRadarCell(int x, int y, int playW, int playH)
+	{
+		return (x + y > playW) && (x - y < playW) && (y - x < playW) && (x + y <= playW + 2 * playH);
+	}
+
+	bool SightBoxReady(int cx, int cy, int reach, const Address* arrayPtr)
+	{
+		const int left = cx - reach, right = cx + reach, top = cy - reach, bottom = cy + reach;
+
+		if (left < 0 || right >= 512 || top < 0 || bottom >= 512)
+			return false;
+
+		for (int y = top; y <= bottom; ++y)
+		{
+			const Address* row = arrayPtr + (y << 9);
+
+			for (int x = left; x <= right; ++x)
+			{
+				if (!row[x])
+					return false;
+			}
+		}
+
+		return true;
+	}
+
+	Address LookupCellSerial(const Address* arrayPtr, int x, int y)
+	{
+		const int idx = (y << 9) + x;
+
+		if (idx >= 0 && idx < 0x40000)
+		{
+			const Address c = arrayPtr[idx];
+
+			if (c)
+				return c;
+		}
+
+		const CellWord raw{ static_cast<short>(x), static_cast<short>(y) };
+		Write(0x00ABDC74, raw);
+		return 0x00ABDC50;
+	}
+
+	DEFINE_HOOK(0x567602, TacticalClass_RevealArea1_Fast, 0x5)
+	{
+		if (R->EBP() != 0x0087F7E8)
+			return 0;
+
+		const int count = static_cast<int>(R->ESI());
+
+		if (count <= 0)
+			return 0x005678B7;
+
+		const int sightRange = Read<int>(R->ESP(), 0x5C);
+
+		if (sightRange <= 0 || sightRange > 10 || count > 309)
+			return 0;
+
+		const Address spreadPtr = Read<Address>(R->ESP(), 0x10);
+
+		if (spreadPtr < 0x00ABD490 || ((spreadPtr - 0x00ABD490) & 3u) != 0)
+			return 0;
+
+		const int startIdx = static_cast<int>((spreadPtr - 0x00ABD490) >> 2);
+
+		if (startIdx < 0 || startIdx + count > 309)
+			return 0;
+
+		int maxOcc = 0;
+		const SightRingEntry* ring = SightRingTable(maxOcc);
+
+		if (!ring)
+			return 0;
+
+		const Address* arrayPtr = Read<const Address*>(R->EBP(), 0x13C);
+		const int arrayLen = Read<int>(R->EBP(), 0x140);
+		const Address rule = Read<Address>(0x008871E0);
+
+		if (!arrayPtr || arrayLen < 0x40000 || !rule)
+			return 0;
+
+		const int cellX = Read<short>(R->ESP(), 0x28);
+		const int cellY = Read<short>(R->ESP(), 0x2A);
+		const int hoffX = Read<short>(R->ESP(), 0x40);
+		const int hoffY = Read<short>(R->ESP(), 0x42);
+		const int cellHeight = Read<int>(R->ESP(), 0x24);
+		const int playW = Read<int>(R->EBP(), 0xF4);
+		const int playH = Read<int>(R->EBP(), 0xF8);
+		const Address house = Read<Address>(R->ESP(), 0x60);
+		const bool edge = Read<unsigned char>(R->ESP(), 0x64) != 0;
+		const bool dontMap = Read<unsigned char>(R->ESP(), 0x68) != 0;
+		const bool unfog = Read<unsigned char>(R->ESP(), 0x6C) != 0;
+		const bool byHeight = Read<unsigned char>(R->ESP(), 0x70) != 0;
+		const bool increase = Read<unsigned char>(R->ESP(), 0x74) != 0;
+		const bool checkHeight = byHeight && (Read<unsigned char>(rule, 0x17EE) != 0);
+
+		using FogCellFn = void(__thiscall*)(Address, const CellWord*, Address);
+		using RevealFogFn = bool(__thiscall*)(Address, const CellWord*, Address, int);
+		using UnshroudFn = void(__thiscall*)(Address);
+
+		for (int i = 0; i < count; ++i)
+		{
+			const auto& ent = ring[startIdx + i];
+			const int nx = cellX + ent.dx;
+			const int ny = cellY + ent.dy;
+
+			if (ent.reqSight > sightRange || !InRadarCell(nx, ny, playW, playH))
+				continue;
+
+			const Address cellptr = LookupCellSerial(arrayPtr, nx, ny);
+
+			if (checkHeight)
+			{
+				const int ox = nx - hoffX + ent.occX;
+				const int oy = ny - hoffY + ent.occY;
+				const Address occPtr = LookupCellSerial(arrayPtr, ox, oy);
+
+				if (static_cast<signed char>(Read<signed char>(occPtr, 0x11B)) > cellHeight + 3)
+					continue;
+			}
+
+			std::uint32_t f140 = Read<std::uint32_t>(cellptr, 0x140);
+			f140 &= ~0x40u;
+			Write(cellptr, f140, 0x140);
+
+			const std::uint32_t f12c = Read<std::uint32_t>(cellptr, 0x12C);
+
+			if (unfog)
+			{
+				if (!(f12c & 0x08u) || (f140 & 0x03u) == 0x03u)
+					continue;
+			}
+			else if (dontMap || (((f12c & 0x18u) == 0x18u) && ((f140 & 0x03u) == 0x03u)))
+			{
+				continue;
+			}
+
+			if (edge)
+			{
+				const int cx = Read<short>(cellptr, 0x24);
+				const int cy = Read<short>(cellptr, 0x26);
+
+				if ((cx == 7 && cy == playW + 5) || (cx == 13 && cy == playW + 11)
+					|| (cx == playH + 13 && cy == playW + playH - 15))
+				{
+					continue;
+				}
+			}
+
+			const CellWord newCell{ static_cast<short>(nx), static_cast<short>(ny) };
+
+			if (unfog)
+				reinterpret_cast<FogCellFn>(0x004A9DD0)(0x0087F7E8, &newCell, house);
+			else if (increase)
+				reinterpret_cast<RevealFogFn>(0x00653830)(0x0087F7E8, &newCell, house, 0);
+			else
+				reinterpret_cast<UnshroudFn>(0x004876F0)(cellptr);
+		}
+
+		return 0x005678B7;
+	}
+
+	DEFINE_HOOK(0x567E9A, TacticalClass_RevealArea3_Fast, 0x6)
+	{
+		const Address mapSelf = Read<Address>(R->ESP(), 0x10);
+
+		if (mapSelf != 0x0087F7E8)
+			return 0;
+
+		const int count = Read<int>(R->ESP(), 0x20);
+
+		if (count <= 0)
+			return 0x00567F5C;
+
+		if (count > 369)
+			return 0;
+
+		const Address tactical = Read<Address>(0x00887324);
+		const Address spreadPtr = R->EBP();
+
+		if (!tactical || spreadPtr < 0x00ABD490 || ((spreadPtr - 0x00ABD490) & 3u) != 0)
+			return 0;
+
+		const int startIdx = static_cast<int>((spreadPtr - 0x00ABD490) >> 2);
+
+		if (startIdx < 0 || startIdx + count > 369)
+			return 0;
+
+		const Address* arrayPtr = Read<const Address*>(mapSelf, 0x13C);
+		const int arrayLen = Read<int>(mapSelf, 0x140);
+		const int centerX = static_cast<short>(R->ESI());
+		const int centerY = static_cast<short>(R->EDI());
+
+		if (!arrayPtr || arrayLen < 0x40000 || !SightBoxReady(centerX, centerY, 12, arrayPtr))
+			return 0;
+
+		using CellShadowFn = char(__thiscall*)(Address, const CellWord*, int);
+		using FlagCellFn = void(__thiscall*)(Address, Address);
+
+		for (int i = 0; i < count; ++i)
+		{
+			const auto off = Read<CellWord>(spreadPtr, static_cast<unsigned>(i * 4));
+			const CellWord cell{ static_cast<short>(centerX + off.x), static_cast<short>(centerY + off.y) };
+			const Address cptr = arrayPtr[(static_cast<int>(cell.y) << 9) + static_cast<int>(cell.x)];
+			const char occ = reinterpret_cast<CellShadowFn>(0x006D8700)(tactical, &cell, 0);
+
+			if (occ != Read<char>(cptr, 0x120))
+			{
+				Write(cptr, occ, 0x120);
+				Write<unsigned char>(cptr, 1, 0x138);
+				reinterpret_cast<FlagCellFn>(0x006DA7D0)(Read<Address>(0x00887324), cptr);
+			}
+		}
+
+		return 0x00567F5C;
+	}
+
+	DEFINE_HOOK(0x5190EB, InfantryClass_DrawFast, 0x6)
+	{
+		if (!R->EBP() || !R->ESP())
+			return 0;
+
+		const int height = Method<QueryInt>(R->EBP(), 0x1C8)(R->EBP());
+
+		if (height <= 0)
+		{
+			Write<Address>(R->ESP(), 0, 0x18);
+			return 0x00519291u;
+		}
+
+		return 0;
+	}
 }
