@@ -8,6 +8,7 @@
 #include <Utilities/Macro.h>
 
 #include <climits>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -758,6 +759,11 @@ namespace Performance
 	}
 
 	inline int AbsValue(int value)
+	{
+		return value < 0 ? -value : value;
+	}
+
+	inline std::int64_t AbsValue64(std::int64_t value)
 	{
 		return value < 0 ? -value : value;
 	}
@@ -2173,6 +2179,152 @@ namespace Performance
 		return finish(true);
 	}
 
+	bool ObjectNeedsDetach(Address obj, Address target, unsigned rtti, bool all)
+	{
+		if (!obj || obj == target)
+			return true;
+
+		const Address vt = Read<Address>(obj);
+		const Address detachFn = vt ? Read<Address>(vt, 0x28) : 0;
+
+		const auto matches = [&](unsigned offset)
+		{
+			return Read<Address>(obj, offset) == target;
+		};
+
+		const auto objBase = [&]()
+		{
+			return matches(0x34) || (all && matches(0x30)) || matches(0x88);
+		};
+
+		const auto contains = [&](unsigned ptrOffset, unsigned countOffset)
+		{
+			const int count = Read<int>(obj, countOffset);
+
+			if (count <= 0)
+				return false;
+
+			const Address* vec = Read<const Address*>(obj, ptrOffset);
+
+			if (!vec)
+				return true;
+
+			for (int k = 0; k < count; ++k)
+			{
+				if (vec[k] == target)
+					return true;
+			}
+
+			return false;
+		};
+
+		const auto vecContains = [&](unsigned baseOffset)
+		{
+			return contains(baseOffset + 0x04, baseOffset + 0x10);
+		};
+
+		const auto radioContains = [&]()
+		{
+			return all && contains(0xE4, 0xE8);
+		};
+
+		const auto technoNeeds = [&]()
+		{
+			if (objBase() || radioContains())
+				return true;
+
+			if (all && Read<Address>(obj, 0x118))
+				return true;
+
+			if (Read<unsigned char>(obj, 0x1D8) || Read<Address>(obj, 0x274) || Read<Address>(obj, 0x294)
+				|| Read<Address>(obj, 0x2BC) || Read<Address>(obj, 0x2D0))
+			{
+				return true;
+			}
+
+			if (matches(0x11C) || matches(0x12C) || matches(0x130) || matches(0x1CC) || matches(0x1D0)
+				|| matches(0x1D4) || matches(0x218) || matches(0x21C) || matches(0x278) || matches(0x2A8)
+				|| matches(0x2AC) || matches(0x2B0) || matches(0x2B4) || matches(0x2B8) || matches(0x2C8)
+				|| matches(0x2CC) || matches(0x2D4) || matches(0x2E0) || matches(0x2E4) || matches(0x324)
+				|| matches(0x428) || matches(0x434) || matches(0x500))
+			{
+				return true;
+			}
+
+			for (unsigned slot = 0; slot < 8; ++slot)
+			{
+				if (matches(0x304u + slot * 4u))
+					return true;
+			}
+
+			return vecContains(0x458) || vecContains(0x470);
+		};
+
+		const auto footNeeds = [&]()
+		{
+			if (technoNeeds() || Read<Address>(obj, 0x694))
+				return true;
+
+			return matches(0x5A4) || matches(0x5A8) || matches(0x5C8) || matches(0x5CC)
+				|| matches(0x5D4) || matches(0x5D8) || vecContains(0x588) || vecContains(0x5AC);
+		};
+
+		switch (detachFn)
+		{
+		case 0x5F5230u:
+			return objBase();
+		case 0x71CFD0u:
+			return objBase() || matches(0xC8);
+		case 0x425150u:
+			return objBase() || matches(0xC8) || matches(0xCC) || matches(0x17C) || matches(0x180);
+		case 0x62FE90u:
+			return objBase() || matches(0xAC) || matches(0xE0) || matches(0xE4)
+				|| (rtti == 22 && Read<int>(obj, 0xCC) > 0);
+		case 0x51AA10u:
+			return footNeeds() || matches(0x6C0);
+		case 0x7446E0u:
+			return footNeeds() || matches(0x6C4) || matches(0x6C8);
+		case 0x44E8F0u:
+			if (rtti == 4)
+				return BuildingTracksAnim(obj, target) || technoNeeds();
+
+			if (technoNeeds())
+				return true;
+
+			return matches(0x520) || matches(0x524) || matches(0x540) || matches(0x548)
+				|| matches(0x57C) || matches(0x584) || matches(0x5EC) || matches(0x5F0)
+				|| matches(0x5F4) || matches(0x600) || matches(0x614)
+				|| vecContains(0x66C) || vecContains(0x684);
+		default:
+			return true;
+		}
+	}
+
+	void DetachTrackedObjects(Address target, unsigned rtti, bool all)
+	{
+		using DetachFn = void(__thiscall*)(Address, Address, bool);
+		constexpr Address TrackerCount = 0x00B0F730;
+		constexpr Address TrackerVec = 0x00B0F724;
+		const int count = Read<int>(TrackerCount);
+		const Address* vec = Read<const Address*>(TrackerVec);
+
+		if (count <= 0 || !vec)
+			return;
+
+		for (int i = 0; i < Read<int>(TrackerCount); ++i)
+		{
+			const Address* live = Read<const Address*>(TrackerVec);
+
+			if (!live)
+				break;
+
+			const Address obj = live[i];
+
+			if (obj && ObjectNeedsDetach(obj, target, rtti, all))
+				Method<DetachFn>(obj, 0x28)(obj, target, all);
+		}
+	}
+
 	DEFINE_HOOK(0x72593E, AbstractClass_DetachBulletFast, 0x5)
 	{
 		const Address target = R->ESI();
@@ -2182,11 +2334,6 @@ namespace Performance
 
 		const unsigned rtti = R->EBX();
 		const bool specialized = rtti == 8 || rtti == 20 || rtti == 22 || rtti == 24 || rtti == 29 || rtti == 41;
-
-		// Non-specialized objects continue through the original implementation.
-		if (!specialized)
-			return 0;
-
 		static bool Busy = false;
 
 		if (Busy)
@@ -2201,6 +2348,13 @@ namespace Performance
 		} reset{ Busy };
 
 		const bool all = (R->EDI() & 0xFFu) != 0;
+
+		if (!specialized)
+		{
+			DetachTrackedObjects(target, rtti, all);
+			return 0x00725961u;
+		}
+
 		using DetachFn = void(__thiscall*)(Address, Address, bool);
 
 		const auto detachMatching = [&](Address list, auto matches)
@@ -2287,5 +2441,657 @@ namespace Performance
 
 		detachCommon();
 		return 0x00725961u;
+	}
+
+	DEFINE_HOOK(0x46B050, BulletClass_CreateFast, 0x6)
+	{
+		if (!R->ESP())
+			return 0;
+
+		static IClassFactory* Factory = nullptr;
+		static bool Probed = false;
+
+		if (!Probed)
+		{
+			Probed = true;
+			const HMODULE Ole32 = GetModuleHandleW(L"ole32.dll");
+
+			if (!Ole32)
+				return 0;
+
+			const auto coGetClassObject = reinterpret_cast<decltype(&CoGetClassObject)>(
+				GetProcAddress(Ole32, "CoGetClassObject"));
+
+			if (!coGetClassObject)
+				return 0;
+
+			const HRESULT hr = coGetClassObject(*reinterpret_cast<const CLSID*>(0x007E96E0), 7u,
+				nullptr, IID_IClassFactory, reinterpret_cast<void**>(&Factory));
+
+			if (FAILED(hr))
+				Factory = nullptr;
+		}
+
+		if (!Factory)
+			return 0;
+
+		void* unk = nullptr;
+		const HRESULT hr = Factory->CreateInstance(nullptr,
+			*reinterpret_cast<const IID*>(0x007F7C90), &unk);
+
+		if (FAILED(hr) || !unk)
+			return 0;
+
+		using ConstructFn = void(__thiscall*)(void*, Address, Address, Address, int, Address, int, int);
+		reinterpret_cast<ConstructFn>(0x004664C0)(unk, R->ECX(), R->EDX(),
+			Read<Address>(R->ESP(), 0x04), Read<int>(R->ESP(), 0x08),
+			Read<Address>(R->ESP(), 0x0C), Read<int>(R->ESP(), 0x10), Read<int>(R->ESP(), 0x14));
+		R->EAX(reinterpret_cast<Address>(unk));
+		return 0x0046B0B1u;
+	}
+
+	struct BoxRect
+	{
+		int x = 0;
+		int y = 0;
+		int width = 0;
+		int height = 0;
+
+		bool Valid() const
+		{
+			return width > 0 && height > 0;
+		}
+	};
+
+	inline BoxRect IntersectRect(const BoxRect& bound, const BoxRect& draw)
+	{
+		if (!bound.Valid() || !draw.Valid())
+			return {};
+
+		BoxRect r = draw;
+
+		if (r.x < bound.x)
+		{
+			r.width -= bound.x - r.x;
+			r.x = bound.x;
+		}
+
+		if (r.width < 1)
+			return {};
+
+		if (r.y < bound.y)
+		{
+			r.height -= bound.y - r.y;
+			r.y = bound.y;
+		}
+
+		if (r.height < 1)
+			return {};
+
+		if (r.x + r.width > bound.x + bound.width)
+			r.width -= (r.x + r.width) - (bound.x + bound.width);
+
+		if (r.width < 1)
+			return {};
+
+		if (r.y + r.height > bound.y + bound.height)
+			r.height -= (r.y + r.height) - (bound.y + bound.height);
+
+		if (r.height < 1)
+			return {};
+
+		return r;
+	}
+
+	struct ChannelShifts
+	{
+		int r_right, r_left, g_right, g_left, b_right, b_left;
+	};
+
+	struct RingBuf16
+	{
+		std::uintptr_t start, end;
+		std::size_t size;
+		int width, offset, bounds_y, scroll;
+
+		bool Valid() const
+		{
+			return start && start < end && end - start == size && width > 0
+				&& size >= static_cast<std::size_t>(width) * 2u;
+		}
+
+		std::uintptr_t WrapOverflow(std::uintptr_t p) const
+		{
+			if (p >= end)
+				p -= size;
+
+			return p;
+		}
+
+		std::uintptr_t WrapUnderflow(std::uintptr_t p) const
+		{
+			if (p < start)
+				p += size;
+
+			return p;
+		}
+
+		std::uint16_t* OffsetAt(int x, int y) const
+		{
+			const auto py = static_cast<std::int64_t>(y) - bounds_y;
+
+			if (!Valid() || py < 0 || x < 0 || x >= width)
+				return nullptr;
+
+			const auto bytes = (static_cast<std::uint64_t>(py) * width + x) * 2u;
+
+			if (bytes >= size)
+				return nullptr;
+
+			const auto addr = WrapOverflow(start + static_cast<std::uintptr_t>(bytes) + offset);
+
+			if (addr < start || addr >= end)
+				return nullptr;
+
+			return reinterpret_cast<std::uint16_t*>(addr);
+		}
+	};
+
+	inline int ComputeCode(double x, double y, const BoxRect& r)
+	{
+		int code = 0;
+
+		if (x < r.x)
+			code |= 1;
+
+		if (x >= double(r.x) + r.width)
+			code |= 2;
+
+		if (y < r.y)
+			code |= 4;
+
+		if (y >= double(r.y) + r.height)
+			code |= 8;
+
+		return code;
+	}
+
+	inline bool ClipLineToRect(int& x0_out, int& y0_out, int& x1_out, int& y1_out, const BoxRect& rect)
+	{
+		if (!rect.Valid())
+			return false;
+
+		double x0 = x0_out, y0 = y0_out, x1 = x1_out, y1 = y1_out;
+		int code0 = ComputeCode(x0, y0, rect), code1 = ComputeCode(x1, y1, rect);
+
+		if ((code0 | code1) == 0)
+			return true;
+
+		if ((code0 & code1) != 0)
+			return false;
+
+		const double slope_y = y1 != y0 ? (x1 - x0) / (y1 - y0) : 0.0;
+		const double slope_x = x1 != x0 ? (y1 - y0) / (x1 - x0) : 0.0;
+
+		for (int i = 0; i < 16; ++i)
+		{
+			const int code = code0 ? code0 : code1;
+			double x, y;
+
+			if (code & 4)
+			{
+				y = rect.y;
+				x = x0 + (y - y0) * slope_y;
+			}
+			else if (code & 8)
+			{
+				y = double(rect.y) + rect.height - 1;
+				x = x0 + (y - y0) * slope_y;
+			}
+			else if (code & 2)
+			{
+				x = double(rect.x) + rect.width - 1;
+				y = y0 + (x - x0) * slope_x;
+			}
+			else
+			{
+				x = rect.x;
+				y = y0 + (x - x0) * slope_x;
+			}
+
+			if (code0)
+			{
+				x0 = x;
+				y0 = y;
+				code0 = ComputeCode(x, y, rect);
+			}
+			else
+			{
+				x1 = x;
+				y1 = y;
+				code1 = ComputeCode(x, y, rect);
+			}
+
+			if ((code0 | code1) == 0)
+			{
+				x0_out = static_cast<int>(x0);
+				y0_out = static_cast<int>(y0);
+				x1_out = static_cast<int>(x1);
+				y1_out = static_cast<int>(y1);
+				return true;
+			}
+
+			if ((code0 & code1) != 0)
+				return false;
+		}
+
+		return false;
+	}
+
+	inline bool ClipRGBLineWithDepth(int& sx, int& sy, int& ex, int& ey, int& start_depth, int& end_depth,
+									 const BoxRect& clipped)
+	{
+		sx += clipped.x;
+		sy += clipped.y;
+		ex += clipped.x;
+		ey += clipped.y;
+
+		auto swapInt = [](int& a, int& b)
+		{
+			const int tmp = a;
+			a = b;
+			b = tmp;
+		};
+
+		if (sx > ex)
+		{
+			swapInt(sx, ex);
+			swapInt(sy, ey);
+			swapInt(start_depth, end_depth);
+		}
+
+		const int px = sx, py = sy, ux = ex, uy = ey, z1 = start_depth, z2 = end_depth;
+
+		if (!ClipLineToRect(sx, sy, ex, ey, clipped))
+			return false;
+
+		if (sx == px && sy == py && ex == ux && ey == uy)
+			return true;
+
+		// Both depths use truncated distances measured from the opposite original endpoint.
+		auto distance = [](int x0, int y0, int x1, int y1)
+		{
+			const double dx = double(x0) - x1, dy = double(y0) - y1;
+			return static_cast<int>(sqrt(dy * dy + dx * dx));
+		};
+
+		const int full = distance(px, py, ux, uy);
+
+		if (full > 0)
+		{
+			auto amount = [&](int length)
+			{
+				return AbsValue(static_cast<int>(double(length) / double(full) * double(z1 - z2)));
+			};
+
+			if (ex != ux || ey != uy)
+			{
+				const int amt = amount(distance(px, py, ex, ey));
+				end_depth = z1 < z2 ? z1 + amt : z1 - amt;
+			}
+
+			if (sx != px || sy != py)
+			{
+				const int amt = amount(distance(sx, sy, ux, uy));
+				start_depth = z2 > z1 ? z2 - amt : z2 + amt;
+			}
+		}
+
+		return true;
+	}
+
+	inline std::uint16_t BrightenPixel16(std::uint16_t pixel, int red_add, int green_add, int blue_add,
+										 const ChannelShifts& sh)
+	{
+		int red = ((pixel >> sh.r_right) << sh.r_left) & 0xFF;
+		int green = ((pixel >> sh.g_right) << sh.g_left) & 0xFF;
+		int blue = ((pixel >> sh.b_right) << sh.b_left) & 0xFF;
+		red += red_add;
+		green += green_add;
+		blue += blue_add;
+
+		int excess = 0, full = 0;
+
+		if (red >= 255)
+		{
+			full = 1;
+			excess = red - 255;
+		}
+
+		if (green >= 255)
+		{
+			++full;
+			excess += green - 255;
+		}
+
+		if (blue >= 255)
+		{
+			++full;
+			excess += blue - 255;
+		}
+
+		if (full != 0 && full < 3)
+		{
+			if (full == 1)
+				excess >>= 1;
+
+			if (red < 255)
+				red += excess;
+
+			if (green < 255)
+				green += excess;
+
+			if (blue < 255)
+				blue += excess;
+		}
+
+		if (blue > 255)
+			blue = 255;
+
+		if (green > 255)
+			green = 255;
+
+		if (red > 255)
+			red = 255;
+
+		return static_cast<std::uint16_t>(((red >> sh.r_left) << sh.r_right)
+			| ((green >> sh.g_left) << sh.g_right) | ((blue >> sh.b_left) << sh.b_right));
+	}
+
+	bool FastDrawRGBMultiplyingLine16(unsigned char* base, int width, int height, int pitch,
+									  const BoxRect& cliprect, int sx, int sy, int ex, int ey,
+									  const unsigned char* color, float intensity, int zstart, int zend,
+									  const RingBuf16& zring, const RingBuf16& aring,
+									  const ChannelShifts& sh, bool& drew)
+	{
+		drew = false;
+
+		if (!base || !color || width <= 0 || height <= 0 || pitch / 2 < width
+			|| (reinterpret_cast<std::uintptr_t>(base) & 1u) || (pitch & 1)
+			|| std::uint64_t(pitch) * height > UINTPTR_MAX - reinterpret_cast<std::uintptr_t>(base)
+			|| !_finite(intensity) || intensity < 0.0f || intensity > (INT32_MAX / UINT16_MAX) / 255.0f)
+		{
+			return false;
+		}
+
+		auto validShifts = [](int right, int left)
+		{
+			return right >= 0 && right <= 15 && left >= 0 && left <= 8;
+		};
+
+		if (!validShifts(sh.r_right, sh.r_left) || !validShifts(sh.g_right, sh.g_left)
+			|| !validShifts(sh.b_right, sh.b_left))
+		{
+			return false;
+		}
+
+		auto validRing = [](const RingBuf16& ring)
+		{
+			const auto rowBytes = std::size_t(ring.width) * 2u;
+			return ring.Valid() && !(ring.start & 1u) && !(ring.end & 1u) && !(ring.offset & 1)
+				&& ring.start >= rowBytes && UINTPTR_MAX - ring.end >= rowBytes;
+		};
+
+		if (!validRing(zring) || !validRing(aring) || aring.width != zring.width)
+			return false;
+
+		const int r = static_cast<int>(color[0] * intensity);
+		const int g = static_cast<int>(color[1] * intensity);
+		const int b = static_cast<int>(color[2] * intensity);
+
+		if (r < 8 && g < 8 && b < 8)
+			return true;
+
+		if (!cliprect.Valid())
+			return true;
+
+		if (cliprect.x == INT32_MIN || cliprect.y == INT32_MIN
+			|| std::int64_t(cliprect.x) + cliprect.width > INT32_MAX
+			|| std::int64_t(cliprect.y) + cliprect.height > INT32_MAX)
+		{
+			return false;
+		}
+
+		const BoxRect clipped = IntersectRect({ 0, 0, width, height }, cliprect);
+
+		if (!clipped.Valid())
+			return true;
+
+		auto safeCoord = [](int v)
+		{
+			return v >= -INT32_MAX / 4 && v <= INT32_MAX / 4;
+		};
+
+		if (!safeCoord(sx) || !safeCoord(sy) || !safeCoord(ex) || !safeCoord(ey)
+			|| clipped.x > INT32_MAX / 2 || clipped.y > INT32_MAX / 2
+			|| AbsValue64(static_cast<std::int64_t>(zend) - zstart) > INT32_MAX / 2)
+		{
+			return false;
+		}
+
+		if (!ClipRGBLineWithDepth(sx, sy, ex, ey, zstart, zend, clipped))
+			return true;
+
+		auto* zb = zring.OffsetAt(sx, sy);
+		auto* ab = aring.OffsetAt(sx, sy);
+
+		if (!zb || !ab)
+			return false;
+
+		auto* buffer = base + std::size_t(sy) * pitch + std::size_t(sx) * 2u;
+		const int dx = ex - sx, dy = ey - sy, dz = zend - zstart;
+		int row_pitch = pitch, zwidth = zring.width, zwrap = -1;
+
+		if (dy < 0)
+		{
+			row_pitch = -row_pitch;
+			zwidth = -zwidth;
+			zwrap = 1;
+		}
+
+		const int zstep = dz < 0 ? -1 : 1, abs_dy = AbsValue(dy), abs_dz = AbsValue(dz);
+		const int dx2 = 2 * dx, dy2 = 2 * abs_dy, dz2 = 2 * abs_dz;
+		auto z = static_cast<std::uint16_t>(std::int64_t(zstart)
+			+ static_cast<short>(std::int64_t(zring.bounds_y) + zring.scroll) - sy - clipped.y);
+
+		auto wrap_y = [zwidth](std::uint16_t*& p, const RingBuf16& ring)
+		{
+			const auto next = reinterpret_cast<std::uintptr_t>(p) + static_cast<std::uintptr_t>(zwidth) * 2u;
+			p = reinterpret_cast<std::uint16_t*>(zwidth > 0 ? ring.WrapOverflow(next) : ring.WrapUnderflow(next));
+		};
+
+		auto step_x = [&]()
+		{
+			zb = reinterpret_cast<std::uint16_t*>(zring.WrapOverflow(reinterpret_cast<std::uintptr_t>(zb) + 2u));
+		};
+
+		auto plot = [&](std::uint16_t* dst)
+		{
+			const int alpha = *ab;
+
+			if (z < *zb && alpha != 0)
+				*dst = BrightenPixel16(*dst, (alpha * r) >> 7, (alpha * g) >> 7, (alpha * b) >> 7, sh);
+		};
+
+		if (abs_dz > dx && abs_dz > abs_dy)
+		{
+			int xdelta = dy2 - abs_dz;
+			int ydelta = dx2 - abs_dz;
+			int offset = 0;
+
+			for (int i = abs_dz; i != 0; --i)
+			{
+				plot(reinterpret_cast<std::uint16_t*>(buffer + offset));
+
+				if (xdelta > 0)
+				{
+					buffer += row_pitch;
+					xdelta -= dz2;
+					wrap_y(zb, zring);
+					wrap_y(ab, aring);
+					z = static_cast<std::uint16_t>(z + zwrap);
+				}
+
+				if (ydelta > 0)
+				{
+					step_x();
+					offset += 2;
+					ydelta -= dz2;
+				}
+
+				z = static_cast<std::uint16_t>(z + zstep);
+				ydelta += dx2;
+				xdelta += dy2;
+			}
+		}
+		else if (dx > abs_dy)
+		{
+			int ydelta = dy2 - dx;
+			int zdelta = dz2 - dx;
+
+			for (int i = 0; i < dx; ++i)
+			{
+				plot(reinterpret_cast<std::uint16_t*>(buffer) + i);
+
+				if (ydelta > 0)
+				{
+					buffer += row_pitch;
+					ydelta -= dx2;
+					wrap_y(zb, zring);
+					wrap_y(ab, aring);
+					z = static_cast<std::uint16_t>(z + zwrap);
+				}
+
+				if (zdelta > 0)
+				{
+					z = static_cast<std::uint16_t>(z + zstep);
+					zdelta -= dx2;
+				}
+
+				step_x();
+				ydelta += dy2;
+				zdelta += dz2;
+			}
+		}
+		else
+		{
+			int xdelta = dx2 - abs_dy;
+			int zdelta = dz2 - abs_dy;
+			int offset = 0;
+
+			for (int i = abs_dy; i != 0; --i)
+			{
+				plot(reinterpret_cast<std::uint16_t*>(buffer + offset));
+
+				if (xdelta > 0)
+				{
+					step_x();
+					offset += 2;
+					xdelta -= dy2;
+				}
+
+				if (zdelta > 0)
+				{
+					z = static_cast<std::uint16_t>(z + zstep);
+					zdelta -= dy2;
+				}
+
+				xdelta += dx2;
+				zdelta += dz2;
+				buffer += row_pitch;
+				wrap_y(zb, zring);
+				wrap_y(ab, aring);
+				z = static_cast<std::uint16_t>(z + zwrap);
+			}
+		}
+
+		drew = true;
+		return true;
+	}
+
+	struct CpuSurfaceView
+	{
+		unsigned char* base = nullptr;
+		int width = 0, height = 0, pitch = 0, bpp = 0;
+	};
+
+	bool LockedDSurface16(Address surface, CpuSurfaceView& view)
+	{
+		if (!surface || Read<Address>(surface) != 0x7E85D4 || Read<int>(surface, 0x0C) <= 0
+			|| Read<int>(surface, 0x10) != 2)
+		{
+			return false;
+		}
+
+		const Address desc = Read<Address>(surface, 0x20);
+		view.base = Read<unsigned char*>(surface, 0x14);
+		view.width = Read<int>(surface, 4);
+		view.height = Read<int>(surface, 8);
+		view.pitch = desc ? Read<int>(desc, 0x10) : 0;
+		view.bpp = 2;
+		return view.base && view.width > 0 && view.height > 0 && view.pitch / 2 >= view.width
+			&& std::uint64_t(view.pitch) * view.height <= UINTPTR_MAX - reinterpret_cast<Address>(view.base);
+	}
+
+	DEFINE_HOOK(0x4BDF00, Surface_DrawRGBMultiplyingLine_Fast, 7)
+	{
+		if (!R->ESP())
+			return 0;
+
+		CpuSurfaceView view;
+
+		if (!LockedDSurface16(R->ECX(), view))
+			return 0;
+
+		const BoxRect* cliprect = Read<const BoxRect*>(R->ESP(), 0x04);
+		const int* startpoint = Read<const int*>(R->ESP(), 0x08);
+		const int* endpoint = Read<const int*>(R->ESP(), 0x0C);
+		const unsigned char* color = Read<const unsigned char*>(R->ESP(), 0x10);
+
+		if (!cliprect || !startpoint || !endpoint || !color)
+			return 0;
+
+		const Address depth = Read<Address>(0x00887644);
+		const Address alpha = Read<Address>(0x0087E8A4);
+
+		if (!depth || !alpha)
+			return 0;
+
+		const auto readRing = [](Address buffer) -> RingBuf16
+		{
+			return {
+				Read<Address>(buffer, 0x18), Read<Address>(buffer, 0x1C), Read<std::size_t>(buffer, 0x20),
+				Read<int>(buffer, 0x28), Read<int>(buffer, 0x10), Read<int>(buffer, 0x04), Read<int>(buffer, 0x24)
+			};
+		};
+
+		const ChannelShifts sh{
+			Read<int>(0x008A0DD0), Read<int>(0x008A0DD4),
+			Read<int>(0x008A0DE0), Read<int>(0x008A0DE4),
+			Read<int>(0x008A0DD8), Read<int>(0x008A0DDC)
+		};
+
+		bool drew = false;
+
+		if (!FastDrawRGBMultiplyingLine16(view.base, view.width, view.height, view.pitch, *cliprect,
+			startpoint[0], startpoint[1], endpoint[0], endpoint[1], color, Read<float>(R->ESP(), 0x14),
+			Read<int>(R->ESP(), 0x18), Read<int>(R->ESP(), 0x1C),
+			readRing(depth), readRing(alpha), sh, drew))
+		{
+			return 0;
+		}
+
+		R->EAX(drew ? 1u : 0u);
+		return 0x004BE9B3u;
 	}
 }
