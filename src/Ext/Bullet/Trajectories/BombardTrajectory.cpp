@@ -261,7 +261,7 @@ CoordStruct BombardTrajectory::CalculateMiddleCoords(BulletClass* pBullet)
 	}
 	else
 	{
-		const auto vectorModule = sqrt(vectorX * vectorX + vectorY * vectorY);
+		const auto vectorModule = Math::sqrt(vectorX * vectorX + vectorY * vectorY);
 		scatterX = vectorY / vectorModule * length;
 		scatterY = -(vectorX / vectorModule * length);
 
@@ -346,7 +346,7 @@ CoordStruct BombardTrajectory::CalculateBulletLeadTime(BulletClass* pBullet)
 
 				if (pType->FreeFallOnTarget)
 				{
-					travelTime += static_cast<int>(sqrt(2 * (this->Height - theTargetCoords.Z) / BulletTypeExt::GetAdjustedGravity(pBullet->Type)));
+					travelTime += static_cast<int>(Math::sqrt(2 * (this->Height - theTargetCoords.Z) / BulletTypeExt::GetAdjustedGravity(pBullet->Type)));
 					coords += extraOffsetCoord * (travelTime + 1);
 				}
 				else if (pType->NoLaunch)
@@ -358,13 +358,13 @@ CoordStruct BombardTrajectory::CalculateBulletLeadTime(BulletClass* pBullet)
 				{
 					const auto theDistanceSquared = targetSourceCoord.MagnitudeSquared();
 					const auto targetSpeedSquared = extraOffsetCoord.MagnitudeSquared();
-					const auto targetSpeed = sqrt(targetSpeedSquared);
+					const auto targetSpeed = Math::sqrt(targetSpeedSquared);
 
 					const auto crossFactor = lastSourceCoord.CrossProduct(targetSourceCoord).MagnitudeSquared();
 					const auto verticalDistanceSquared = crossFactor / targetSpeedSquared;
 
 					const auto horizonDistanceSquared = theDistanceSquared - verticalDistanceSquared;
-					const auto horizonDistance = sqrt(horizonDistanceSquared);
+					const auto horizonDistance = Math::sqrt(horizonDistanceSquared);
 
 					const auto straightSpeedSquared = pType->FallSpeed * pType->FallSpeed;
 					const auto baseFactor = straightSpeedSquared - targetSpeedSquared;
@@ -382,8 +382,8 @@ CoordStruct BombardTrajectory::CalculateBulletLeadTime(BulletClass* pBullet)
 						else
 						{
 							const auto invBaseFactor = 1.0 / baseFactor;
-							const auto travelTimeM = static_cast<int>((minusFactor - sqrt(squareFactor)) * invBaseFactor);
-							const auto travelTimeP = static_cast<int>((minusFactor + sqrt(squareFactor)) * invBaseFactor);
+							const auto travelTimeM = static_cast<int>((minusFactor - Math::sqrt(squareFactor)) * invBaseFactor);
+							const auto travelTimeP = static_cast<int>((minusFactor + Math::sqrt(squareFactor)) * invBaseFactor);
 
 							if (travelTimeM > 0 && travelTimeP > 0)
 								travelTime = travelTimeM < travelTimeP ? travelTimeM : travelTimeP;
@@ -430,7 +430,7 @@ void BombardTrajectory::CalculateDisperseBurst(BulletClass* pBullet)
 		if (std::abs(rotationAxisLengthSquared) > 1e-10)
 		{
 			double extraRotate = 0.0;
-			rotationAxis *= 1 / sqrt(rotationAxisLengthSquared);
+			rotationAxis *= 1 / Math::sqrt(rotationAxisLengthSquared);
 
 			if (pType->MirrorCoord)
 			{

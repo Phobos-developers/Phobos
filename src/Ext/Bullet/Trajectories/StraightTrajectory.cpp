@@ -279,13 +279,13 @@ void StraightTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 
 				const auto theDistanceSquared = targetSourceCoord.MagnitudeSquared();
 				const auto targetSpeedSquared = extraOffsetCoord.MagnitudeSquared();
-				const auto targetSpeed = sqrt(targetSpeedSquared);
+				const auto targetSpeed = Math::sqrt(targetSpeedSquared);
 
 				const auto crossFactor = lastSourceCoord.CrossProduct(targetSourceCoord).MagnitudeSquared();
 				const auto verticalDistanceSquared = crossFactor / targetSpeedSquared;
 
 				const auto horizonDistanceSquared = theDistanceSquared - verticalDistanceSquared;
-				const auto horizonDistance = sqrt(horizonDistanceSquared);
+				const auto horizonDistance = Math::sqrt(horizonDistanceSquared);
 
 				const auto straightSpeedSquared = pType->Trajectory_Speed * pType->Trajectory_Speed;
 				const auto baseFactor = straightSpeedSquared - targetSpeedSquared;
@@ -304,8 +304,8 @@ void StraightTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 					else
 					{
 						const auto invBaseFactor = 1.0 / baseFactor;
-						const auto travelTimeM = static_cast<int>((minusFactor - sqrt(squareFactor)) * invBaseFactor);
-						const auto travelTimeP = static_cast<int>((minusFactor + sqrt(squareFactor)) * invBaseFactor);
+						const auto travelTimeM = static_cast<int>((minusFactor - Math::sqrt(squareFactor)) * invBaseFactor);
+						const auto travelTimeP = static_cast<int>((minusFactor + Math::sqrt(squareFactor)) * invBaseFactor);
 
 						if (travelTimeM > 0 && travelTimeP > 0)
 							travelTime = travelTimeM < travelTimeP ? travelTimeM : travelTimeP;
@@ -402,7 +402,7 @@ void StraightTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 		if (std::abs(rotationAxisLengthSquared) > 1e-10)
 		{
 			double extraRotate = 0.0;
-			rotationAxis *= 1 / sqrt(rotationAxisLengthSquared);
+			rotationAxis *= 1 / Math::sqrt(rotationAxisLengthSquared);
 
 			if (pType->MirrorCoord)
 			{
@@ -826,7 +826,7 @@ void StraightTrajectory::PrepareForDetonateAt(BulletClass* pBullet, HouseClass* 
 				continue;
 
 			const auto cross = distanceCrd.CrossProduct(nextDistanceCrd).MagnitudeSquared();
-			const auto distance = (velocitySq > 1e-10) ? sqrt(cross / velocitySq) : distanceCrd.Magnitude();
+			const auto distance = (velocitySq > 1e-10) ? Math::sqrt(cross / velocitySq) : distanceCrd.Magnitude();
 
 			if (technoType != AbstractType::Building && distance > radius) // In the cylinder
 				continue;
@@ -847,7 +847,7 @@ void StraightTrajectory::PrepareForDetonateAt(BulletClass* pBullet, HouseClass* 
 	{
 		const auto airTracker = &AircraftTrackerClass::Instance;
 		airTracker->FillCurrentVector(MapClass::Instance.GetCellAt(pBullet->Location + velocityCrd * 0.5),
-			Game::F2I(sqrt(radius * radius + (velocitySq / 4)) / Unsorted::LeptonsPerCell));
+			Game::F2I(Math::sqrt(radius * radius + (velocitySq / 4)) / Unsorted::LeptonsPerCell));
 
 		for (auto pTechno = airTracker->Get(); pTechno; pTechno = airTracker->Get())
 		{
@@ -872,7 +872,7 @@ void StraightTrajectory::PrepareForDetonateAt(BulletClass* pBullet, HouseClass* 
 				continue;
 
 			const auto cross = distanceCrd.CrossProduct(nextDistanceCrd).MagnitudeSquared();
-			const auto distance = (velocitySq > 1e-10) ? sqrt(cross / velocitySq) : distanceCrd.Magnitude();
+			const auto distance = (velocitySq > 1e-10) ? Math::sqrt(cross / velocitySq) : distanceCrd.Magnitude();
 
 			if (distance > radius) // In the cylinder
 				continue;

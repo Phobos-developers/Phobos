@@ -303,7 +303,7 @@ void ParabolaTrajectory::PrepareForOpenFire(BulletClass* pBullet)
 		if (std::abs(rotationAxisLengthSquared) > 1e-10)
 		{
 			double extraRotate = 0.0;
-			rotationAxis *= 1 / sqrt(rotationAxisLengthSquared);
+			rotationAxis *= 1 / Math::sqrt(rotationAxisLengthSquared);
 
 			if (pType->MirrorCoord)
 			{
@@ -377,7 +377,7 @@ void ParabolaTrajectory::CalculateBulletVelocityLeadTime(BulletClass* pBullet, C
 		const auto maxHeight = destinationCoords.Z > 0 ? this->ThrowHeight + targetHeight : this->ThrowHeight + sourceHeight;
 
 		// Step 6: Calculate the vertical component of the projectile velocity
-		pBullet->Velocity.Z = sqrt(2 * gravity * (maxHeight - sourceHeight)) + gravity / 2;
+		pBullet->Velocity.Z = Math::sqrt(2 * gravity * (maxHeight - sourceHeight)) + gravity / 2;
 
 		// Step 7: Record whether it requires additional checks during the flight
 		this->CheckIfNeedExtraCheck(pBullet);
@@ -443,7 +443,7 @@ void ParabolaTrajectory::CalculateBulletVelocityLeadTime(BulletClass* pBullet, C
 		const auto maxHeight = destinationCoords.Z > 0 ? this->ThrowHeight + targetHeight : this->ThrowHeight + sourceHeight;
 
 		// Step 7: Calculate the vertical component of the projectile velocity
-		pBullet->Velocity.Z = sqrt(2 * gravity * (maxHeight - sourceHeight)) + gravity / 2;
+		pBullet->Velocity.Z = Math::sqrt(2 * gravity * (maxHeight - sourceHeight)) + gravity / 2;
 
 		// Step 8: Record whether it requires additional checks during the flight
 		this->CheckIfNeedExtraCheck(pBullet);
@@ -468,7 +468,7 @@ void ParabolaTrajectory::CalculateBulletVelocityLeadTime(BulletClass* pBullet, C
 		const auto maxHeight = destinationCoords.Z > 0 ? this->ThrowHeight + targetHeight : this->ThrowHeight + sourceHeight;
 
 		// Step 5: Calculate the vertical component of the projectile velocity
-		pBullet->Velocity.Z = sqrt(2 * gravity * (maxHeight - sourceHeight)) + gravity / 2;
+		pBullet->Velocity.Z = Math::sqrt(2 * gravity * (maxHeight - sourceHeight)) + gravity / 2;
 
 		// Step 6: Read the appropriate fire angle
 		auto radian = pType->LaunchAngle * Math::Pi / 180.0;
@@ -581,10 +581,10 @@ void ParabolaTrajectory::CalculateBulletVelocityRightNow(BulletClass* pBullet, C
 		const auto maxHeight = distanceCoords.Z > 0 ? this->ThrowHeight + targetHeight : this->ThrowHeight + sourceHeight;
 
 		// Step 2: Calculate the vertical component of the projectile velocity
-		pBullet->Velocity.Z = sqrt(2 * gravity * (maxHeight - sourceHeight));
+		pBullet->Velocity.Z = Math::sqrt(2 * gravity * (maxHeight - sourceHeight));
 
 		// Step 3: Calculate the total time it takes for the projectile to meet the target using the heights of the ascending and descending phases
-		const auto meetTime = sqrt(2 * (maxHeight - sourceHeight) / gravity) + sqrt(2 * (maxHeight - targetHeight) / gravity);
+		const auto meetTime = Math::sqrt(2 * (maxHeight - sourceHeight) / gravity) + Math::sqrt(2 * (maxHeight - targetHeight) / gravity);
 
 		// Step 4: Calculate the horizontal component of the projectile velocity
 		const auto invMeetTime = 1.0 / meetTime;
@@ -629,7 +629,7 @@ void ParabolaTrajectory::CalculateBulletVelocityRightNow(BulletClass* pBullet, C
 		const auto maxHeight = distanceCoords.Z > 0 ? this->ThrowHeight + targetHeight : this->ThrowHeight + sourceHeight;
 
 		// Step 2: Calculate the vertical component of the projectile velocity
-		pBullet->Velocity.Z = sqrt(2 * gravity * (maxHeight - sourceHeight));
+		pBullet->Velocity.Z = Math::sqrt(2 * gravity * (maxHeight - sourceHeight));
 
 		// Step 3: Calculate the ratio of horizontal velocity to horizontal distance
 		const auto mult = horizontalDistance > 1e-10 ? pType->Trajectory_Speed / horizontalDistance : 1.0;
@@ -647,7 +647,7 @@ void ParabolaTrajectory::CalculateBulletVelocityRightNow(BulletClass* pBullet, C
 		const auto maxHeight = distanceCoords.Z > 0 ? this->ThrowHeight + targetHeight : this->ThrowHeight + sourceHeight;
 
 		// Step 2: Calculate the vertical component of the projectile velocity
-		pBullet->Velocity.Z = sqrt(2 * gravity * (maxHeight - sourceHeight));
+		pBullet->Velocity.Z = Math::sqrt(2 * gravity * (maxHeight - sourceHeight));
 
 		// Step 3: Read the appropriate fire angle
 		auto radian = pType->LaunchAngle * Math::Pi / 180.0;
@@ -731,7 +731,7 @@ double ParabolaTrajectory::SolveFixedAngleVelocity(double horizontalDistance, in
 	if (gravity <= epsilon)
 		return -1.0;
 
-	const double cosTheta = std::cos(radian);
+	const double cosTheta = Math::cos(radian);
 
 	// Reject near-vertical launch angle.
 	if (std::abs(cosTheta) < epsilon)
@@ -742,7 +742,7 @@ double ParabolaTrajectory::SolveFixedAngleVelocity(double horizontalDistance, in
 	//
 	// Solving for v:
 	// v = sqrt((g*x^2) / (2*cos^2(theta)*(x*tan(theta)-z)))
-	const double tanTheta = std::tan(radian);
+	const double tanTheta = Math::tan(radian);
 	const double trajectoryTerm = horizontalDistance * tanTheta - verticalOffset;
 
 	// No solution at this launch angle.
@@ -755,7 +755,7 @@ double ParabolaTrajectory::SolveFixedAngleVelocity(double horizontalDistance, in
 	if (velocitySquared <= 0.0 || !std::isfinite(velocitySquared))
 		return -1.0;
 
-	return std::sqrt(velocitySquared);
+	return Math::sqrt(velocitySquared);
 }
 
 double ParabolaTrajectory::SolveFixedSpeedMeetTime(CoordStruct* pSourceCrd, CoordStruct* pTargetCrd, CoordStruct* pOffsetCrd, double horizontalSpeed)
@@ -775,8 +775,8 @@ double ParabolaTrajectory::SolveFixedSpeedMeetTime(CoordStruct* pSourceCrd, Coor
 	if (delta >= 1e-10)
 	{
 		const auto invDivisor = 1.0 / divisor;
-		const auto timeP = (-factor + sqrt(delta)) * invDivisor;
-		const auto timeM = (-factor - sqrt(delta)) * invDivisor;
+		const auto timeP = (-factor + Math::sqrt(delta)) * invDivisor;
+		const auto timeM = (-factor - Math::sqrt(delta)) * invDivisor;
 
 		if (timeM > 1e-10 && timeP > 1e-10)
 			return timeM < timeP ? timeM : timeP;
@@ -825,7 +825,7 @@ double ParabolaTrajectory::CheckFixedHeightEquation(CoordStruct* pSourceCrd, Coo
 
 	// Calculate the difference between these two times
 	const auto invGravity = 1.0 / gravity;
-	return sqrt((maxHeight - pSourceCrd->Z) * 2 * invGravity) + sqrt((maxHeight - meetHeight) * 2 * invGravity) - meetTime;
+	return Math::sqrt((maxHeight - pSourceCrd->Z) * 2 * invGravity) + Math::sqrt((maxHeight - meetHeight) * 2 * invGravity) - meetTime;
 }
 
 double ParabolaTrajectory::SearchFixedAngleMeetTime(CoordStruct* pSourceCrd, CoordStruct* pTargetCrd, CoordStruct* pOffsetCrd, double radian, double gravity)
@@ -877,7 +877,7 @@ double ParabolaTrajectory::CheckFixedAngleEquation(CoordStruct* pSourceCrd, Coor
 	const auto maxHeight = 0.5 * verticalVelocity * upTime;
 
 	// Calculate the time of the descent phase
-	const auto downTime = sqrt(2 * (maxHeight - distanceCoords.Z) * invGravity);
+	const auto downTime = Math::sqrt(2 * (maxHeight - distanceCoords.Z) * invGravity);
 
 	// Calculate the difference between the actual flight time of the projectile obtained and the initially estimated time
 	return upTime + downTime - meetTime;
