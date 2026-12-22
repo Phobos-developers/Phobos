@@ -33,7 +33,7 @@ std::vector<CellClass*> BulletExt::GetCellsInProximityRadius()
 		return cirCellClass;
 	}
 
-	const double walkDistance = sqrt(walkDistanceSq);
+	const double walkDistance = Math::sqrt(walkDistanceSq);
 	const double sideMult = radius / walkDistance;
 
 	const CoordStruct cor1Coord { static_cast<int>(walkCoord.Y * sideMult), static_cast<int>((-walkCoord.X) * sideMult), 0 };
@@ -455,9 +455,9 @@ static inline bool TargetInRange(TechnoClass* pTechno, BulletClass* pBullet, con
 	auto getMagnitude = [&getDotProduct](const CoordStruct& a) -> double
 	{
 		if constexpr (!sphere)
-			return std::hypot(a.X, a.Y);
+			return Math::sqrt(static_cast<double>(a.X) * a.X + static_cast<double>(a.Y) * a.Y);
 		else
-			return std::hypot(a.X, a.Y, a.Z);
+			return Math::sqrt(static_cast<double>(a.X) * a.X + static_cast<double>(a.Y) * a.Y + static_cast<double>(a.Z) * a.Z);
 	};
 	auto getRadius = [radius, distanceOffset]() -> int
 	{
@@ -479,7 +479,7 @@ static inline bool TargetInRange(TechnoClass* pTechno, BulletClass* pBullet, con
 		if constexpr (sphere)
 			return (velocity > BulletExt::Epsilon) ? (distanceCrd.CrossProduct(nextDistanceCrd).Magnitude() / velocity) : distanceCrd.Magnitude();
 		else
-			return (velocity > BulletExt::Epsilon) ? (std::abs(distanceCrd.X * nextDistanceCrd.Y - distanceCrd.Y * nextDistanceCrd.X) / velocity) : std::hypot(distanceCrd.X, distanceCrd.Y);
+			return (velocity > BulletExt::Epsilon) ? (std::abs(distanceCrd.X * nextDistanceCrd.Y - distanceCrd.Y * nextDistanceCrd.X) / velocity) : Math::sqrt(static_cast<double>(distanceCrd.X) * distanceCrd.X + static_cast<double>(distanceCrd.Y) * distanceCrd.Y);
 	};
 
 	// Should be in the center cylinder
@@ -744,7 +744,7 @@ double BulletExt::GetExtraDamageMultiplier()
 		return this->TypeExtData->DamageEdgeAttenuation;
 
 	// Remove the first cell distance for calculation
-	const double calculateDistance = sqrt(distanceSq) - static_cast<double>(Unsorted::LeptonsPerCell);
+	const double calculateDistance = Math::sqrt(distanceSq) - static_cast<double>(Unsorted::LeptonsPerCell);
 
 	// Directly use original value if the distance is too close
 	if (calculateDistance <= 0.0)

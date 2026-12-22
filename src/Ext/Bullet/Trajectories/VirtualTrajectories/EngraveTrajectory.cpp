@@ -138,7 +138,7 @@ bool EngraveTrajectory::CalculateBulletVelocity(const double speed)
 	if (velocityLengthSq < BulletExt::EpsilonSquared)
 		return true;
 
-	double velocityLength = sqrt(velocityLengthSq);
+	double velocityLength = Math::sqrt(velocityLengthSq);
 	const auto pBullet = this->Bullet;
 	const auto pBulletExt = BulletExt::Fetch(pBullet);
 	const auto pBulletTypeExt = pBulletExt->TypeExtData;
@@ -229,7 +229,7 @@ void EngraveTrajectory::ChangeVelocity()
 		return;
 	}
 
-	const auto newLocation = BulletExt::Point2Coord((source + delta * (path / sqrt(distanceSq))), pBullet->TargetCoords.Z);
+	const auto newLocation = BulletExt::Point2Coord((source + delta * (path / Math::sqrt(distanceSq))), pBullet->TargetCoords.Z);
 	this->MovingVelocity = BulletExt::Coord2Vector(newLocation - pBullet->Location);
 	this->MovingSpeed = this->MovingVelocity.Magnitude();
 }

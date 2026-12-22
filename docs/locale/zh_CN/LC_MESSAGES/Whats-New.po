@@ -3988,6 +3988,11 @@ msgid ""
 "or moving jumpjet units on detonation (by NetsuNegi)"
 msgstr "修复了 `IsLocomotor` 弹头在爆炸时未考虑部署中的单位或移动中的Jumpjet单位的 Bug（by NetsuNegi）"
 
+msgid ""
+"Fixed the bug that spawns won't stop attack when spawner has stopped "
+"by some reason (etc. temporal warhead) (by NetsuNegi)"
+msgstr "修复了召唤者在某些情况下（如 Temporal 弹头）停止攻击后，召唤物不会停止攻击的 Bug（by NetsuNegi）"
+
 msgid "Fixed mission music not remembered on load from retry dialog (by Trsdy)"
 msgstr "修复了从任务失败重开对话框读档时未记住任务音乐的问题（by Trsdy）"
 

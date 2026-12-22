@@ -228,7 +228,7 @@ void BulletExt::DetonateOnObstacle()
 
 		// Check whether need to slow down
 		if (speed && distanceSq < speed * speed)
-			pTraj->MultiplyBulletVelocity(sqrt(distanceSq) / speed, true);
+			pTraj->MultiplyBulletVelocity(Math::sqrt(distanceSq) / speed, true);
 		else
 			this->Status |= TrajectoryStatus::Detonate;
 	}
@@ -703,7 +703,7 @@ void BulletExt::SimulatedFiringUnlimbo(BulletClass* pBullet, HouseClass* pHouse,
 		// WW calculates the launch angle (and limits it) before calculating the velocity
 		// Here, some magic numbers are used to directly simulate its calculation
 		const auto speedMult = (lobber ? 0.45 : (distanceCoords.Z > 0 ? 0.68 : 1.0)); // Simulated 0x48A9D0
-		const auto speed = speedMult * sqrt(horizontalDistance * gravity * 1.2); // 0x48AB90
+		const auto speed = speedMult * Math::sqrt(horizontalDistance * gravity * 1.2); // 0x48AB90
 
 		// Simulate firing Arcing bullet
 		if (horizontalDistance < 1e-10 || speed < 1e-10)
@@ -764,7 +764,7 @@ BulletVelocity BulletExt::ApplyRadialFireVelocityWarp(BulletVelocity velocity, c
 	if (radialFire.Segments <= 0)
 		return velocity;
 
-	const double speedXY = std::hypot(velocity.X, velocity.Y);
+	const double speedXY = Math::sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y);
 
 	if (speedXY <= 0.0)
 		return velocity;
@@ -777,8 +777,8 @@ BulletVelocity BulletExt::ApplyRadialFireVelocityWarp(BulletVelocity velocity, c
 	const double baseAngle = radialFire.Direction.GetRadian<32>();
 	const double angle = baseAngle + offset;
 
-	velocity.X = std::cos(angle) * speedXY;
-	velocity.Y = -std::sin(angle) * speedXY;
+	velocity.X = Math::cos(angle) * speedXY;
+	velocity.Y = -Math::sin(angle) * speedXY;
 
 	return velocity;
 }
@@ -821,7 +821,7 @@ void BulletExt::ApplyArcingFix(BulletClass* pThis, const CoordStruct& sourceCoor
 	// Here, some magic numbers are used to directly simulate its calculation
 	const auto speedMult = (lobber ? 0.45 : (distanceCoords.Z > 0 ? 0.68 : 1.0)); // Simulated 0x48A9D0
 	const auto gravity = BulletTypeExt::GetAdjustedGravity(pThis->Type);
-	const auto speed = speedMult * sqrt(horizontalDistance * gravity * 1.2); // 0x48AB90
+	const auto speed = speedMult * Math::sqrt(horizontalDistance * gravity * 1.2); // 0x48AB90
 
 	if (horizontalDistance < 1e-10 || speed < 1e-10)
 	{

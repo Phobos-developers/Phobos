@@ -16,6 +16,7 @@ You can use the migration utility (can be found on [Phobos supplementaries repo]
 
 ### 0.6
 
+- Strafing aircraft weapons now default to checking if newly assigned targets during strafing run are out of range, and will interrupt strafing run instead of firing and ignoring range if the weapon projectile is not of falling type (f.ex `ROT` > 0, `Arcing=true`, any custom `Trajectory`). This can be customized using `Strafing.CheckRange=true/false` on the weapon.
 - `Cumulative=true` AttachEffect tint effects now stack. This behaviour can be disabled by setting `Tint.Cumulative=false` on the AttachEffect type.
 - In vanilla, when a unit is destroyed, it transfers the tag attached to itself to the vehicle thief or crew, but Ares broke this so that it can only be transferred to crew. Now Phobos allows using [`Survivors.ReplaceTagTo`](Fixed-or-Improved-Logics.md#customize-which-of-vehicle-thief-pilot-and-passenger-the-tag-can-be-transferred-to-when-the-unit-is-destroyed) to customize, when a unit is destroyed, which of the vehicle thief, pilot, and passenger the tag can be transferred to, that is, the default behavior is aligned with vanilla rather than Ares.
 
@@ -49,6 +50,7 @@ You can use the migration utility (can be found on [Phobos supplementaries repo]
   - `[AttachEffectType/TechnoType] -> RevengeWeapon.AffectsHouses` -> `[AttachEffectType/TechnoType] -> RevengeWeapon.AffectsHouse`
   - `[TechnoType] -> AutoFire` -> `[TechnoType] -> AutoTargetOwnPosition`
   - `[TechnoType] -> AutoFire.TargetSelf` -> `[TechnoType] -> AutoTargetOwnPosition.Self`
+  - `[BuildingType] -> BunkerROFMultMultiplier` -> `[BuildingType] -> BunkerROFMultiplier`
   - `[WarheadType] -> DetonateOnAllMapObjects.AffectHouses` -> `[WarheadType] -> DetonateOnAllMapObjects.AffectsHouse`
   - `[WarheadType] -> DetonateOnAllMapObjects.AffectTargets` -> `[WarheadType] -> DetonateOnAllMapObjects.AffectsTarget`
   - `[WarheadType] -> Crit.AffectBelowPercent` -> `[WarheadType] -> Crit.AffectsBelowPercent`.
@@ -2078,6 +2080,7 @@ PreserveCSFWhitespace=false      ; boolean
 - [Control of AI base plan rebuilding](New-or-Enhanced-Logics.md#ai-base-plan-rebuilding) (by Noble_Fish)
 - [AI script action to `10105 Reapir Building at Waypoint`](AI-Scripting-and-Mapping.md#reapir-building-at-waypoint) (by FlyStar)
 - [Refine the drawing of the health bar with pip transparency fade](New-or-Enhanced-Logics.md#extended-health-bar-drawing-logic) (by TaranDahl)
+- [Strafing weapon range check customization](New-or-Enhanced-Logics.md#strafing-aircraft-weapon-customization) (by Starkku)
 
 #### Vanilla fixes:
 - Fixed the bug that buildings with passengers cannot unload via the Deploy hotkey or command bar button (by Noble_Fish)
@@ -2128,6 +2131,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check (by NetsuNegi & Noble_Fish)
 - Allowed TerrainType to use `Foundation=Custom` (by Noble_Fish)
 - Fixed deployed infantry above the ground taking zero damage from ordinary warheads when using Ares (by TTopoo)
+- Allowed `SW.AllowAI` to be defined based on AI's difficulties (by Ollerus)
 ```
 
 ### 0.5
@@ -2396,6 +2400,7 @@ PreserveCSFWhitespace=false      ; boolean
 - [Disable AlphaImage during Buildup](Fixed-or-Improved-Logics.md#disable-alphaimage-during-buildup) (by Noble_Fish)
 - [Reload speed adjustment on promotion](New-or-Enhanced-Logics.md#reload-speed-adjustment-on-promotion) (by Nuke)
 - Allowed `(Pre)ProductionAnim` animations to use `Powered` & `PoweredLight/Effect/Special` keys (by Noble_Fish)
+- Allowed to cancel planning node settings when entering a transport (by Ollerus)
 - New Missile trajectory (by CrimRecya)
 - New Engrave trajectory (by CrimRecya)
 - New Tracing trajectory (by CrimRecya)
@@ -2571,11 +2576,13 @@ PreserveCSFWhitespace=false      ; boolean
 
 ##### Vanilla fixes:
 - Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation (by NetsuNegi)
+- Fixed the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead) (by NetsuNegi)
 
 ##### Phobos fixes:
 - Fixed mission music not remembered on load from retry dialog (by Trsdy)
 - Fixed the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced in windowed mode (by GreyVacuum)
 - Fixed buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again (by Noble_Fish)
+- Fixed the bug where the building-level custom `BunkerROFMultiplier` was read from `BunkerROFMultMultiplier` (by Noble_Fish)
 
 #### 0.5-alpha3
 

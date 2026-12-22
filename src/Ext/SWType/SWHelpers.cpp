@@ -220,8 +220,21 @@ bool SWTypeExt::IsAvailable(HouseClass* pHouse) const
 	if (shots >= 0 && HouseExt::Fetch(pHouse)->SuperExts[pThis->ArrayIndex].ShotCount >= shots)
 		return false;
 
-	if (pHouse->IsControlledByHuman() ? (!this->SW_AllowPlayer) : (!this->SW_AllowAI))
-		return false;
+	if (pHouse->IsControlledByHuman())
+	{
+		if (!this->SW_AllowPlayer)
+			return false;
+	}
+	else if (this->SW_AllowAI.size() == 1)
+	{
+		if (!this->SW_AllowAI[0])
+			return false;
+	}
+	else if (this->SW_AllowAI.size() == 3)
+	{
+		if (!this->SW_AllowAI[pHouse->GetAIDifficultyIndex()])
+			return false;
+	}
 
 	// allow only certain houses, disallow forbidden houses
 	const auto ownerBits = 1u << pHouse->Type->ArrayIndex;

@@ -5124,6 +5124,7 @@ CylinderRangefinding=             ; boolean
   - `Strafing.UseAmmoPerShot`, if set to `true` overrides the usual behaviour of only deducting ammo after a strafing run and instead doing it after each individual shot.
   - `Strafing.TargetCell` controls whether the aircraft will change the target of this round to the ground after firing the first shot, to ensure that all `Strafing.Shots` can be dropped. That is, the `Strafing` will not be interrupted by the premature death of the target.
   - `Strafing.EndDelay` can be used to override the delay after firing last shot in strafing run before aircraft resumes another strafing run or returns to base. Defaults to (Weapon `Range` * 256 + 1024) / Aircraft `Speed`. Note that using a short delay with aircraft that can do multiple strafing runs with their ammo can cause undesired behaviour like dancing around or facing weird way depending on other factors like ROF and/or movement speed.
+  - `Strafing.CheckRange` can be used to customize whether or not the aircraft checks if assigned targets are in range of firing. If set to true, if assigned an out-of-range target during strafing run, the run is interrupted and aircraft moves towards the new target. Otherwise aircraft will fire its weapons normally ignoring range checks. Defaults to false for projectiles with `ROT=0`, `Vertical=true` or `Parachuted=true` and no other trajectory types e.g `Arcing=true`, `Inviso=true`, custom `Trajectory`, otherwise true.
 - There is a special case for aircraft spawned by `Type=SpyPlane` superweapons on `SpyPlane Approach` or `SpyPlane Overfly` mission where `Strafing.Shots` only if explicitly set on its primary weapon, determines the maximum number of times the map revealing effect can activate irregardless of other factors.
 
 In `rulesmd.ini`:
@@ -5140,6 +5141,7 @@ Strafing.SimulateBurst=        ; boolean, default to [General] -> Strafing.Simul
 Strafing.UseAmmoPerShot=       ; boolean, default to [General] -> Strafing.UseAmmoPerShot
 Strafing.TargetCell=           ; boolean, default to [General] -> Strafing.TargetCell
 Strafing.EndDelay=             ; integer, game frames
+Strafing.CheckRange=           ; boolean
 ```
 
 ### Visual effect scatter

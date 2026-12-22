@@ -527,7 +527,7 @@ bool PhobosTrajectory::CalculateBulletVelocity(const double speed)
 		return true;
 
 	// Reset speed vector
-	this->MovingVelocity *= speed / sqrt(velocityLengthSq);
+	this->MovingVelocity *= speed / Math::sqrt(velocityLengthSq);
 	this->MovingSpeed = speed;
 	return false;
 }
@@ -557,7 +557,7 @@ void PhobosTrajectory::MultiplyBulletVelocity(const double ratio, const bool sho
 */
 void PhobosTrajectory::RotateVector(BulletVelocity& vector, const BulletVelocity& aim, const double turningRadian)
 {
-	const double baseFactor = sqrt(aim.MagnitudeSquared() * vector.MagnitudeSquared());
+	const double baseFactor = Math::sqrt(aim.MagnitudeSquared() * vector.MagnitudeSquared());
 
 	// Not valid vector
 	if (baseFactor <= BulletExt::Epsilon)
@@ -612,7 +612,7 @@ void PhobosTrajectory::RotateAboutTheAxis(BulletVelocity& vector, BulletVelocity
 		return;
 
 	// Standardize rotation axis
-	axis *= 1 / sqrt(axisLengthSquared);
+	axis *= 1 / Math::sqrt(axisLengthSquared);
 
 	// Rotate around the axis of rotation
 	const auto cosRotate = Math::cos(radian);

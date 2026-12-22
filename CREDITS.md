@@ -603,6 +603,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check
   - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
   - Fix the bug that techno cannot use correct palette when disguise as terrain or overlay
+  - Fix the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead)
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons
@@ -824,6 +825,7 @@ This page lists all the individual contributions to the project by their author.
   - Allow TerrainType to use `Foundation=Custom`
   - Fix a crash caused by incorrect processing order when a `Gunner` unit fires an `Abductor` weapon with a `Temporal` warhead
   - Fix buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again
+  - Fix the bug where the building-level custom `BunkerROFMultiplier` was read from `BunkerROFMultMultiplier`
 - **Ollerus**:
   - Build limit group enhancement
   - Customizable rocker amplitude
@@ -862,6 +864,8 @@ This page lists all the individual contributions to the project by their author.
   - Country-based attached effects
   - Allow repair and sell mode to be always toggleable instead of relying on the presence of `Insignificant=no` buildings
   - Fix wrong house check of `DisguiseBlinkingVisibility` and animation's `VisibleTo`
+  - Allow `SW.AllowAI` to be defined based on AI's difficulties
+  - Allow to cancel planning nodes setting when entering a transport
 - **NaotoYuuki** - Vertical & meteor trajectory projectile prototypes
 - **handama**:
   - AI script action to `16005 Jump Back To Previous Script`

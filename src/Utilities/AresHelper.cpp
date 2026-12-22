@@ -121,14 +121,8 @@ void AresHelper::Init()
 	// read the timedatestamp at 0x8 offset
 	const DWORD TimeDateStamp = *(PEHeaderPtr + 2);
 
-	try
-	{
-		AresVersion = AresTimestampBytes.at(TimeDateStamp);
-	}
-	catch (std::exception)
-	{
-		AresVersion = Version::Unknown;
-	}
+	auto const it = AresTimestampBytes.find(TimeDateStamp);
+	AresVersion = it != AresTimestampBytes.end() ? it->second : Version::Unknown;
 	CanUseAres = AresVersion != Version::Unknown;
 
 	switch (AresVersion)

@@ -5,6 +5,8 @@
 
 #include <Utilities/Macro.h>
 
+#include <algorithm>
+
 /**
  * The scenario briefing body is painted by the engine helper at 0x621040, which
  * wraps the text into a fixed box and stops drawing once the accumulated line
@@ -67,7 +69,19 @@ namespace BriefingText
 		LTRBStruct Bounds {};
 	};
 
+	struct BriefingLayout
+	{
+		bool Valid { false };
+		int SurfaceWidth { 0 };
+		int SurfaceHeight { 0 };
+		int PosX { 0 };
+		int PosY { 0 };
+		int WrapWidth { 0 };
+		int MaxHeight { 0 };
+	};
+
 	ClipRestore PendingClipRestore;
+	BriefingLayout CachedLayout;
 }
 
 DEFINE_HOOK(0x434CD0, BitText_DrawText_UnclipBriefing, 0x6)
@@ -108,6 +122,18 @@ DEFINE_HOOK(0x434CD0, BitText_DrawText_UnclipBriefing, 0x6)
 	int posX = R->Stack<int>(ParamPosX);
 	int posY = R->Stack<int>(ParamPosY);
 
+	// The engine layout can be stale after an Alt+Tab / display mode change.
+	// Keep the origin inside the current surface before deriving the box.
+	if (posX < 0)
+		posX = 0;
+	else if (posX >= surfaceWidth)
+		posX = surfaceWidth - 1;
+
+	if (posY < 0)
+		posY = 0;
+	else if (posY >= surfaceHeight)
+		posY = surfaceHeight - 1;
+
 	// Default wrapping width: everything from the box origin to the right edge of
 	// the surface. Used for the loading screen, where the box comes from the map
 	// and must be respected.
@@ -121,16 +147,28 @@ DEFINE_HOOK(0x434CD0, BitText_DrawText_UnclipBriefing, 0x6)
 	// with the resolution because the dialog does.
 	if (Game::SpecialDialog == 9)
 	{
-		// The main area ends where the option menu begins; the vanilla box is
-		// centred in it, so twice its left margin plus the box itself is the area
-		// width. Clamped to the surface for safety.
+		// The main area ends where the option menu begins. Prefer the engine's
+		// sidebar/view rectangle when it is valid; otherwise fall back to the
+		// vanilla box geometry. Using the option menu edge keeps the widened text
+		// centred in the visible main area instead of only in the old box width.
 		int mainWidth = posX * 2 + boxWidth;
+		int mainAreaRight = DSurface::SidebarBounds.X;
 
-		if (mainWidth > surfaceWidth)
+		if (mainAreaRight <= posX + boxWidth || mainAreaRight >= surfaceWidth)
+			mainAreaRight = DSurface::ViewBounds.X + DSurface::ViewBounds.Width;
+
+		if (mainAreaRight > posX + boxWidth && mainAreaRight < surfaceWidth)
+			mainWidth = mainAreaRight;
+		else if (mainWidth > surfaceWidth)
 			mainWidth = surfaceWidth;
 
 		if (mainWidth > 0)
 		{
+			// Keep the left margin usable even if the engine handed over a stale
+			// origin after a mode change.
+			if (posX > mainWidth / 2)
+				posX = mainWidth / 2;
+
 			// Shave the vanilla side and top margins a little so that more text
 			// fits, keeping the body horizontally centred in the main area. The
 			// bottom is left unbounded further down.
@@ -142,20 +180,43 @@ DEFINE_HOOK(0x434CD0, BitText_DrawText_UnclipBriefing, 0x6)
 		}
 	}
 
-	if (wrapWidth > surfaceWidth)
-		wrapWidth = surfaceWidth;
+	const int availableWidth = std::max(surfaceWidth - posX, 1);
 
-	// Never wrap narrower than the vanilla box, so the text can only get shorter.
-	if (wrapWidth < boxWidth)
+	wrapWidth = std::clamp(wrapWidth, 1, availableWidth);
+
+	// Never wrap narrower than the vanilla box when it still fits the surface.
+	if (boxWidth > 0 && boxWidth < availableWidth && wrapWidth < boxWidth)
 		wrapWidth = boxWidth;
 
 	// Height: DrawText returns once the accumulated line height reaches this
 	// value, which is exactly what clips the briefing. Let it run to the bottom
-	// of the surface instead.
-	int maxHeight = surfaceHeight - posY;
+	// of the surface instead, but never past the current surface height.
+	int maxHeight = std::max(surfaceHeight - posY, 1);
 
-	if (maxHeight < boxHeight)
-		maxHeight = boxHeight;
+	// Alt+Tab can cause the dialog/surface layout to settle one or two frames
+	// later. Recomputing the box every frame makes the text jump and overlap the
+	// previous draw until it settles. Once a layout has been computed for this
+	// surface, reuse it; the transient values are ignored.
+	if (Game::SpecialDialog == 9)
+	{
+		if (CachedLayout.Valid
+			&& CachedLayout.SurfaceWidth == surfaceWidth
+			&& CachedLayout.SurfaceHeight == surfaceHeight)
+		{
+			posX = CachedLayout.PosX;
+			posY = CachedLayout.PosY;
+			wrapWidth = CachedLayout.WrapWidth;
+			maxHeight = CachedLayout.MaxHeight;
+		}
+		else
+		{
+			CachedLayout = { true, surfaceWidth, surfaceHeight, posX, posY, wrapWidth, maxHeight };
+		}
+	}
+	else
+	{
+		CachedLayout.Valid = false;
+	}
 
 	R->Stack<int>(ParamPosX, posX);
 	R->Stack<int>(ParamPosY, posY);

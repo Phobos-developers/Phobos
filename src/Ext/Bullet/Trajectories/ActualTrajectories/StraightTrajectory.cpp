@@ -237,13 +237,13 @@ CoordStruct StraightTrajectory::CalculateBulletLeadTime()
 				const double verticalDistanceSquared = crossFactor / targetSpeedSquared;
 
 				const double horizonDistanceSquared = distanceSquared - verticalDistanceSquared;
-				const double horizonDistance = sqrt(horizonDistanceSquared);
+				const double horizonDistance = Math::sqrt(horizonDistanceSquared);
 
 				// Calculate using vertical distance
 				if (horizonDistance < BulletExt::Epsilon)
-					return extraOffsetCoord * this->GetLeadTime(std::round(sqrt(verticalDistanceSquared) / pType->Speed));
+					return extraOffsetCoord * this->GetLeadTime(std::round(Math::sqrt(verticalDistanceSquared) / pType->Speed));
 
-				const double targetSpeed = sqrt(targetSpeedSquared);
+				const double targetSpeed = Math::sqrt(targetSpeedSquared);
 				const double straightSpeedSquared = pType->Speed * pType->Speed;
 				const double baseFactor = straightSpeedSquared - targetSpeedSquared;
 
@@ -260,7 +260,7 @@ CoordStruct StraightTrajectory::CalculateBulletLeadTime()
 				if (squareFactor > BulletExt::Epsilon)
 				{
 					const double minusFactor = -(horizonDistance * targetSpeed);
-					const double factor = sqrt(squareFactor);
+					const double factor = Math::sqrt(squareFactor);
 					const double invBaseFactor = 1.0 / baseFactor;
 					const int travelTimeM = static_cast<int>((minusFactor - factor) * invBaseFactor);
 					const int travelTimeP = static_cast<int>((minusFactor + factor) * invBaseFactor);

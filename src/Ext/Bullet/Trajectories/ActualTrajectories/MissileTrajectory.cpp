@@ -295,7 +295,7 @@ bool MissileTrajectory::CalculateBulletVelocity(const double speed)
 	if (velocityLengthSq < BulletExt::EpsilonSquared)
 		return true;
 
-	this->MovingVelocity *= speed / sqrt(velocityLengthSq);
+	this->MovingVelocity *= speed / Math::sqrt(velocityLengthSq);
 	return false;
 }
 
@@ -442,10 +442,10 @@ bool MissileTrajectory::CurveVelocityChange()
 		{
 			// Slowly step up
 			constexpr double uniqueCurveVelocityScale = 64.0;
-			double horizonMult = std::abs(this->MovingVelocity.Z / uniqueCurveVelocityScale) / sqrt(horizonDistanceSq);
+			double horizonMult = std::abs(this->MovingVelocity.Z / uniqueCurveVelocityScale) / Math::sqrt(horizonDistanceSq);
 			this->MovingVelocity.X += horizonMult * horizonVelocity.X;
 			this->MovingVelocity.Y += horizonMult * horizonVelocity.Y;
-			const double horizonLength = sqrt(this->MovingVelocity.X * this->MovingVelocity.X + this->MovingVelocity.Y * this->MovingVelocity.Y);
+			const double horizonLength = Math::sqrt(this->MovingVelocity.X * this->MovingVelocity.X + this->MovingVelocity.Y * this->MovingVelocity.Y);
 			constexpr double uniqueCurveMaxHorizontalSpeed = 64.0;
 
 			// Limit horizontal maximum speed
@@ -598,7 +598,7 @@ bool MissileTrajectory::StandardVelocityChange()
 				// The distance is still long, continue cruising
 				if (horizontalDistanceSq > range * range)
 				{
-					const double ratio = this->MovingSpeed / sqrt(horizontalDistanceSq);
+					const double ratio = this->MovingSpeed / Math::sqrt(horizontalDistanceSq);
 					targetLocation.X = pBullet->Location.X + static_cast<int>(horizontal.X * ratio);
 					targetLocation.Y = pBullet->Location.Y + static_cast<int>(horizontal.Y * ratio);
 

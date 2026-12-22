@@ -212,7 +212,7 @@ bool TracingTrajectory::ChangeVelocity()
 
 	// Check if the limit has been exceeded
 	if (distanceSq >= applyRange * applyRange)
-		destination = source + (delta * (applyRange / sqrt(distanceSq)));
+		destination = source + (delta * (applyRange / Math::sqrt(distanceSq)));
 
 	CoordStruct offset = pType->VirtualTargetCoord.Get();
 

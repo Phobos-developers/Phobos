@@ -83,6 +83,12 @@ DEFINE_HOOK(0x71067B, TechnoClass_EnterTransport, 0x7)
 		{
 			ScenarioExt::Global()->TransportReloaders.push_back(pExt);
 		}
+
+		if (!RulesExt::Global()->Passengers_KeepPlanningNode)
+		{
+			pPassenger->ClearPlanningTokens(nullptr);
+			pPassenger->SetDestination(nullptr, true);
+		}
 	}
 
 	return 0;
@@ -297,10 +303,14 @@ static inline void DoEnterNow(UnitClass* pTransport, FootClass* pPassenger, Foot
 	pPassenger->OnBridge = false; // Don't swap order casually, important
 	pPassenger->NextObject = nullptr; // Don't swap order casually, very important
 
-	const auto pPlanningToken = pPassenger->PlanningToken;
 
-	if (!pPlanningToken || pPlanningToken->PlanningNodes.Count <= 0)
-		pPassenger->SetDestination(nullptr, true); // Added, to prevent passengers from return to board position when survive
+	if (RulesExt::Global()->Passengers_KeepPlanningNode) // will be reset in TechnoClass_EnterTransport if it's set to false
+	{
+		const auto pPlanningToken = pPassenger->PlanningToken;
+
+		if (!pPlanningToken || pPlanningToken->PlanningNodes.Count <= 0)
+			pPassenger->SetDestination(nullptr, true); // Added, to prevent passengers from return to board position when survive
+	}
 
 	pPassenger->QueueUpToEnter = nullptr; // Added, to prevent passengers from wanting to get on after getting off
 	pPassenger->FrozenStill = true; // Added, to prevent the vehicles from stacking together when unloading
