@@ -348,6 +348,8 @@ namespace Performance
 
 	using AbstractVector = DynamicVectorClass<AbstractClass*>;
 
+	// Fast SSE2 lookup in DynamicVectorClass; the search target is passed as const T&
+	// (pointer-to-pointer), so dereference the stack slot before scanning.
 	DEFINE_HOOK(0x4E0550, DynamicVectorClass_ID_FastFindPtr, 0x6)
 	{
 		GET(AbstractVector*, pThis, ECX);
@@ -372,6 +374,7 @@ namespace Performance
 		return 0x4E0573;
 	}
 
+	// Merge/deduplicate dirty rectangles while preserving the retail +1 expansion.
 	DEFINE_HOOK(0x6D2790, TacticalClass_RegisterDirtyArea_Fast, 0x9)
 	{
 		const auto area = R->Stack<RectangleStruct>(0x4);
@@ -389,6 +392,8 @@ namespace Performance
 		return handled ? 0x6D2B3F : 0;
 	}
 
+	// Fast serial fill for BSurface (0x7E2070) and validated locked 16bpp DSurface
+	// (0x7E85D4); unsupported surface layouts fall back to the original routine.
 	DEFINE_HOOK(0x7BB161, XSurface_FillRect_Fast, 0x7)
 	{
 		GET(Surface*, pSurface, EDI);
@@ -402,8 +407,36 @@ namespace Performance
 		if (vtable != 0x7E2070 && vtable != 0x7E85D4)
 			return 0;
 
-		if (vtable == 0x7E85D4 && *Make_Pointer<unsigned char>(reinterpret_cast<uintptr_t>(pSurface) + 0x18))
-			return 0;
+		std::uintptr_t surfaceBase = 0;
+		std::uint64_t surfaceBytes = 0;
+
+		if (vtable == 0x7E85D4)
+		{
+			const std::uintptr_t surfaceAddr = reinterpret_cast<std::uintptr_t>(pSurface);
+
+			if (*Make_Pointer<unsigned char>(surfaceAddr + 0x18)
+				|| *Make_Pointer<int>(surfaceAddr + 0x0C) <= 0
+				|| *Make_Pointer<int>(surfaceAddr + 0x10) != 2)
+			{
+				return 0;
+			}
+
+			const int surfaceWidth = *Make_Pointer<int>(surfaceAddr + 4);
+			const int surfaceHeight = *Make_Pointer<int>(surfaceAddr + 8);
+			const std::uintptr_t base = *Make_Pointer<std::uintptr_t>(surfaceAddr + 0x14);
+			const std::uintptr_t desc = *Make_Pointer<std::uintptr_t>(surfaceAddr + 0x20);
+			const int surfacePitch = desc ? *Make_Pointer<int>(desc + 0x10) : 0;
+
+			if (surfaceWidth <= 0 || surfaceHeight <= 0 || !base || surfacePitch / 2 < surfaceWidth)
+				return 0;
+
+			const std::uint64_t total = static_cast<std::uint64_t>(surfacePitch) * surfaceHeight;
+			if (surfacePitch <= 0 || total > UINTPTR_MAX - base)
+				return 0;
+
+			surfaceBase = base;
+			surfaceBytes = total;
+		}
 
 		const int bpp = pSurface->GetBytesPerPixel();
 		const int width = R->Base<int>(-0x24);
@@ -411,12 +444,31 @@ namespace Performance
 		const int pitch = R->Base<int>(0x0C);
 		const int color = R->Base<int>(0x10);
 
+		if (vtable == 0x7E85D4)
+		{
+			if (width <= 0 || height <= 0 || pitch <= 0 || (bpp != 1 && bpp != 2))
+				return 0;
+
+			const std::uintptr_t bufferAddr = reinterpret_cast<std::uintptr_t>(pBuffer);
+
+			if (bufferAddr < surfaceBase)
+				return 0;
+
+			const std::uint64_t offset = bufferAddr - surfaceBase;
+			const std::uint64_t span = static_cast<std::uint64_t>(height - 1) * pitch
+				+ static_cast<std::uint64_t>(width) * bpp;
+
+			if (offset > surfaceBytes || span > surfaceBytes - offset)
+				return 0;
+		}
+
 		if (FastFillRowsSerial(reinterpret_cast<unsigned char*>(pBuffer), pitch, width, height, bpp, color))
 			return 0x7BB31C;
 
 		return 0;
 	}
 
+	// SSE2 16-bit clear for the depth buffer.
 	DEFINE_HOOK(0x7BCAF0, ZBuffer_Set_FastClear, 0x5)
 	{
 		WORD* dst = R->Stack<WORD*>(0x4);
@@ -433,6 +485,7 @@ namespace Performance
 		return 0x7BCB43;
 	}
 
+	// SSE2 16-bit clear for the alpha buffer.
 	DEFINE_HOOK(0x410E70, ABuffer_Set_FastClear, 0x5)
 	{
 		WORD* dst = R->Stack<WORD*>(0x4);
@@ -449,6 +502,7 @@ namespace Performance
 		return 0x410EC3;
 	}
 
+	// Deduplicate radar background cell updates using per-radar generation stamps.
 	DEFINE_HOOK(0x6551C0, RadarClass_BackgroundDirty_Fast, 0x6)
 	{
 		const DWORD pThis = R->ECX();
@@ -642,6 +696,8 @@ namespace Performance
 		}
 	}
 
+	// SIMD alpha-shape compositing; falls back to the brightness table when it is
+	// not equivalent to the linear formula.
 	DEFINE_HOOK(0x421579, AlphaShapeClass_Draw_All_Fast, 0x5)
 	{
 		const DWORD alphaPtr = R->EAX();
@@ -677,6 +733,8 @@ namespace Performance
 		return 0x421690;
 	}
 
+	// Prefilter tracked objects before virtual Detach; building objects only need
+	// the known track-anim fields checked.
 	DEFINE_HOOK(0x725A2E, AnimClass_DetachAnim_Fast, 0x5)
 	{
 		const DWORD target = R->ESI();
@@ -1025,6 +1083,8 @@ namespace Performance
 
 	static RegularPathScratch RegularScratch;
 
+	// Serial fast A* path search with lazy scratch buffers; node capacities match
+	// the AStarFix limits. Any unsupported configuration falls back to retail A*.
 	DEFINE_HOOK(0x429A90, AStarClass_FindPathRegular_Fast, 0x7)
 	{
 		const Address astar = R->ECX();
@@ -1813,6 +1873,8 @@ namespace Performance
 		return true;
 	}
 
+	// Reuse a previously validated long route when the unit/house/destination
+	// still match; any mismatch falls back to the original path reuse code.
 	DEFINE_HOOK(0x4D3E2C, FootClass_BasicPathReuse_LongRouteCache, 0x7)
 	{
 		if (!R->EBP() || !R->ESP())
@@ -1879,6 +1941,8 @@ namespace Performance
 		return 0x004D3EA5u;
 	}
 
+	// Store eligible long routes and invalidate stale entries when a route no
+	// longer qualifies for caching.
 	DEFINE_HOOK(0x4D3E7E, FootClass_BasicPathStore_LongRouteCache, 0x9)
 	{
 		if (!R->EBP() || !R->ESP())
@@ -2004,24 +2068,30 @@ namespace Performance
 		return -1;
 	}
 
+	// Hierarchical subzone connectivities are cached; epoch changes from these
+	// hooks invalidate cached paths when map topology or subzones change.
 	DEFINE_HOOK(0x42C1C0, AStarClass_Reset_HierCacheEpoch, 0x8)
 	{
 		++MapTopologyEpoch;
 		return 0;
 	}
 
+	// Invalidate hierarchical path cache when a subzone is unregistered.
 	DEFINE_HOOK(0x584E50, SubzoneClass_Unreg_HierCacheEpoch, 0x7)
 	{
 		++MapTopologyEpoch;
 		return 0;
 	}
 
+	// Invalidate hierarchical path cache when a subzone is registered.
 	DEFINE_HOOK(0x5851B0, SubzoneClass_Reg_HierCacheEpoch, 0x7)
 	{
 		++MapTopologyEpoch;
 		return 0;
 	}
 
+	// Serial fast hierarchical path search with per-level subzone cache keyed by
+	// map/house/subzone parameters; falls back when the engine layout is not eligible.
 	DEFINE_HOOK(0x42C290, AStarClass_FindPathHierarchical_Fast, 0x6)
 	{
 		const Address astar = R->ECX();
@@ -2325,6 +2395,8 @@ namespace Performance
 		}
 	}
 
+	// Replace the full pointer-tracker scan with a filtered detach pass; specialized
+	// RTTIs update their known reference lists directly, others use ObjectNeedsDetach.
 	DEFINE_HOOK(0x72593E, AbstractClass_DetachBulletFast, 0x5)
 	{
 		const Address target = R->ESI();
@@ -2443,6 +2515,8 @@ namespace Performance
 		return 0x00725961u;
 	}
 
+	// Cache the bullet COM class factory instead of probing it for every shot;
+	// falls back to the original construction path if probing fails.
 	DEFINE_HOOK(0x46B050, BulletClass_CreateFast, 0x6)
 	{
 		if (!R->ESP())
@@ -2808,6 +2882,7 @@ namespace Performance
 			| ((green >> sh.g_left) << sh.g_right) | ((blue >> sh.b_left) << sh.b_right));
 	}
 
+	// Fast 16bpp RGB multiplying-line rasterizer with depth/alpha rings and clipping.
 	bool FastDrawRGBMultiplyingLine16(unsigned char* base, int width, int height, int pitch,
 									  const BoxRect& cliprect, int sx, int sy, int ex, int ey,
 									  const unsigned char* color, float intensity, int zstart, int zend,
@@ -3043,6 +3118,45 @@ namespace Performance
 			&& std::uint64_t(view.pitch) * view.height <= UINTPTR_MAX - reinterpret_cast<Address>(view.base);
 	}
 
+	// Return a CPU-accessible view for BSurface (0x7E2070) or a locked DSurface (0x7E85D4).
+	bool GetCpuSurfaceView(Address surface, CpuSurfaceView& view)
+	{
+		if (!surface)
+			return false;
+
+		const Address vt = Read<Address>(surface);
+
+		if (vt == 0x7E2070)
+		{
+			const int width = Read<int>(surface, 4);
+			const int height = Read<int>(surface, 8);
+			const int bpp = Read<int>(surface, 0x10);
+			unsigned char* pBase = Read<unsigned char*>(surface, 0x14);
+
+			if (width <= 0 || height <= 0 || (bpp != 1 && bpp != 2) || !pBase)
+				return false;
+
+			const int size = Read<int>(surface, 0x18);
+
+			if (size > 0 && static_cast<std::int64_t>(width) * height * bpp > size)
+				return false;
+
+			view.base = pBase;
+			view.width = width;
+			view.height = height;
+			view.bpp = bpp;
+			view.pitch = width * bpp;
+			return true;
+		}
+
+		if (vt == 0x7E85D4)
+			return LockedDSurface16(surface, view);
+
+		return false;
+	}
+
+	// Fast serial RGB multiplying-line rasterizer for locked DSurface16; any
+	// unsupported surface/depth/alpha state falls back to the original line routine.
 	DEFINE_HOOK(0x4BDF00, Surface_DrawRGBMultiplyingLine_Fast, 7)
 	{
 		if (!R->ESP())
@@ -3095,6 +3209,7 @@ namespace Performance
 		return 0x004BE9B3u;
 	}
 
+	// Reusable scratch buffer for inline layer Y-key sorting.
 	class LayerSortScratch
 	{
 		int* Keys = nullptr;
@@ -3212,6 +3327,8 @@ namespace Performance
 		}
 	}
 
+	// Inline Y-key sort for known object layer sort functions; unknown sort
+	// callbacks fall back to the original sort path.
 	DEFINE_HOOK(0x551A41, TacticalClass_LayerSort_Fast, 0x7)
 	{
 		if (R->EBX() != 0 || !R->EBP())
@@ -3356,6 +3473,7 @@ namespace Performance
 		return 0x00ABDC50;
 	}
 
+	// Serial sight-ring reveal using the cached ring table and cell lookup cache.
 	DEFINE_HOOK(0x567602, TacticalClass_RevealArea1_Fast, 0x5)
 	{
 		if (R->EBP() != 0x0087F7E8)
@@ -3475,6 +3593,7 @@ namespace Performance
 		return 0x005678B7;
 	}
 
+	// Serial shadow/dirty-cell reveal with sight box bounds validation.
 	DEFINE_HOOK(0x567E9A, TacticalClass_RevealArea3_Fast, 0x6)
 	{
 		const Address mapSelf = Read<Address>(R->ESP(), 0x10);
@@ -3530,6 +3649,7 @@ namespace Performance
 		return 0x00567F5C;
 	}
 
+	// Skip the full infantry draw when the calculated draw height is non-positive.
 	DEFINE_HOOK(0x5190EB, InfantryClass_DrawFast, 0x6)
 	{
 		if (!R->EBP() || !R->ESP())
@@ -3628,6 +3748,7 @@ namespace Performance
 		std::uint16_t y, x0, x1;
 	};
 
+	// Cache decoded RLE spans for the ion blast sprite by lifetime/frame source.
 	class IonBlastSpanCache
 	{
 		struct Frame
@@ -3726,6 +3847,7 @@ namespace Performance
 		}
 	};
 
+	// Per-frame dedup set for ion blast sprite fragments.
 	class IonBlastDedupSet
 	{
 		struct Slot
@@ -3794,6 +3916,7 @@ namespace Performance
 		}
 	};
 
+	// Serial ion blast renderer with cached RLE spans and per-frame dedup.
 	DEFINE_HOOK(0x53D8B6, IonBlastClass_DrawAll_Fast, 0x5)
 	{
 		constexpr unsigned Done = 0x0053D8D3u;
@@ -4015,6 +4138,7 @@ namespace Performance
 		int DecodedSize = 0;
 	};
 
+	// Cache decoded voxel pose frames keyed by source data and epoch.
 	class VoxelPoseCache
 	{
 		static constexpr unsigned Slots = 2048;
@@ -4270,6 +4394,7 @@ namespace Performance
 		int PixelsCapacity = 0;
 	};
 
+	// Cache rendered bullet voxel sprites keyed by voxel/motion/frame/camera state.
 	class BulletVoxelCache
 	{
 		static constexpr unsigned Slots = 2048;
@@ -4423,12 +4548,14 @@ namespace Performance
 
 	static PendingBulletVoxel PendingBullet{};
 
+	// Invalidate cached voxel poses when the engine's voxel arena changes.
 	DEFINE_HOOK(0x5F99E0, VoxelCache_Reset_Epoch, 0x5)
 	{
 		++VoxelEpoch;
 		return 0;
 	}
 
+	// Fast voxel sprite blit from a cached decoded pose into the logical BSurface.
 	DEFINE_HOOK(0x707480, TacticalClass_VoxelCacheBlit_Fast, 0x6)
 	{
 		if ((Read<unsigned>(R->ESP(), 0x10) & ~0x10u) != 0)
@@ -4503,6 +4630,7 @@ namespace Performance
 		return 0x0070774Bu;
 	}
 
+	// Cache bullet voxel sprite renders and replay them while the pose/key/epoch match.
 	DEFINE_HOOK(0x46B0C0, BulletClass_DrawVoxel_Fast, 0x6)
 	{
 		PendingBullet.Active = false;
@@ -4601,6 +4729,7 @@ namespace Performance
 		return 0x0046B257u;
 	}
 
+	// Store the rendered bullet voxel frame into the cache for subsequent draws.
 	DEFINE_HOOK(0x46B18C, BulletClass_DrawVoxel_StoreFast, 0x6)
 	{
 		if (!PendingBullet.Active)
@@ -4635,6 +4764,148 @@ namespace Performance
 
 	inline int RleSkipLeading(const unsigned char*& sptr, int count);
 
+	struct FxOverdrawSlot
+	{
+		std::uint32_t Stamp;
+		std::uintptr_t Source;
+		std::uintptr_t Xlat;
+		std::uintptr_t Dest;
+		std::uint16_t Count;
+	};
+
+	// The overdraw limiter is only active during the object render pass and
+	// only for blits targeting the current object pass surface.
+	class FxOverdrawLimiter
+	{
+		static constexpr unsigned SlotCount = 4096;
+		FxOverdrawSlot* Slots = nullptr;
+		std::uint32_t Stamp = 1;
+		unsigned char* PassBase = nullptr;
+		int PassPitch = 0;
+		int PassHeight = 0;
+		bool PassActive = false;
+
+		bool EnsureSlots()
+		{
+			if (Slots)
+				return true;
+
+			Slots = static_cast<FxOverdrawSlot*>(std::calloc(SlotCount, sizeof(FxOverdrawSlot)));
+			return Slots != nullptr;
+		}
+
+	public:
+		~FxOverdrawLimiter()
+		{
+			if (Slots)
+				std::free(Slots);
+		}
+
+		void BeginFrame()
+		{
+			if (++Stamp == 0)
+			{
+				if (Slots)
+					std::memset(Slots, 0, SlotCount * sizeof(FxOverdrawSlot));
+
+				Stamp = 1;
+			}
+		}
+
+		void BeginPass(Address surface)
+		{
+			BeginFrame();
+			PassActive = false;
+			PassBase = nullptr;
+			PassPitch = 0;
+			PassHeight = 0;
+
+			CpuSurfaceView view;
+
+			if (surface && LockedDSurface16(surface, view))
+			{
+				PassBase = view.base;
+				PassPitch = view.pitch;
+				PassHeight = view.height;
+				PassActive = true;
+			}
+		}
+
+		void EndPass()
+		{
+			PassActive = false;
+			PassBase = nullptr;
+			PassPitch = 0;
+			PassHeight = 0;
+		}
+
+		bool Contains(const unsigned char* dbuffer, int dstride, int height) const
+		{
+			if (!PassActive || !PassBase || dstride <= 0 || height <= 0
+				|| dstride != PassPitch || height > PassHeight || !dbuffer)
+			{
+				return false;
+			}
+
+			const std::uintptr_t dst = reinterpret_cast<std::uintptr_t>(dbuffer);
+			const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(PassBase);
+
+			if (dst < base)
+				return false;
+
+			const std::uintptr_t total = static_cast<std::uintptr_t>(PassPitch) * static_cast<std::uintptr_t>(PassHeight);
+
+			if (dst - base >= total)
+				return false;
+
+			const int y0 = static_cast<int>((dst - base) / static_cast<std::uintptr_t>(dstride));
+			return y0 <= PassHeight - height;
+		}
+
+		bool ShouldSkip(std::uintptr_t source, std::uintptr_t xlat, std::uintptr_t dest, std::uint16_t maxLayers = 6)
+		{
+			if (!EnsureSlots())
+				return false;
+
+			const std::uint32_t source32 = static_cast<std::uint32_t>(source);
+			const std::uint32_t xlat32 = static_cast<std::uint32_t>(xlat);
+			const std::uint32_t rotatedXlat = (xlat32 << 13) | (xlat32 >> 19);
+			std::uint32_t hash = source32 ^ rotatedXlat;
+			hash = (hash ^ static_cast<std::uint32_t>(dest)) * 16777619u;
+			hash ^= hash >> 16;
+
+			for (unsigned probe = 0; probe < 4; ++probe)
+			{
+				FxOverdrawSlot& slot = Slots[(hash + probe) & (SlotCount - 1)];
+
+				if (slot.Stamp != Stamp)
+				{
+					slot.Stamp = Stamp;
+					slot.Source = source;
+					slot.Xlat = xlat;
+					slot.Dest = dest;
+					slot.Count = 0;
+				}
+				else if (slot.Source != source || slot.Xlat != xlat || slot.Dest != dest)
+				{
+					continue;
+				}
+
+				if (slot.Count >= maxLayers)
+					return true;
+
+				++slot.Count;
+				return false;
+			}
+
+			return false;
+		}
+	};
+
+	static FxOverdrawLimiter FxDedup;
+
+	// Fast 16bpp bit/RLE blitter primitives; the public entry points select a
+	// compile-time encoding/color/depth specialization for the current blit op.
 	namespace BlitDetail
 	{
 		template <class WritePixel>
@@ -4645,7 +4916,7 @@ namespace Performance
 		}
 
 		enum class Encoding { Plain, Transparent, RLE };
-		enum class Color { Translate, Darken, Alpha, TintedAlpha };
+		enum class Color { Translate, Darken, Alpha };
 		enum class Depth { None, Read, Write };
 
 		struct Buffer16
@@ -4697,27 +4968,38 @@ namespace Performance
 			return _mm_or_si128(_mm_and_si128(pass, replacement), _mm_andnot_si128(pass, original));
 		}
 
-		template <int Pct>
-		inline std::uint16_t Lucent(std::uint16_t d, std::uint16_t s, std::uint16_t mask)
+		// Valid values are 25, 50 and 75; anything else is treated as 25.
+		inline std::uint16_t Lucent(std::uint16_t d, std::uint16_t s, std::uint16_t mask, int pct)
 		{
-			static_assert(Pct == 25 || Pct == 50 || Pct == 75);
-			constexpr int shift = Pct == 50 ? 1 : 2;
+			const int shift = pct == 50 ? 1 : 2;
 			const int dest = (d >> shift) & mask, source = (s >> shift) & mask;
-			return static_cast<std::uint16_t>((Pct == 75 ? 3 : 1) * dest + (Pct == 25 ? 3 : 1) * source);
+
+			if (pct == 50)
+				return static_cast<std::uint16_t>(dest + source);
+
+			if (pct == 75)
+				return static_cast<std::uint16_t>(3 * dest + source);
+
+			return static_cast<std::uint16_t>(dest + 3 * source);
 		}
 
-		template <int Pct>
-		inline __m128i Lucent8(__m128i d, __m128i s, __m128i mask)
+		inline __m128i Lucent8(__m128i d, __m128i s, __m128i mask, int pct)
 		{
-			constexpr int shift = Pct == 50 ? 1 : 2;
-			const __m128i dest = _mm_and_si128(_mm_srli_epi16(d, shift), mask);
-			const __m128i source = _mm_and_si128(_mm_srli_epi16(s, shift), mask);
+			const __m128i dest = pct == 50
+				? _mm_and_si128(_mm_srli_epi16(d, 1), mask)
+				: _mm_and_si128(_mm_srli_epi16(d, 2), mask);
+			const __m128i source = pct == 50
+				? _mm_and_si128(_mm_srli_epi16(s, 1), mask)
+				: _mm_and_si128(_mm_srli_epi16(s, 2), mask);
 			const __m128i sum = _mm_add_epi16(dest, source);
 
-			if constexpr (Pct == 50)
+			if (pct == 50)
 				return sum;
-			else
-				return _mm_add_epi16(sum, _mm_slli_epi16(Pct == 75 ? dest : source, 1));
+
+			if (pct == 75)
+				return _mm_add_epi16(sum, _mm_slli_epi16(dest, 1));
+
+			return _mm_add_epi16(sum, _mm_slli_epi16(source, 1));
 		}
 
 		inline bool RleOpaque8(const unsigned char* src)
@@ -4736,9 +5018,9 @@ namespace Performance
 			return _mm_sub_epi16(zminV, zs16);
 		}
 
-		template <Color Mode, int Pct>
+		template <Color Mode>
 		__forceinline void Paint8(std::uint16_t* dst, const unsigned char* src, __m128i pass,
-			const std::uint16_t* xlat, __m128i mask, const AlphaRow& alpha)
+			const std::uint16_t* xlat, __m128i mask, const AlphaRow& alpha, int pct)
 		{
 			const int lanes = _mm_movemask_epi8(pass);
 
@@ -4778,7 +5060,7 @@ namespace Performance
 					{
 						auto color = xlat[src[k] | (zeroAlpha ? base : alpha.lut[ab[k]])];
 
-						if constexpr (Mode == Color::TintedAlpha)
+						if constexpr (Mode == Color::Alpha)
 							color |= alpha.tint;
 
 						return color;
@@ -4787,7 +5069,7 @@ namespace Performance
 
 				if (lanes == 0xFFFF)
 				{
-					if constexpr (Pct == 0)
+					if (pct == 0)
 					{
 						WriteEight([&](int k) { dst[k] = fetch(k); });
 					}
@@ -4796,7 +5078,7 @@ namespace Performance
 						const auto c0 = fetch(0), c1 = fetch(1), c2 = fetch(2), c3 = fetch(3);
 						const auto c4 = fetch(4), c5 = fetch(5), c6 = fetch(6), c7 = fetch(7);
 						const __m128i s = _mm_set_epi16(c7, c6, c5, c4, c3, c2, c1, c0);
-						_mm_storeu_si128(out, Lucent8<Pct>(_mm_loadu_si128(out), s, mask));
+						_mm_storeu_si128(out, Lucent8(_mm_loadu_si128(out), s, mask, pct));
 					}
 				}
 				else
@@ -4807,22 +5089,22 @@ namespace Performance
 					{
 						const int k = FastCtz32(bits) >> 1;
 
-						if constexpr (Pct == 0)
+						if (pct == 0)
 							dst[k] = fetch(k);
 						else
-							dst[k] = Lucent<Pct>(dst[k], fetch(k), maskScalar);
+							dst[k] = Lucent(dst[k], fetch(k), maskScalar, pct);
 					}
 				}
 			}
 		}
 
-		template <Encoding Input, Color Mode, Depth Z = Depth::None, int Pct = 0>
+		template <Encoding Input, Color Mode, Depth Z = Depth::None>
 		inline void Draw16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip,
-			const std::uint16_t* xlat, std::uint16_t mask = 0, DepthRow z = {}, AlphaRow alpha = {})
+			const std::uint16_t* xlat, std::uint16_t mask = 0, DepthRow z = {}, AlphaRow alpha = {}, int pct = 0)
 		{
 			constexpr bool rle = Input == Encoding::RLE;
 			constexpr bool useZ = Z != Depth::None;
-			constexpr bool useAlpha = Mode == Color::Alpha || Mode == Color::TintedAlpha;
+			constexpr bool useAlpha = Mode == Color::Alpha;
 
 			if (length <= 0)
 				return;
@@ -4878,11 +5160,11 @@ namespace Performance
 
 					auto color = xlat[index];
 
-					if constexpr (Mode == Color::TintedAlpha)
+					if constexpr (Mode == Color::Alpha)
 						color |= alpha.tint;
 
-					if constexpr (Pct != 0)
-						color = Lucent<Pct>(dst[i], color, mask);
+					if (pct != 0)
+						color = Lucent(dst[i], color, mask, pct);
 
 					dst[i] = color;
 				}
@@ -4988,7 +5270,7 @@ namespace Performance
 					if constexpr (useAlpha)
 						row.buffer.ptr += i;
 
-					Paint8<Mode, Pct>(dst + i, block, pass, xlat, mask8, row);
+					Paint8<Mode>(dst + i, block, pass, xlat, mask8, row, pct);
 					i += 8;
 				}
 				else
@@ -5094,10 +5376,7 @@ namespace Performance
 		const DepthRow z{ zMin, { zb, zEnd, zSize } };
 		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
 
-		if (tint)
-			Draw16<Encoding::Transparent, Color::TintedAlpha, Depth::Read>(dst, src, length, 0, xlat, 0, z, alpha);
-		else
-			Draw16<Encoding::Transparent, Color::Alpha, Depth::Read>(dst, src, length, 0, xlat, 0, z, alpha);
+		Draw16<Encoding::Transparent, Color::Alpha, Depth::Read>(dst, src, length, 0, xlat, 0, z, alpha);
 	}
 
 	inline void FastBlitTransXlatAlphaZReadWrite16(std::uint16_t* dst, const unsigned char* src, int length,
@@ -5109,14 +5388,13 @@ namespace Performance
 			dst, src, length, 0, xlat, 0, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT });
 	}
 
-	template <int Pct>
 	inline void FastBlitTransLucentAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
 		int zMin, std::uint16_t* zb, std::uint16_t* ab,
 		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask)
+		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::Transparent, Color::Alpha, Depth::Read, Pct>(
-			dst, src, length, 0, xlat, mask, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT });
+		Draw16<Encoding::Transparent, Color::Alpha, Depth::Read>(
+			dst, src, length, 0, xlat, mask, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT }, pct);
 	}
 
 	inline void FastRLEBlitTransXlat16(std::uint16_t* dst, const unsigned char* src, int length,
@@ -5131,11 +5409,10 @@ namespace Performance
 		Draw16<Encoding::RLE, Color::Darken>(dst, src, length, leadskip, nullptr, mask);
 	}
 
-	template <int Pct>
 	inline void FastRLEBlitTransLucent16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, const std::uint16_t* xlat, std::uint16_t mask)
+		int leadskip, const std::uint16_t* xlat, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::RLE, Color::Translate, Depth::None, Pct>(dst, src, length, leadskip, xlat, mask);
+		Draw16<Encoding::RLE, Color::Translate>(dst, src, length, leadskip, xlat, mask, {}, {}, pct);
 	}
 
 	inline void FastRLEBlitTransXlatZRead16(std::uint16_t* dst, const unsigned char* src, int length,
@@ -5154,13 +5431,12 @@ namespace Performance
 			dst, src, length, leadskip, nullptr, mask, { zMin, { zb, zEnd, zSize }, zs });
 	}
 
-	template <int Pct>
 	inline void FastRLEBlitTransLucentZRead16(std::uint16_t* dst, const unsigned char* src, int length,
 		int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
-		const signed char* zs, const std::uint16_t* xlat, std::uint16_t mask)
+		const signed char* zs, const std::uint16_t* xlat, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::RLE, Color::Translate, Depth::Read, Pct>(
-			dst, src, length, leadskip, xlat, mask, { zMin, { zb, zEnd, zSize }, zs });
+		Draw16<Encoding::RLE, Color::Translate, Depth::Read>(
+			dst, src, length, leadskip, xlat, mask, { zMin, { zb, zEnd, zSize }, zs }, {}, pct);
 	}
 
 	inline void FastRLEBlitTransXlatAlpha16(std::uint16_t* dst, const unsigned char* src, int length,
@@ -5170,13 +5446,12 @@ namespace Performance
 		Draw16<Encoding::RLE, Color::Alpha>(dst, src, length, leadskip, xlat, 0, {}, { { ab, aEnd, aSize }, aLUT });
 	}
 
-	template <int Pct>
 	inline void FastRLEBlitTransLucentAlpha16(std::uint16_t* dst, const unsigned char* src, int length,
 		int leadskip, std::uint16_t* ab, std::uintptr_t aEnd, std::size_t aSize,
-		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask)
+		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::RLE, Color::Alpha, Depth::None, Pct>(
-			dst, src, length, leadskip, xlat, mask, {}, { { ab, aEnd, aSize }, aLUT });
+		Draw16<Encoding::RLE, Color::Alpha, Depth::None>(
+			dst, src, length, leadskip, xlat, mask, {}, { { ab, aEnd, aSize }, aLUT }, pct);
 	}
 
 	inline void FastRLEBlitTransXlatAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
@@ -5187,10 +5462,7 @@ namespace Performance
 		const DepthRow z{ zMin, { zb, zEnd, zSize }, zs };
 		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
 
-		if (tint)
-			Draw16<Encoding::RLE, Color::TintedAlpha, Depth::Read>(dst, src, length, leadskip, xlat, 0, z, alpha);
-		else
-			Draw16<Encoding::RLE, Color::Alpha, Depth::Read>(dst, src, length, leadskip, xlat, 0, z, alpha);
+		Draw16<Encoding::RLE, Color::Alpha, Depth::Read>(dst, src, length, leadskip, xlat, 0, z, alpha);
 	}
 
 	inline void FastRLEBlitTransXlatAlphaZReadWrite16(std::uint16_t* dst, const unsigned char* src, int length,
@@ -5201,21 +5473,17 @@ namespace Performance
 		const DepthRow z{ zMin, { zb, zEnd, zSize }, zs };
 		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
 
-		if (tint)
-			Draw16<Encoding::RLE, Color::TintedAlpha, Depth::Write>(dst, src, length, leadskip, xlat, 0, z, alpha);
-		else
-			Draw16<Encoding::RLE, Color::Alpha, Depth::Write>(dst, src, length, leadskip, xlat, 0, z, alpha);
+		Draw16<Encoding::RLE, Color::Alpha, Depth::Write>(dst, src, length, leadskip, xlat, 0, z, alpha);
 	}
 
-	template <int Pct>
 	inline void FastRLEBlitTransLucentAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
 		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
 		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask)
+		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::RLE, Color::Alpha, Depth::Read, Pct>(
+		Draw16<Encoding::RLE, Color::Alpha, Depth::Read>(
 			dst, src, length, leadskip, xlat, mask,
-			{ zMin, { zb, zEnd, zSize }, zs }, { { ab, aEnd, aSize }, aLUT });
+			{ zMin, { zb, zEnd, zSize }, zs }, { { ab, aEnd, aSize }, aLUT }, pct);
 	}
 
 	enum class BlitOp : std::uint8_t
@@ -5382,36 +5650,36 @@ namespace Performance
 			}
 		};
 
-		auto bitLucent = [&]<int Pct>()
+		auto bitLucent = [&](int pct)
 		{
 			rows([&](auto* d, auto* s)
 			{
-				FastBlitTransLucentAlphaZRead16<Pct>(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
-					c.a_end, c.a_size, xlat, c.aLUT, c.mask);
+				FastBlitTransLucentAlphaZRead16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
+					c.a_end, c.a_size, xlat, c.aLUT, c.mask, pct);
 			});
 		};
 
-		auto rleLucent = [&]<int Pct, bool Z, bool Alpha>()
+		auto rleLucent = [&]<bool Z, bool Alpha>(int pct)
 		{
 			rows([&](auto* d, auto* s)
 			{
 				if constexpr (Z && Alpha)
 				{
-					FastRLEBlitTransLucentAlphaZRead16<Pct>(d, s, n, skip, c.current_z, c.zb, c.ab,
-						c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.mask);
+					FastRLEBlitTransLucentAlphaZRead16(d, s, n, skip, c.current_z, c.zb, c.ab,
+						c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.mask, pct);
 				}
 				else if constexpr (Z)
 				{
-					FastRLEBlitTransLucentZRead16<Pct>(d, s, n, skip, c.current_z, c.zb, c.z_end,
-						c.z_size, c.zs, xlat, c.mask);
+					FastRLEBlitTransLucentZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end,
+						c.z_size, c.zs, xlat, c.mask, pct);
 				}
 				else if constexpr (Alpha)
 				{
-					FastRLEBlitTransLucentAlpha16<Pct>(d, s, n, skip, c.ab, c.a_end, c.a_size, xlat, c.aLUT, c.mask);
+					FastRLEBlitTransLucentAlpha16(d, s, n, skip, c.ab, c.a_end, c.a_size, xlat, c.aLUT, c.mask, pct);
 				}
 				else
 				{
-					FastRLEBlitTransLucent16<Pct>(d, s, n, skip, xlat, c.mask);
+					FastRLEBlitTransLucent16(d, s, n, skip, xlat, c.mask, pct);
 				}
 			});
 		};
@@ -5446,16 +5714,16 @@ namespace Performance
 				FastBlitTransXlatAlphaZReadWrite16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
 					c.a_end, c.a_size, xlat, c.aLUT);
 			});
-		case BlitOp::BitTransLucent75AlphaZRead: return bitLucent.template operator()<75>();
-		case BlitOp::BitTransLucent50AlphaZRead: return bitLucent.template operator()<50>();
-		case BlitOp::BitTransLucent25AlphaZRead: return bitLucent.template operator()<25>();
+		case BlitOp::BitTransLucent75AlphaZRead: return bitLucent(75);
+		case BlitOp::BitTransLucent50AlphaZRead: return bitLucent(50);
+		case BlitOp::BitTransLucent25AlphaZRead: return bitLucent(25);
 		case BlitOp::RleTransXlat:
 			return rows([&](auto* d, auto* s) { FastRLEBlitTransXlat16(d, s, n, skip, xlat); });
 		case BlitOp::RleTransDarken:
 			return rows([&](auto* d, auto* s) { FastRLEBlitTransDarken16(d, s, n, skip, c.mask); });
-		case BlitOp::RleTransLucent75: return rleLucent.template operator()<75, false, false>();
-		case BlitOp::RleTransLucent50: return rleLucent.template operator()<50, false, false>();
-		case BlitOp::RleTransLucent25: return rleLucent.template operator()<25, false, false>();
+		case BlitOp::RleTransLucent75: return rleLucent.template operator()<false, false>(75);
+		case BlitOp::RleTransLucent50: return rleLucent.template operator()<false, false>(50);
+		case BlitOp::RleTransLucent25: return rleLucent.template operator()<false, false>(25);
 		case BlitOp::RleTransXlatZRead:
 			return rows([&](auto* d, auto* s)
 			{
@@ -5466,17 +5734,17 @@ namespace Performance
 			{
 				FastRLEBlitTransDarkenZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end, c.z_size, c.zs, c.mask);
 			});
-		case BlitOp::RleTransLucent75ZRead: return rleLucent.template operator()<75, true, false>();
-		case BlitOp::RleTransLucent50ZRead: return rleLucent.template operator()<50, true, false>();
-		case BlitOp::RleTransLucent25ZRead: return rleLucent.template operator()<25, true, false>();
+		case BlitOp::RleTransLucent75ZRead: return rleLucent.template operator()<true, false>(75);
+		case BlitOp::RleTransLucent50ZRead: return rleLucent.template operator()<true, false>(50);
+		case BlitOp::RleTransLucent25ZRead: return rleLucent.template operator()<true, false>(25);
 		case BlitOp::RleTransXlatAlpha:
 			return rows([&](auto* d, auto* s)
 			{
 				FastRLEBlitTransXlatAlpha16(d, s, n, skip, c.ab, c.a_end, c.a_size, xlat, c.aLUT);
 			});
-		case BlitOp::RleTransLucent75Alpha: return rleLucent.template operator()<75, false, true>();
-		case BlitOp::RleTransLucent50Alpha: return rleLucent.template operator()<50, false, true>();
-		case BlitOp::RleTransLucent25Alpha: return rleLucent.template operator()<25, false, true>();
+		case BlitOp::RleTransLucent75Alpha: return rleLucent.template operator()<false, true>(75);
+		case BlitOp::RleTransLucent50Alpha: return rleLucent.template operator()<false, true>(50);
+		case BlitOp::RleTransLucent25Alpha: return rleLucent.template operator()<false, true>(25);
 		case BlitOp::RleTransXlatAlphaZRead:
 			return rows([&](auto* d, auto* s)
 			{
@@ -5489,9 +5757,9 @@ namespace Performance
 				FastRLEBlitTransXlatAlphaZReadWrite16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
 					c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.tint);
 			});
-		case BlitOp::RleTransLucent75AlphaZRead: return rleLucent.template operator()<75, true, true>();
-		case BlitOp::RleTransLucent50AlphaZRead: return rleLucent.template operator()<50, true, true>();
-		case BlitOp::RleTransLucent25AlphaZRead: return rleLucent.template operator()<25, true, true>();
+		case BlitOp::RleTransLucent75AlphaZRead: return rleLucent.template operator()<true, true>(75);
+		case BlitOp::RleTransLucent50AlphaZRead: return rleLucent.template operator()<true, true>(50);
+		case BlitOp::RleTransLucent25AlphaZRead: return rleLucent.template operator()<true, true>(25);
 		}
 	}
 
@@ -5558,11 +5826,42 @@ namespace Performance
 			if (cmd.use_alpha && !LoadBlitAlpha(cmd, stack, blitter, Rle))
 				return 0;
 
+			if constexpr (Rle)
+			{
+				if ((flags & BlitLucent)
+					&& FxDedup.Contains(cmd.dbuffer, cmd.dstride, height)
+					&& FxDedup.ShouldSkip(
+						reinterpret_cast<std::uintptr_t>(cmd.sbuffer),
+						reinterpret_cast<std::uintptr_t>(cmd.xlat),
+						reinterpret_cast<std::uintptr_t>(cmd.dbuffer)))
+				{
+					return done;
+				}
+			}
+
 			ExecuteBlitCmd(cmd);
 			return done;
 		}
 	};
 
+	// Begin of the tactical object render pass; enables FxOverdraw dedup only
+	// when rendering directly into the active composite surface.
+	DEFINE_HOOK(0x6D8DB0, TacticalClass_BeginObjectPass_FxOverdrawDedup, 0x6)
+	{
+		const Address composite = Read<Address>(0x0088730C);
+		const Address logical = Read<Address>(0x00887314);
+		FxDedup.BeginPass(composite && logical == composite ? composite : 0);
+		return 0;
+	}
+
+	// End of the tactical object render pass; disables FxOverdraw dedup.
+	DEFINE_HOOK(0x6D95AF, TacticalClass_FlushObjectPost_FxOverdrawDedup, 0x5)
+	{
+		FxDedup.EndPass();
+		return 0;
+	}
+
+	// Table-driven fast 16bpp bit blitter with an 8-pixel SIMD path and scalar fallback.
 	DEFINE_HOOK(0x437878, Surface_BitBlitFast, 0x7)
 	{
 		if (!R->ESP())
@@ -5597,6 +5896,7 @@ namespace Performance
 		}
 	}
 
+	// Table-driven fast 16bpp RLE blitter with an 8-pixel SIMD path and scalar fallback.
 	DEFINE_HOOK(0x437D8F, Surface_RleBlitFast, 0x7)
 	{
 		if (!R->ESP())
@@ -5640,6 +5940,7 @@ namespace Performance
 		}
 	}
 
+	// Per-frame snapshot of candidate ground targets and their owner/rtti metadata.
 	struct GroundFrameEntry
 	{
 		int Index;
@@ -5712,6 +6013,7 @@ namespace Performance
 		};
 	}
 
+	// Cached ground-target list for the current frame, including per-owner tile masks.
 	class GroundFrameCache
 	{
 		int CachedFrame = -1;
@@ -5955,6 +6257,7 @@ namespace Performance
 		}
 	};
 
+	// Short-lived cache of ground scan top-target results keyed by scan parameters.
 	class GroundTileCache
 	{
 		GroundTileSlot* Slots = nullptr;
@@ -6401,6 +6704,7 @@ namespace Performance
 		~GroundScanGuard() { GroundScanBusy = false; }
 	};
 
+	// Serial ground-target scan using a cached visible-techno frame snapshot.
 	DEFINE_HOOK(0x6F9C7A, TacticalClass_GroundScan_Fast, 0x6)
 	{
 		if (!R->ESI() || !R->ESP() || R->EBX() != 0 || GroundScanBusy)
@@ -6425,6 +6729,8 @@ namespace Performance
 		return ScanGroundFrame(R, scan, vec, frame, count);
 	}
 
+	// Ground spiral scan fast path driven by the cached frame snapshot and tile cache;
+	// unsupported range/attacker states fall back to the retail spiral loop.
 	DEFINE_HOOK(0x6F93A1, TacticalClass_GroundSpiralSkip_Fast, 0x6)
 	{
 		if (!R->ESI() || !R->ESP() || GroundScanBusy)
@@ -6478,6 +6784,8 @@ namespace Performance
 		return ScanGroundFrame(R, scan, vec, frame, count, crange + 6);
 	}
 
+	// Serial fast surface copy for BSurface or locked DSurface pairs; unsupported
+	// layouts, clips, or size mismatches fall back to the original blit.
 	DEFINE_HOOK(0x7BBDB4, Surface_XSurfaceBlit_Fast, 0x7)
 	{
 		if (!R->ESP())
@@ -6489,29 +6797,13 @@ namespace Performance
 		if (!dstSurf || !srcSurf || dstSurf == srcSurf)
 			return 0;
 
-		if (Read<Address>(dstSurf) != 0x7E2070 || Read<Address>(srcSurf) != 0x7E2070)
+		CpuSurfaceView dstView{}, srcView{};
+
+		if (!GetCpuSurfaceView(dstSurf, dstView) || !GetCpuSurfaceView(srcSurf, srcView))
 			return 0;
 
-		const int dstW = Read<int>(dstSurf, 4), dstH = Read<int>(dstSurf, 8);
-		const int srcW = Read<int>(srcSurf, 4), srcH = Read<int>(srcSurf, 8);
-		const int dstBpp = Read<int>(dstSurf, 0x10), srcBpp = Read<int>(srcSurf, 0x10);
-		unsigned char* dstBuf = Read<unsigned char*>(dstSurf, 0x14);
-		const unsigned char* srcBuf = Read<const unsigned char*>(srcSurf, 0x14);
-
-		if (dstBpp != srcBpp || (dstBpp != 1 && dstBpp != 2)
-			|| dstW <= 0 || dstH <= 0 || srcW <= 0 || srcH <= 0 || !dstBuf || !srcBuf)
-		{
+		if (dstView.bpp != srcView.bpp || (dstView.bpp != 1 && dstView.bpp != 2))
 			return 0;
-		}
-
-		const int dstSize = Read<int>(dstSurf, 0x18);
-		const int srcSize = Read<int>(srcSurf, 0x18);
-
-		if ((dstSize > 0 && static_cast<std::int64_t>(dstW) * dstH * dstBpp > dstSize)
-			|| (srcSize > 0 && static_cast<std::int64_t>(srcW) * srcH * srcBpp > srcSize))
-		{
-			return 0;
-		}
 
 		BoxRect srect = Read<BoxRect>(R->ESP(), 0x04);
 		BoxRect drect = Read<BoxRect>(R->ESP(), 0x14);
@@ -6519,22 +6811,20 @@ namespace Performance
 		if (drect.width != srect.width || drect.height != srect.height || drect.width <= 0 || drect.height < 32)
 			return 0;
 
-		if (!BlitClip(drect, { 0, 0, dstW, dstH }, srect, { 0, 0, srcW, srcH }))
+		if (!BlitClip(drect, { 0, 0, dstView.width, dstView.height }, srect, { 0, 0, srcView.width, srcView.height }))
 			return 0;
 
 		if (drect.width != srect.width || drect.height != srect.height)
 			return 0;
 
-		const int dstPitch = dstW * dstBpp;
-		const int srcPitch = srcW * srcBpp;
-		const std::size_t rowBytes = static_cast<std::size_t>(drect.width) * dstBpp;
+		const std::size_t rowBytes = static_cast<std::size_t>(drect.width) * dstView.bpp;
 
 		for (int y = 0; y < drect.height; ++y)
 		{
-			std::memcpy(dstBuf + static_cast<std::size_t>(drect.y + y) * dstPitch
-				+ static_cast<std::size_t>(drect.x) * dstBpp,
-				srcBuf + static_cast<std::size_t>(srect.y + y) * srcPitch
-				+ static_cast<std::size_t>(srect.x) * srcBpp,
+			std::memcpy(dstView.base + static_cast<std::size_t>(drect.y + y) * dstView.pitch
+				+ static_cast<std::size_t>(drect.x) * dstView.bpp,
+				srcView.base + static_cast<std::size_t>(srect.y + y) * srcView.pitch
+				+ static_cast<std::size_t>(srect.x) * srcView.bpp,
 				rowBytes);
 		}
 
