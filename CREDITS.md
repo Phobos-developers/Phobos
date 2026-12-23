@@ -1030,6 +1030,7 @@ This page lists all the individual contributions to the project by their author.
 - **11EJDE11**:
   - Prevent mpdebug number from being drawn when visibility toggled off
   - Keep Syringe open until the game exits (ported from Vinifera)
+  - Prototypes of multiple performance optimization on rendering and pathfinding
 - **RAZER**:
   - Wall overlay unit sell exploit fix
   - Multiplayer gamespeed fix for RealTimeTimers

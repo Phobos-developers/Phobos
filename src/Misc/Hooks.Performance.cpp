@@ -4,6 +4,8 @@
 #include <ArrayClasses.h>
 #include <BasicStructures.h>
 #include <GeneralDefinitions.h>
+#include <CellClass.h>
+#include <MapClass.h>
 #include <Surface.h>
 #include <Utilities/Macro.h>
 
@@ -7020,5 +7022,316 @@ namespace Performance
 
 		R->EAX(1);
 		return 0x007BBE06u;
+	}
+
+	// Inline TacticalClass::GetOcclusion (0x6D8700). Units and hover jumpjets query
+	// this for a neighborhood every frame; the retail path makes nine out-of-line
+	// cell lookups and reshapes the neighbor coordinates on the stack each time.
+	// The lookup order, InvalidCell stamping and sign-extended result are preserved.
+	namespace CellShadow
+	{
+		struct ShadowNeighbor
+		{
+			short X;
+			short Y;
+			int Bit;
+		};
+
+		constexpr ShadowNeighbor ShadowNeighbors[8] = {
+			{ -1, -1, 0x40 }, { 0, -1, 0x80 }, { 1, -1, 0x01 },
+			{ -1, 0, 0x20 }, { 1, 0, 0x02 },
+			{ -1, 1, 0x10 }, { 0, 1, 0x08 }, { 1, 1, 0x04 },
+		};
+
+		const signed char* const ShadowFrames = reinterpret_cast<const signed char*>(0x7F4194u);
+		constexpr unsigned AltFlagsOffset = offsetof(CellClass, AltFlags);
+		constexpr unsigned FlagsOffset = offsetof(CellClass, Flags);
+		constexpr std::uint32_t AltCovered = static_cast<std::uint32_t>(AltCellFlags::Clear);
+		constexpr std::uint32_t AltSeen = static_cast<std::uint32_t>(AltCellFlags::Mapped);
+		constexpr std::uint32_t FogCovered = static_cast<std::uint32_t>(CellFlags::Revealed);
+		constexpr std::uint32_t FogSeen = static_cast<std::uint32_t>(CellFlags::EdgeRevealed);
+
+		__forceinline int ShadowOf(const volatile CellStruct& cell, unsigned flagsOffset,
+			std::uint32_t covered, std::uint32_t seen)
+		{
+			auto const& map = MapClass::Instance;
+			const Address center = reinterpret_cast<Address>(
+				map.GetCellAt(CellStruct { cell.X, cell.Y }));
+			const std::uint32_t centerFlags = Read<std::uint32_t>(center, flagsOffset);
+
+			if (!(centerFlags & seen))
+				return (centerFlags & covered) ? -1 : -2;
+
+			int index = 0;
+
+			for (auto const& neighbor : ShadowNeighbors)
+			{
+				const CellStruct at {
+					static_cast<short>(cell.X + neighbor.X),
+					static_cast<short>(cell.Y + neighbor.Y)
+				};
+				const Address nearby = reinterpret_cast<Address>(map.GetCellAt(at));
+
+				if (!(Read<std::uint32_t>(nearby, flagsOffset) & seen))
+					index |= neighbor.Bit;
+			}
+
+			return ShadowFrames[index];
+		}
+	}
+
+	// The retail callers pass a flag slot for both fixed-mode entries, so keep the
+	// same __thiscall layout while computing only the mode each call site wants.
+	class TacticalClassPerf final
+	{
+	public:
+		int GetShroudFrame(const volatile CellStruct& cell, bool) const
+		{
+			return CellShadow::ShadowOf(cell, CellShadow::AltFlagsOffset,
+				CellShadow::AltCovered, CellShadow::AltSeen);
+		}
+
+		int GetFogFrame(const volatile CellStruct& cell, bool) const
+		{
+			return CellShadow::ShadowOf(cell, CellShadow::FlagsOffset,
+				CellShadow::FogCovered, CellShadow::FogSeen);
+		}
+
+		int GetOcclusion(const volatile CellStruct& cell, bool useShroudFrame) const
+		{
+			return CellShadow::ShadowOf(cell,
+				useShroudFrame ? CellShadow::FlagsOffset : CellShadow::AltFlagsOffset,
+				useShroudFrame ? CellShadow::FogCovered : CellShadow::AltCovered,
+				useShroudFrame ? CellShadow::FogSeen : CellShadow::AltSeen);
+		}
+	};
+
+	DEFINE_FUNCTION_JUMP(LJMP, 0x6D8700, TacticalClassPerf::GetOcclusion);
+
+	// Fixed-mode shroud callers.
+	DEFINE_FUNCTION_JUMP(CALL, 0x480202, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A98FD, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A99F5, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9A8B, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9D09, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4AA08E, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4AA14A, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4AA1E1, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x567F27, TacticalClassPerf::GetShroudFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x578232, TacticalClassPerf::GetShroudFrame);
+
+	// Fixed-mode fog callers.
+	DEFINE_FUNCTION_JUMP(CALL, 0x48023E, TacticalClassPerf::GetFogFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9935, TacticalClassPerf::GetFogFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9B32, TacticalClassPerf::GetFogFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9BC8, TacticalClassPerf::GetFogFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9D41, TacticalClassPerf::GetFogFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9E16, TacticalClassPerf::GetFogFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9EDA, TacticalClassPerf::GetFogFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4A9F75, TacticalClassPerf::GetFogFrame);
+	DEFINE_FUNCTION_JUMP(CALL, 0x4ACD0B, TacticalClassPerf::GetFogFrame);
+
+	// MMX_Brighten_565 (0x7DF280): the original spills the light byte to the stack
+	// and reads it back as a qword for each pixel. Keep the table arithmetic and
+	// skip sixteen-pixel stretches where the spotlight mask is all zero.
+	namespace Spotlight
+	{
+		__forceinline unsigned int BrightenChannel(unsigned int channel, unsigned int light)
+		{
+			const unsigned int value = ((channel * light) >> 8) + channel;
+			return (value < 255u ? value : 255u) >> 2;
+		}
+
+		void __cdecl Brighten565Fast(const BYTE* pSrc, WORD* pDst, int srcPitch, int dstPitch,
+			int width, int height, const DWORD* pTable)
+		{
+			const __m128i zero = _mm_setzero_si128();
+
+			do
+			{
+				const BYTE* pLight = pSrc;
+				WORD* pPixel = pDst;
+				int remaining = width;
+
+				do
+				{
+					if (remaining >= 16
+						&& _mm_movemask_epi8(_mm_cmpeq_epi8(
+							_mm_loadu_si128(reinterpret_cast<const __m128i*>(pLight)), zero)) == 0xFFFF)
+					{
+						pLight += 16;
+						pPixel += 16;
+						remaining -= 16;
+						continue;
+					}
+
+					if (const unsigned int light = *pLight)
+					{
+						const DWORD channels = pTable[*pPixel];
+						const unsigned int blue = BrightenChannel(channels & 0xFFu, light);
+						const unsigned int green = BrightenChannel((channels >> 8) & 0xFFu, light);
+						const unsigned int red = BrightenChannel((channels >> 16) & 0xFFu, light);
+						*pPixel = static_cast<WORD>((blue >> 1) | (green << 5) | ((red << 10) & 0xF800u));
+					}
+
+					++pLight;
+					++pPixel;
+					--remaining;
+				}
+				while (remaining > 0);
+
+				pSrc += srcPitch;
+				pDst = reinterpret_cast<WORD*>(reinterpret_cast<BYTE*>(pDst) + dstPitch);
+			}
+			while (--height);
+		}
+	}
+
+	DEFINE_FUNCTION_JUMP(LJMP, 0x7DF280, Spotlight::Brighten565Fast);
+
+	// IsometricTileTypeClass::Draw_Tile (0x547CF0), the lit depth-tested row loop
+	// (0x548D03-0x548E99): keep the retail per-pixel depth test, shade lookup,
+	// destination write and global state updates, but run the row loop in locals
+	// with next-row prefetching instead of reloading the globals every pixel.
+	namespace TileBlit
+	{
+		__forceinline void PrefetchRow(std::uintptr_t start, std::uint32_t pixels)
+		{
+			constexpr std::uintptr_t CacheLine = 64;
+			const std::uintptr_t end = start + pixels * 2;
+
+			for (std::uintptr_t line = start & ~(CacheLine - 1); line < end; line += CacheLine)
+				_mm_prefetch(reinterpret_cast<const char*>(line), _MM_HINT_T0);
+		}
+
+		template <typename T>
+		T& Global(std::uintptr_t address)
+		{
+			return *reinterpret_cast<T*>(address);
+		}
+
+		auto& Source = Global<std::uint8_t*>(0xAA10B8);
+		auto& DepthSource = Global<std::uint8_t*>(0xAA10BC);
+		auto& Palette = Global<std::uint16_t*>(0xAA10C0);
+		auto& Depth = Global<std::uint16_t*>(0xAA10C4);
+		auto& Intensity = Global<std::uint16_t*>(0xAA10C8);
+		auto& Dest = Global<std::uint16_t*>(0xAA10CC);
+		auto& Shades = Global<std::uint16_t*>(0xAA10D0);
+		auto& RowOffsets = Global<std::uint8_t*>(0xAA10D4);
+		auto& RowStarts = Global<std::uint8_t*>(0xAA10D8);
+		auto& RowLengths = Global<std::uint8_t*>(0xAA10DC);
+		auto& SourceBase = Global<std::uint8_t*>(0xAA10E0);
+		auto& DepthSourceBase = Global<std::uintptr_t>(0xAA10E4);
+		auto& DestRow = Global<std::uintptr_t>(0xAA10E8);
+		auto& DepthRow = Global<std::uintptr_t>(0xAA10EC);
+		auto& IntensityRow = Global<std::uintptr_t>(0xAA10F0);
+		auto& RowCount = Global<int>(0xAA10F8);
+		auto& DepthBase = Global<std::uint32_t>(0xAA1104);
+		auto& DepthPitch = Global<int>(0xAA1108);
+		auto& IntensityPitch = Global<int>(0xAA110C);
+		auto& DestPitch = Global<int>(0xAA1110);
+	}
+
+	DEFINE_HOOK(0x548D03, IsometricTileTypeClass_DrawTile_LitDepthRows_Fast, 0xA)
+	{
+		enum { Done = 0x54911E };
+
+		int rows = static_cast<int>(R->EBX());
+
+		if (rows <= 0)
+		{
+			R->EDI(0);
+			return Done;
+		}
+
+		std::uintptr_t destRow = reinterpret_cast<std::uintptr_t>(TileBlit::Dest);
+		std::uintptr_t depthRow = R->ECX();
+		std::uintptr_t intensityRow = R->EAX();
+		std::uintptr_t lengths = 0;
+		int row = 0;
+
+		do
+		{
+			const std::uint32_t offset = *reinterpret_cast<const std::uint16_t*>(TileBlit::RowOffsets);
+			const std::uint8_t* pSource = TileBlit::SourceBase + offset;
+			const std::uint8_t* pDepthSource = reinterpret_cast<const std::uint8_t*>(offset + TileBlit::DepthSourceBase);
+			const std::uint32_t start = static_cast<std::uint32_t>(*TileBlit::RowStarts) * 2;
+			TileBlit::DestRow = destRow;
+			TileBlit::DepthRow = depthRow;
+			TileBlit::IntensityRow = intensityRow;
+
+			std::uint16_t* pDest = reinterpret_cast<std::uint16_t*>(destRow + start);
+			std::uint16_t* pDepth = reinterpret_cast<std::uint16_t*>(depthRow + start);
+			const std::uint16_t* pIntensity = reinterpret_cast<const std::uint16_t*>(intensityRow + start);
+			const std::uint32_t count = *TileBlit::RowLengths;
+
+			if (count)
+			{
+				TileBlit::PrefetchRow(depthRow + TileBlit::DepthPitch * 2 + start, count);
+				TileBlit::PrefetchRow(intensityRow + TileBlit::IntensityPitch * 2 + start, count);
+				TileBlit::PrefetchRow(destRow + TileBlit::DestPitch + start, count);
+
+				const std::uint16_t* const pPalette = TileBlit::Palette;
+				const std::uint16_t* const pShades = TileBlit::Shades;
+				const std::uint32_t depthBase = TileBlit::DepthBase;
+				std::uint32_t lastIntensity = 0x10000;
+				std::uint32_t shade = 0;
+				bool drew = false;
+
+				for (std::uint32_t i = 0; i < count; ++i)
+				{
+					const std::uint16_t z = static_cast<std::uint16_t>(pDepthSource[i] + depthBase);
+
+					if (pDepth[i] >= z)
+					{
+						pDepth[i] = z;
+						const std::uint32_t level = pIntensity[i];
+
+						if (level != lastIntensity)
+						{
+							lastIntensity = level;
+							shade = pShades[level];
+						}
+
+						pDest[i] = pPalette[shade | pSource[i]];
+						drew = true;
+					}
+				}
+
+				if (drew)
+					rows = TileBlit::RowCount;
+
+				TileBlit::Source = const_cast<std::uint8_t*>(pSource) + count;
+				TileBlit::DepthSource = const_cast<std::uint8_t*>(pDepthSource) + count;
+			}
+			else
+			{
+				TileBlit::Source = const_cast<std::uint8_t*>(pSource);
+				TileBlit::DepthSource = const_cast<std::uint8_t*>(pDepthSource);
+			}
+
+			destRow = TileBlit::DestRow + TileBlit::DestPitch;
+			depthRow = TileBlit::DepthRow + TileBlit::DepthPitch * 2;
+			intensityRow = TileBlit::IntensityRow + TileBlit::IntensityPitch * 2;
+			TileBlit::RowOffsets += 0x78;
+			TileBlit::RowStarts += 0x3C;
+			TileBlit::RowLengths += 0x3C;
+			lengths = reinterpret_cast<std::uintptr_t>(TileBlit::RowLengths);
+			++row;
+		}
+		while (row < rows);
+
+		TileBlit::Dest = reinterpret_cast<std::uint16_t*>(destRow);
+		TileBlit::Depth = reinterpret_cast<std::uint16_t*>(depthRow);
+		TileBlit::Intensity = reinterpret_cast<std::uint16_t*>(intensityRow);
+
+		R->EAX(intensityRow);
+		R->ECX(depthRow);
+		R->EDX(0x3C);
+		R->EBX(rows);
+		R->ESI(destRow);
+		R->EDI(row);
+		R->EBP(lengths);
+		return Done;
 	}
 }
