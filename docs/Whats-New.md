@@ -2398,6 +2398,7 @@ PreserveCSFWhitespace=false      ; boolean
 - [Reload speed adjustment on promotion](New-or-Enhanced-Logics.md#reload-speed-adjustment-on-promotion) (by Nuke)
 - Allowed `(Pre)ProductionAnim` animations to use `Powered` & `PoweredLight/Effect/Special` keys (by Noble_Fish)
 - Allowed to cancel planning node settings when entering a transport (by Ollerus)
+- Multiple performance optimization on rendering and pathfinding into Phobos (by Ollerus and FrozenFog, based on knowledge of VERA20K and MiaoGua)
 
 #### Vanilla fixes:
 - Fixed sidebar not updating queued unit numbers when adding or removing units when the production is on hold (by CrimRecya)
