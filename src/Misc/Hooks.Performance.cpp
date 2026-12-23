@@ -265,10 +265,110 @@ namespace Performance
 			return -1;
 		}
 
+		// Reusable hot-path scratch table following the search-table pattern:
+		// only bit words that the previous search actually wrote are cleared on
+		// Reset, so untouched cache lines stay cold.
+		template <class T>
+		class SearchTable
+		{
+			std::uint64_t* Written = nullptr;
+			T* Values = nullptr;
+			std::size_t ValueCapacity = 0;
+			std::size_t WrittenCapacity = 0;
+			std::size_t CurrentLength = 0;
+			std::size_t DirtyBegin = static_cast<std::size_t>(-1);
+			std::size_t DirtyEnd = 0;
+
+		public:
+			~SearchTable()
+			{
+				if (Written)
+					std::free(Written);
+
+				if (Values)
+					std::free(Values);
+			}
+
+			bool Reset(std::size_t length)
+			{
+				const std::size_t words = (length + 63u) / 64u;
+
+				if (words > WrittenCapacity)
+				{
+					auto* written = static_cast<std::uint64_t*>(
+						std::realloc(Written, words * sizeof(std::uint64_t)));
+
+					if (!written)
+						return false;
+
+					Written = written;
+					std::memset(Written + WrittenCapacity, 0,
+						(words - WrittenCapacity) * sizeof(std::uint64_t));
+					WrittenCapacity = words;
+				}
+
+				if (length > ValueCapacity)
+				{
+					auto* values = static_cast<T*>(std::realloc(Values, length * sizeof(T)));
+
+					if (!values)
+						return false;
+
+					Values = values;
+					ValueCapacity = length;
+				}
+
+				const std::size_t clearEnd = DirtyEnd < WrittenCapacity ? DirtyEnd : WrittenCapacity;
+				const std::size_t clearBegin = DirtyBegin < clearEnd ? DirtyBegin : clearEnd;
+
+				for (std::size_t i = clearBegin; i < clearEnd; ++i)
+					Written[i] = 0;
+
+				DirtyBegin = static_cast<std::size_t>(-1);
+				DirtyEnd = 0;
+				CurrentLength = length;
+				return true;
+			}
+
+			bool Contains(std::size_t index) const
+			{
+				return index < CurrentLength && index < ValueCapacity
+					&& ((Written[index >> 6] >> (index & 63u)) & 1u) != 0;
+			}
+
+			const T* Find(std::size_t index) const
+			{
+				return Contains(index) ? &Values[index] : nullptr;
+			}
+
+			void Set(std::size_t index, const T& value)
+			{
+				if (index >= CurrentLength || index >= ValueCapacity)
+					return;
+
+				const std::size_t word = index >> 6;
+
+				if (word >= WrittenCapacity)
+					return;
+
+				Written[word] |= static_cast<std::uint64_t>(1) << (index & 63u);
+
+				if (word < DirtyBegin)
+					DirtyBegin = word;
+
+				if (word + 1 > DirtyEnd)
+					DirtyEnd = word + 1;
+
+				Values[index] = value;
+			}
+		};
+
 		class RadarDirtyDeduper
 		{
-			WORD* Stamps = nullptr;
-			WORD Generation = 1;
+			// Membership is a packed bit set whose previous search's written
+			// words are cleared lazily; switching radars allocates nothing.
+			SearchTable<std::uint8_t> Stamped;
+			bool Started = false;
 			int LastCount = 0;
 			uintptr_t LastRadar = 0;
 
@@ -297,24 +397,12 @@ namespace Performance
 					return -1;
 				}
 
-				if (!Stamps)
+				if (!Started || radar != LastRadar || count == 0 || count < LastCount)
 				{
-					Stamps = static_cast<WORD*>(std::calloc(512u * 512u, sizeof(WORD)));
-
-					if (!Stamps)
+					if (!Stamped.Reset(512u * 512u))
 						return -1;
-				}
 
-				if (radar != LastRadar || count == 0 || count < LastCount)
-				{
-					if (++Generation == 0)
-					{
-						for (unsigned i = 0; i < 512u * 512u; ++i)
-							Stamps[i] = 0;
-
-						Generation = 1;
-					}
-
+					Started = true;
 					LastRadar = radar;
 					LastCount = 0;
 				}
@@ -324,10 +412,10 @@ namespace Performance
 					const int prior = Index(vec[LastCount]);
 
 					if (prior >= 0)
-						Stamps[prior] = Generation;
+						Stamped.Set(static_cast<std::size_t>(prior), 1);
 				}
 
-				if (Stamps[idx] == Generation)
+				if (Stamped.Contains(static_cast<std::size_t>(idx)))
 					return 1;
 
 				if (count == cap)
@@ -337,7 +425,7 @@ namespace Performance
 				}
 
 				vec[count++] = packedCell;
-				Stamps[idx] = Generation;
+				Stamped.Set(static_cast<std::size_t>(idx), 1);
 				LastCount = count;
 				return 2;
 			}
@@ -869,21 +957,54 @@ namespace Performance
 		}
 	};
 
+	static constexpr int PathNodeLimit = 131072;
+
 	struct RegularPathNode
 	{
-		std::uint32_t CellSlot;
-		int parent;
-		int CellHeight;
-		int PathLength;
-		float MoveCost;
-		float score;
-		std::uint8_t StepFace;
+		static constexpr std::uint32_t ParentMask = (std::uint32_t(1) << 18) - 1u;
+
+		std::uint32_t CellSlot = 0;
+		std::uint32_t Link = 0;
+		int PathLength = 0;
+		float MoveCost = 0.0f;
+		float score = 0.0f;
+
+		static bool ValidLink(int parent, int height, unsigned face)
+		{
+			return parent >= -1 && parent < PathNodeLimit
+				&& height >= -512 && height <= 511 && face <= 8;
+		}
+
+		static std::uint32_t PackLink(int parent, int height, unsigned face)
+		{
+			return (parent < 0 ? 0u : static_cast<std::uint32_t>(parent + 1))
+				| (static_cast<std::uint32_t>(face) << 18)
+				| (static_cast<std::uint32_t>(height + 512) << 22);
+		}
+
+		int parent() const
+		{
+			const auto encoded = Link & ParentMask;
+			return encoded ? static_cast<int>(encoded) - 1 : -1;
+		}
+
+		int CellHeight() const
+		{
+			return static_cast<int>((Link >> 22) & 0x3FFu) - 512;
+		}
+
+		unsigned StepFace() const
+		{
+			return (Link >> 18) & 0xFu;
+		}
 	};
+
+	static_assert(sizeof(RegularPathNode) == 20);
 
 	class RegularMinHeap
 	{
 	public:
-		static constexpr int MaxNodes = 131072;
+		static constexpr int MaxNodes = PathNodeLimit;
 		struct Item
 		{
 			float score;
@@ -969,10 +1090,7 @@ namespace Performance
 	{
 		RegularPathNode* Nodes = nullptr;
 		int ActiveNodes = 0;
-		std::uint32_t* BlockedStamp = nullptr;
-		std::int16_t* BlockedHeight = nullptr;
-		int BlockedCapacity = 0;
-		std::uint32_t Stamp = 0;
+		SearchTable<std::int16_t> FlatBlocked;
 
 	public:
 		RegularMinHeap MinHeap;
@@ -980,53 +1098,41 @@ namespace Performance
 		bool Reset(int gridCells)
 		{
 			if (gridCells < 0) return false;
+
 			if (!Nodes)
 			{
 				Nodes = static_cast<RegularPathNode*>(std::malloc(RegularMinHeap::MaxNodes * sizeof(RegularPathNode)));
-				if (!Nodes) return false;
+
+				if (!Nodes)
+					return false;
 			}
 
 			MinHeap.Clear();
 
-			if (gridCells > BlockedCapacity)
-			{
-				auto* newStamp = static_cast<std::uint32_t*>(std::realloc(BlockedStamp, static_cast<std::size_t>(gridCells) * sizeof(std::uint32_t)));
-				if (!newStamp) return false;
-				BlockedStamp = newStamp;
-
-				auto* newHeight = static_cast<std::int16_t*>(std::realloc(BlockedHeight, static_cast<std::size_t>(gridCells) * sizeof(std::int16_t)));
-				if (!newHeight) return false;
-				BlockedHeight = newHeight;
-
-				std::memset(BlockedStamp + BlockedCapacity, 0, static_cast<std::size_t>(gridCells - BlockedCapacity) * sizeof(std::uint32_t));
-				std::memset(BlockedHeight + BlockedCapacity, 0, static_cast<std::size_t>(gridCells - BlockedCapacity) * sizeof(std::int16_t));
-				BlockedCapacity = gridCells;
-			}
+			if (!FlatBlocked.Reset(static_cast<std::size_t>(gridCells)))
+				return false;
 
 			ActiveNodes = 0;
-
-			if (++Stamp == 0)
-			{
-				for (int i = 0; i < BlockedCapacity; ++i)
-					BlockedStamp[i] = 0;
-
-				Stamp = 1;
-			}
-
 			return true;
-		}
-
-		int AllocNode(const RegularPathNode& node = {})
-		{
-			if (ActiveNodes >= RegularMinHeap::MaxNodes) return -1;
-			Nodes[ActiveNodes] = node;
-			return ActiveNodes++;
 		}
 
 		int AllocNode(std::uint32_t CellSlot, int parent, int CellHeight, int PathLength,
 					  float MoveCost, float score, std::uint8_t StepFace)
 		{
-			return AllocNode({CellSlot, parent, CellHeight, PathLength, MoveCost, score, StepFace});
+			if (ActiveNodes >= RegularMinHeap::MaxNodes
+				|| !RegularPathNode::ValidLink(parent, CellHeight, StepFace))
+			{
+				return -1;
+			}
+
+			RegularPathNode node;
+			node.CellSlot = CellSlot;
+			node.Link = RegularPathNode::PackLink(parent, CellHeight, StepFace);
+			node.PathLength = PathLength;
+			node.MoveCost = MoveCost;
+			node.score = score;
+			Nodes[ActiveNodes] = node;
+			return ActiveNodes++;
 		}
 
 		RegularPathNode& Node(int idx)
@@ -1044,14 +1150,19 @@ namespace Performance
 
 		bool IsFlatBlocked(int idx, int height) const
 		{
-			return idx >= 0 && idx < BlockedCapacity && BlockedStamp[idx] == Stamp && BlockedHeight[idx] == height;
+			if (idx < 0 || height < INT16_MIN || height > INT16_MAX)
+				return false;
+
+			const auto* stored = FlatBlocked.Find(static_cast<std::size_t>(idx));
+			return stored && *stored == static_cast<std::int16_t>(height);
 		}
 
 		void MarkFlatBlocked(int idx, int height)
 		{
-			if (idx < 0 || idx >= BlockedCapacity || height < INT16_MIN || height > INT16_MAX) return;
-			BlockedStamp[idx] = Stamp;
-			BlockedHeight[idx] = static_cast<std::int16_t>(height);
+			if (idx < 0 || height < INT16_MIN || height > INT16_MAX)
+				return;
+
+			FlatBlocked.Set(static_cast<std::size_t>(idx), static_cast<std::int16_t>(height));
 		}
 	};
 
@@ -1196,7 +1307,7 @@ namespace Performance
 		while (workingIndex >= 0 && tries < maxLoops)
 		{
 			auto const& working = RegularScratch.Node(workingIndex);
-			if (working.CellSlot == reinterpret_cast<Address>(toSlot) && working.CellHeight == destHeight) break;
+			if (working.CellSlot == reinterpret_cast<Address>(toSlot) && working.CellHeight() == destHeight) break;
 			auto const* workingFrom = reinterpret_cast<const Address*>(working.CellSlot);
 			Address const curCell = workingFrom[0];
 			if (!curCell) return noPath();
@@ -1277,7 +1388,7 @@ namespace Performance
 							   facingCosts[face];
 				}
 				int newHeight = nheight;
-				if ((nflags & 0x100u) && ((fromUnderBridge && working.CellHeight == fromHeight + 4) || (!fromUnderBridge && AbsValue((nheight - working.CellHeight) + 3) <= 1))) newHeight += 4;
+				if ((nflags & 0x100u) && ((fromUnderBridge && working.CellHeight() == fromHeight + 4) || (!fromUnderBridge && AbsValue((nheight - working.CellHeight()) + 3) <= 1))) newHeight += 4;
 
 				float const newMoveCost = working.MoveCost + stepCost;
 				int const dx = nw.x - toCoords.x, dy = nw.y - toCoords.y;
@@ -1309,7 +1420,7 @@ namespace Performance
 			workingIndex = RegularScratch.Heap().ReplaceOrPop(tempIndex, tempScore);
 			if (workingIndex >= 0)
 			{
-				curHeight = RegularScratch.Node(workingIndex).CellHeight;
+				curHeight = RegularScratch.Node(workingIndex).CellHeight();
 				Write<int>(astar, curHeight, 0x30);
 			}
 			++tries;
@@ -1336,11 +1447,11 @@ namespace Performance
 		for (int i = plen - 2; i >= 0; --i)
 		{
 			auto const& cn = RegularScratch.Node(curIndex);
-			int const parentIndex = cn.parent;
+			int const parentIndex = cn.parent();
 			if (parentIndex >= 0)
 			{
-				if (i < 2000) cellHeights[i] = static_cast<std::uint32_t>(RegularScratch.Node(parentIndex).CellHeight);
-				moves[i] = static_cast<int>(cn.StepFace);
+				if (i < 2000) cellHeights[i] = static_cast<std::uint32_t>(RegularScratch.Node(parentIndex).CellHeight());
+				moves[i] = static_cast<int>(cn.StepFace());
 			}
 			curIndex = parentIndex;
 			if (curIndex < 0) break;
@@ -1360,17 +1471,83 @@ namespace Performance
 		std::uint32_t NodeIndex;
 	};
 
-	class HierMinHeap
+	// Four-ary open list with a stable (score bits, push sequence) key.
+	// Equal scores leave in insertion order, matching the deterministic
+	// tie-break used by the corridor search reference.
+	class QuadHeap
 	{
-		HierHeapItem* Items = nullptr;
-		unsigned ItemCount = 0;
+		struct Entry
+		{
+			std::uint64_t Key;
+			HierHeapItem Item;
+		};
+
+		Entry* Entries = nullptr;
+		std::uint32_t Pushes = 0;
+		int ItemCount = 0;
+
+		static bool ScoreKey(float score, std::uint32_t push, std::uint64_t& key)
+		{
+			if (!std::isfinite(score) || score < 0.0f)
+				return false;
+
+			if (score == 0.0f)
+				score = 0.0f;
+
+			std::uint32_t bits;
+			std::memcpy(&bits, &score, sizeof(bits));
+			key = (static_cast<std::uint64_t>(bits) << 32) | push;
+			return true;
+		}
+
+		void SiftDown(std::uint64_t key, const HierHeapItem& item)
+		{
+			int hole = 0;
+
+			for (;;)
+			{
+				const int first = hole * 4 + 1;
+
+				if (first >= ItemCount)
+					break;
+
+				int child = first;
+				std::uint64_t childKey = Entries[first].Key;
+				const int limit = first + 4 < ItemCount ? first + 4 : ItemCount;
+
+				for (int at = first + 1; at < limit; ++at)
+				{
+					if (Entries[at].Key < childKey)
+					{
+						child = at;
+						childKey = Entries[at].Key;
+					}
+				}
+
+				if (key < childKey)
+					break;
+
+				Entries[hole] = Entries[child];
+				hole = child;
+			}
+
+			Entries[hole].Key = key;
+			Entries[hole].Item = item;
+		}
 
 	public:
 		static constexpr int MaxNodes = 131072;
 
+		~QuadHeap()
+		{
+			if (Entries)
+				std::free(Entries);
+		}
+
 		void Clear()
 		{
 			ItemCount = 0;
+			Pushes = 0;
 		}
 		bool Empty() const
 		{
@@ -1379,31 +1556,39 @@ namespace Performance
 
 		void Push(float score, std::uint32_t idx)
 		{
-			if (ItemCount >= MaxNodes)
+			if (ItemCount >= MaxNodes || Pushes == 0xFFFFFFFFu)
 				return;
 
-			if (!Items)
+			if (!Entries)
 			{
-				Items = static_cast<HierHeapItem*>(std::malloc(static_cast<size_t>(MaxNodes) * sizeof(HierHeapItem)));
+				Entries = static_cast<Entry*>(std::malloc(static_cast<size_t>(MaxNodes) * sizeof(Entry)));
 
-				if (!Items)
+				if (!Entries)
 					return;
 			}
 
-			unsigned pos = ItemCount++;
+			std::uint64_t key;
 
-			while (pos)
+			if (!ScoreKey(score, Pushes, key))
+				return;
+
+			++Pushes;
+			int hole = ItemCount++;
+			const HierHeapItem item{ score, idx };
+
+			while (hole > 0)
 			{
-				const unsigned parent = (pos - 1) / 2;
+				const int parent = (hole - 1) / 4;
 
-				if (!(score < Items[parent].score))
+				if (Entries[parent].Key < key)
 					break;
 
-				Items[pos] = Items[parent];
-				pos = parent;
+				Entries[hole] = Entries[parent];
+				hole = parent;
 			}
 
-			Items[pos] = {score, idx};
+			Entries[hole].Key = key;
+			Entries[hole].Item = item;
 		}
 
 		HierHeapItem Pop()
@@ -1411,28 +1596,17 @@ namespace Performance
 			if (Empty())
 				return {};
 
-			const auto top = Items[0];
-			const auto tail = Items[--ItemCount];
-			unsigned pos = 0;
+			const HierHeapItem top = Entries[0].Item;
+			const auto last = Entries[--ItemCount];
 
-			while (pos * 2 + 1 < ItemCount)
-			{
-				unsigned child = pos * 2 + 1;
+			if (ItemCount > 0)
+				SiftDown(last.Key, last.Item);
 
-				if (child + 1 < ItemCount && Items[child + 1].score < Items[child].score)
-					++child;
-
-				if (!(Items[child].score < tail.score))
-					break;
-
-				Items[pos] = Items[child];
-				pos = child;
-			}
-
-			Items[pos] = tail;
 			return top;
 		}
 	};
+
+	using HierMinHeap = QuadHeap;
 
 	class HierPathCache
 	{
@@ -4391,15 +4565,20 @@ namespace Performance
 		int Width = 0;
 		int Height = 0;
 		unsigned char* Pixels = nullptr;
-		int PixelsCapacity = 0;
 	};
 
 	// Cache rendered bullet voxel sprites keyed by voxel/motion/frame/camera state.
 	class BulletVoxelCache
 	{
 		static constexpr unsigned Slots = 2048;
+		// Keep cached images in one four-megabyte pool and advance the image
+		// generation when another record would overflow it, replacing one heap
+		// allocation per cached key with a monotonic bump.
+		static constexpr std::size_t PoolBytes = 4000000;
 
 		BulletVoxelSlot* SlotsData = nullptr;
+		unsigned char* Pool = nullptr;
+		std::size_t PoolUsed = 0;
 		std::uint64_t EpochCounter = 1;
 		std::uint64_t ExternalEpoch = 0;
 
@@ -4458,19 +4637,32 @@ namespace Performance
 			return SlotsData != nullptr;
 		}
 
+		bool EnsurePool()
+		{
+			if (Pool)
+				return true;
+
+			Pool = static_cast<unsigned char*>(std::malloc(PoolBytes));
+			return Pool != nullptr;
+		}
+
+		void ResetPool()
+		{
+			if (SlotsData)
+				std::memset(SlotsData, 0, Slots * sizeof(BulletVoxelSlot));
+
+			PoolUsed = 0;
+			++EpochCounter;
+		}
+
 	public:
 		~BulletVoxelCache()
 		{
-			if (!SlotsData)
-				return;
+			if (Pool)
+				std::free(Pool);
 
-			for (unsigned i = 0; i < Slots; ++i)
-			{
-				if (SlotsData[i].Pixels)
-					std::free(SlotsData[i].Pixels);
-			}
-
-			std::free(SlotsData);
+			if (SlotsData)
+				std::free(SlotsData);
 		}
 
 		void SyncEpoch(std::uint64_t externalEpoch)
@@ -4501,22 +4693,21 @@ namespace Performance
 				return false;
 			}
 
-			if (!EnsureSlots())
+			if (!EnsureSlots() || !EnsurePool())
 				return false;
 
-			BulletVoxelSlot& slot = SlotsData[Index(key)];
+			const unsigned slotIndex = Index(key);
 			const int needed = bw * bh;
 
-			if (slot.PixelsCapacity < needed)
-			{
-				unsigned char* pixels = static_cast<unsigned char*>(std::realloc(slot.Pixels, static_cast<size_t>(needed)));
+			if (static_cast<std::size_t>(needed) > PoolBytes)
+				return false;
 
-				if (!pixels)
-					return false;
+			if (PoolUsed + static_cast<std::size_t>(needed) > PoolBytes)
+				ResetPool();
 
-				slot.Pixels = pixels;
-				slot.PixelsCapacity = needed;
-			}
+			BulletVoxelSlot& slot = SlotsData[slotIndex];
+			slot.Pixels = Pool + PoolUsed;
+			PoolUsed += static_cast<std::size_t>(needed);
 
 			for (int y = 0; y < bh; ++y)
 			{
@@ -6023,18 +6214,16 @@ namespace Performance
 		Address CachedMid = 0;
 		Address CachedLast = 0;
 		bool Valid = false;
+		std::uint64_t Generation = 0;
 		GroundFrameEntry* Scratch = nullptr;
 		int ScratchCapacity = 0;
-		std::uint64_t* TileMask = nullptr;
+		std::uint32_t TileRows[32][32]{};
 
 	public:
 		~GroundFrameCache()
 		{
 			if (Scratch)
 				std::free(Scratch);
-
-			if (TileMask)
-				std::free(TileMask);
 		}
 
 		bool Matches(int frame, int count, Address vec, Address first, Address mid, Address last) const
@@ -6046,6 +6235,11 @@ namespace Performance
 		void Invalidate()
 		{
 			Valid = false;
+		}
+
+		std::uint64_t PublishedGeneration() const
+		{
+			return Generation;
 		}
 
 		const GroundFrameEntry* EntryAt(int index) const
@@ -6088,15 +6282,7 @@ namespace Performance
 					Scratch[i] = entry;
 			}
 
-			if (!TileMask)
-			{
-				TileMask = static_cast<std::uint64_t*>(std::calloc(32u * 16u, sizeof(std::uint64_t)));
-
-				if (!TileMask)
-					return false;
-			}
-
-			std::memset(TileMask, 0, 32u * 16u * sizeof(std::uint64_t));
+			std::memset(TileRows, 0, sizeof(TileRows));
 
 			for (int i = 0; i < count; ++i)
 			{
@@ -6108,8 +6294,7 @@ namespace Performance
 				int ty = entry.Y >> 11;
 				tx = tx < 0 ? 0 : (tx > 31 ? 31 : tx);
 				ty = ty < 0 ? 0 : (ty > 31 ? 31 : ty);
-				const int bit = (ty << 5) | tx;
-				TileMask[entry.Owner * 16u + (bit >> 6)] |= (std::uint64_t(1) << (bit & 63));
+				TileRows[entry.Owner][ty] |= std::uint32_t(1) << tx;
 			}
 
 			CachedFrame = frame;
@@ -6118,13 +6303,14 @@ namespace Performance
 			CachedFirst = first;
 			CachedMid = mid;
 			CachedLast = last;
+			++Generation;
 			Valid = true;
 			return true;
 		}
 
 		bool HasAnyInCellBox(std::uint32_t ownerMask, int cx, int cy, int padRadius) const
 		{
-			if (!Valid || !ownerMask || padRadius < 0 || !TileMask)
+			if (!Valid || !ownerMask || padRadius < 0)
 				return false;
 
 			int tx0 = (cx - padRadius) >> 3;
@@ -6137,16 +6323,17 @@ namespace Performance
 			ty0 = ty0 < 0 ? 0 : (ty0 > 31 ? 31 : ty0);
 			ty1 = ty1 < 0 ? 0 : (ty1 > 31 ? 31 : ty1);
 
-			const std::uint64_t rowMask = ((std::uint64_t(1) << (tx1 - tx0 + 1)) - 1) << tx0;
+			const std::uint32_t rowMask = static_cast<std::uint32_t>(
+				((std::uint64_t(1) << (tx1 - tx0 + 1)) - 1) << tx0);
 
 			for (; ownerMask; ownerMask &= ownerMask - 1)
 			{
 				const int owner = FastCtz32(ownerMask);
-				const auto* tiles = TileMask + owner * 16;
+				const auto* rows = TileRows[owner];
 
 				for (int ty = ty0; ty <= ty1; ++ty)
 				{
-					if (tiles[ty >> 1] & (rowMask << ((ty & 1) * 32)))
+					if (rows[ty] & rowMask)
 						return true;
 				}
 			}
@@ -6207,6 +6394,7 @@ namespace Performance
 	{
 		GroundTileKey Key{};
 		int Frame = -1000;
+		std::uint64_t Snapshot = 0;
 		std::uint8_t Count = 0;
 		Address Targets[4]{};
 		int Indices[4]{};
@@ -6305,18 +6493,18 @@ namespace Performance
 				std::free(Slots);
 		}
 
-		const GroundTileSlot* Find(const GroundTileKey& key, int frame, int maxAge = 2) const
+		const GroundTileSlot* Find(const GroundTileKey& key, int frame, std::uint64_t snapshot, int maxAge = 2) const
 		{
 			if (!Slots)
 				return nullptr;
 
 			const GroundTileSlot& slot = Slots[Index(key)];
-			return slot.Count > 0 && frame >= slot.Frame
+			return slot.Count > 0 && slot.Snapshot == snapshot && frame >= slot.Frame
 				&& static_cast<std::int64_t>(frame) - slot.Frame <= maxAge
 				&& KeyEqual(slot.Key, key) ? &slot : nullptr;
 		}
 
-		void Store(const GroundTileKey& key, int frame, const GroundTileTop& top)
+		void Store(const GroundTileKey& key, int frame, std::uint64_t snapshot, const GroundTileTop& top)
 		{
 			if (!top.Count || !EnsureSlots())
 				return;
@@ -6324,6 +6512,7 @@ namespace Performance
 			GroundTileSlot& slot = Slots[Index(key)];
 			slot.Key = key;
 			slot.Frame = frame;
+			slot.Snapshot = snapshot;
 			slot.Count = top.Count;
 
 			for (unsigned i = 0; i < 4; ++i)
@@ -6585,6 +6774,7 @@ namespace Performance
 			&& !Read<unsigned char>(scan.AttackerTclass, 0x6B0) && (spiral || scan.BestObject == 0);
 		GroundTileKey tileKey{};
 		GroundTileTop tileTop{};
+		const std::uint64_t snapshot = GroundCache.PublishedGeneration();
 
 		if (useTile)
 		{
@@ -6604,7 +6794,7 @@ namespace Performance
 			tileKey.EnemyOnly = scan.EnemyOnly;
 			tileKey.Spiral = spiral;
 
-			const GroundTileSlot* hit = scan.BestObject ? nullptr : GroundTiles.Find(tileKey, frame);
+			const GroundTileSlot* hit = scan.BestObject ? nullptr : GroundTiles.Find(tileKey, frame, snapshot);
 
 			if (hit)
 			{
@@ -6693,7 +6883,7 @@ namespace Performance
 		}
 
 		if (useTile && tileTop.Count)
-			GroundTiles.Store(tileKey, frame, tileTop);
+			GroundTiles.Store(tileKey, frame, snapshot, tileTop);
 
 		return spiral ? scan.Finish() : scan.Resume(r, count);
 	}
