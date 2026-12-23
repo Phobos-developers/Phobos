@@ -3928,3 +3928,53 @@ DEFINE_HOOK(0x706085, TechnoClass_DrawShape_Disguise_Palette, 0x7)
 
 	return Others;
 }
+
+DEFINE_HOOK(0x6FA4C6, TechnoClass_AI_ResetTarget_Spawns, 0x5)
+{
+	GET(TechnoClass*, pThis, ESI);
+
+	if (const auto pManager = pThis->SpawnManager)
+		pManager->ResetTarget();
+
+	return 0;
+}
+
+static void AdjustThreatRegionsSafe(int* regions, int regionCount, int region, int absThreat, bool neg)
+{
+	static constexpr int offsets[9] = { -131, -130, -129, -1, 0, 1, 129, 130, 131 };
+	static constexpr int shifts[9] = { 2, 1, 2, 1, 0, 1, 2, 1, 2 };
+
+	if (!regions || regionCount <= 0)
+		return;
+
+	for (int i = 0; i < 9; ++i)
+	{
+		const std::int64_t index = static_cast<std::int64_t>(region) + offsets[i];
+
+		if (index < 0 || index >= regionCount)
+			continue;
+
+		const int delta = absThreat >> shifts[i];
+		int value = regions[index] + (neg ? -delta : delta);
+
+		if (value < 0)
+			value = 0;
+
+		regions[index] = value;
+	}
+}
+
+DEFINE_HOOK(0x4FA307, HouseClass_AdjustThreats_ThreatBoundsFix, 0x6)
+{
+	GET(HouseClass*, pThis, EBP);
+
+	if (!pThis)
+		return 0;
+
+	GET(const int, region, EBX);
+	GET(const int, absThreat, ESI);
+	GET(const int, neg, EDI);
+
+	AdjustThreatRegionsSafe(reinterpret_cast<int*>(pThis->ThreatPosedEstimates), 130 * 130, region, absThreat, neg != 0);
+	return 0x4FA343;
+}

@@ -2567,6 +2567,7 @@ PreserveCSFWhitespace=false      ; boolean
 
 ##### Vanilla fixes:
 - Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation (by NetsuNegi)
+- Fixed the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead) (by NetsuNegi)
 
 ##### Phobos fixes:
 - Fixed mission music not remembered on load from retry dialog (by Trsdy)
@@ -3029,6 +3030,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed the bug that hover vehicle will sink if destroyed on bridge (by NetsuNegi)
 - Fixed the fact that when the selected unit is in a rearmed state, it can unconditionally use attack mouse on the target (by FlyStar)
 - Fixed pathfinding crashes (EIP 0x42A525, 0x42C507, 0x42C554) that happened on bigger maps due to too small pathfinding node buffer (by CrimRecya)
+- Fixed an out of bound crash during the update of threat values (by MiaoGua)
 
 #### Phobos fixes:
 - Fixed a few errors of calling for superweapon launch by `LaunchSW` or building infiltration (by Trsdy)

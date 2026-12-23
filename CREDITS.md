@@ -603,6 +603,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix the bug where passengers created by `InitialPayload` fail to participate in the transport squad reachability check
   - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
   - Fix the bug that techno cannot use correct palette when disguise as terrain or overlay
+  - Fix the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead)
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons
@@ -1055,3 +1056,4 @@ This page lists all the individual contributions to the project by their author.
   - Raise the 16 nodes limit for planning node mode and the 128 total unit limit for a planning order to 256
 - **GreyVacuum** - Fix the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced because its position was calculated in screen coordinates instead of the dialog's client coordinates
 - **TTopoo** - Fix zero damage to elevated deployed infantry when using Ares
+- **MiaoGua** - Fix an out of bound crash during the update of threat values
