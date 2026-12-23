@@ -6249,9 +6249,9 @@ namespace Performance
 
 			if (matches(0x11C) || matches(0x12C) || matches(0x130) || matches(0x1CC) || matches(0x1D0)
 				|| matches(0x1D4) || matches(0x218) || matches(0x21C) || matches(0x278) || matches(0x2A8)
-				|| matches(0x2AC) || matches(0x2B0) || matches(0x2B4) || matches(0x2B8) || matches(0x2C8)
-				|| matches(0x2CC) || matches(0x2D4) || matches(0x2E0) || matches(0x2E4) || matches(0x324)
-				|| matches(0x428) || matches(0x434) || matches(0x500))
+				|| matches(0x2AC) || matches(0x2B0) || matches(0x2B4) || matches(0x2B8) || matches(0x2C0)
+				|| matches(0x2C8) || matches(0x2CC) || matches(0x2D4) || matches(0x2DC) || matches(0x2E0)
+				|| matches(0x2E4) || matches(0x324) || matches(0x428) || matches(0x434) || matches(0x500))
 			{
 				return true;
 			}
