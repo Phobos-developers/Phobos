@@ -405,6 +405,7 @@ This page lists all the individual contributions to the project by their author.
   - Misc code refactor & maintenance, CN doc fixes, bugfixes
   - Show game time
   - Fix mission music not remembered on load from retry dialog
+  - Skip drawing tooltips with empty or whitespace-only text
 - **FlyStar**:
   - Campaign load screen PCX support
   - New condition for automatic self-destruction logic when TechnoTypes exist/don't exist
