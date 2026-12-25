@@ -301,7 +301,7 @@ The CnCNet 5 spawner uses the main loop exception handler for fixes. If you get 
 
 ### Visual styles
 
-- gamemd.exe ships without an application manifest, so its windows bind the old Common Controls v5 and render in the Windows 9x style. Phobos now activates its embedded Common Controls v6 manifest for the lifetime of the process, so windows created by the game and Phobos - dialogs, message boxes and the crash dialog - render with modern visual styles.
+- `gamemd.exe` ships without an application manifest, so its windows bind Common Controls v5. Phobos activates its embedded Common Controls v6 manifest locally around the crash dialog so it renders with modern visual styles, without changing the process-wide activation context (which would otherwise break pressed visual feedback on vanilla owner-drawn menu buttons).
 
 ## Player colors
 

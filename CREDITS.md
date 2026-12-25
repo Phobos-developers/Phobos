@@ -405,6 +405,7 @@ This page lists all the individual contributions to the project by their author.
   - Misc code refactor & maintenance, CN doc fixes, bugfixes
   - Show game time
   - Fix mission music not remembered on load from retry dialog
+  - Fix missing pressed visual feedback on owner-drawn menu and dialog buttons
   - Fix incorrect lighting after loading a saved game
   - Skip drawing tooltips with empty or whitespace-only text
 - **FlyStar**:
