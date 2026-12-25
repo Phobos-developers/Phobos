@@ -2101,6 +2101,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed the issue where the AI-triggered reachability check incorrectly rejects reachable transport teams that are summarized as having `MovementZone` of `Amphibious`, `AmphibiousCrusher`, `AmphibiousDestroyer`, or `Fly` (by Noble_Fish)
 - Fixed the issue where AI triggers also perform reachability checks on teams that only execute guard, wait, or auxiliary script actions (by Noble_Fish)
 - Fixed incorrect lighting after loading a saved game (by Trsdy)
+- Tooltips with empty or whitespace-only text are no longer drawn (by Trsdy)
 
 #### Phobos fixes:
 - Fixed a game crash when parsing string list with null entry (by Ollerus)
