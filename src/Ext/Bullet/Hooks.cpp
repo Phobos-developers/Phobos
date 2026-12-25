@@ -710,51 +710,29 @@ DEFINE_HOOK(0x467B8E, BulletClass_AI_Ranged, 0x6)
 	return 0;
 }
 
-// Cache the bullet COM class factory instead of probing it for every shot;
-// falls back to the original construction path if probing fails.
-DEFINE_HOOK(0x46B050, BulletClass_CreateFast, 0x6)
+namespace
 {
-	if (!R->ESP())
-		return 0;
-
-	static IClassFactory* Factory = nullptr;
-	static bool Probed = false;
-
-	if (!Probed)
+	struct BulletClassCreateHelper : BulletClass
 	{
-		Probed = true;
-		const HMODULE Ole32 = GetModuleHandleW(L"ole32.dll");
-
-		if (!Ole32)
-			return 0;
-
-		const auto coGetClassObject = reinterpret_cast<decltype(&CoGetClassObject)>(
-			GetProcAddress(Ole32, "CoGetClassObject"));
-
-		if (!coGetClassObject)
-			return 0;
-
-		const HRESULT hr = coGetClassObject(*reinterpret_cast<const CLSID*>(0x007E96E0), 7u,
-			nullptr, IID_IClassFactory, reinterpret_cast<void**>(&Factory));
-
-		if (FAILED(hr))
-			Factory = nullptr;
-	}
-
-	if (!Factory)
-		return 0;
-
-	void* unk = nullptr;
-	const HRESULT hr = Factory->CreateInstance(nullptr,
-		*reinterpret_cast<const IID*>(0x007F7C90), &unk);
-
-	if (FAILED(hr) || !unk)
-		return 0;
-
-	using ConstructFn = void(__thiscall*)(void*, DWORD, DWORD, DWORD, int, DWORD, int, int);
-	reinterpret_cast<ConstructFn>(0x004664C0)(unk, R->ECX(), R->EDX(),
-		R->Stack<DWORD>(0x04), R->Stack<int>(0x08),
-		R->Stack<DWORD>(0x0C), R->Stack<int>(0x10), R->Stack<int>(0x14));
-	R->EAX(reinterpret_cast<DWORD>(unk));
-	return 0x0046B0B1u;
+		BulletClassCreateHelper() noexcept
+			: BulletClass()
+		{ }
+	};
 }
+
+// Call BulletClass's constructor directly instead of going through COM for
+// every projectile creation; replace all inlined CoCreateInstance call sites.
+static HRESULT __stdcall CoCreateBullet(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID FAR* ppv)
+{
+	BulletClass* ptr = GameCreate<BulletClassCreateHelper>();
+	ptr->AddRef();
+	*ppv = ptr;
+	return S_OK;
+}
+
+DEFINE_FUNCTION_JUMP(CALL6, 0x469F4B, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46A123, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46A564, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46A9E2, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46B072, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46B3D8, CoCreateBullet);

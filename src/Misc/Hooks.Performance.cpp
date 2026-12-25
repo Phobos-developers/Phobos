@@ -6340,7 +6340,9 @@ namespace Performance
 			return 0;
 
 		const unsigned rtti = R->EBX();
-		const bool specialized = rtti == 8 || rtti == 20 || rtti == 22 || rtti == 24 || rtti == 29 || rtti == 41;
+		// Bullet is handled by the generic path: TechnoClass::Target (0x2B4) can
+		// point to an interceptable bullet, and the generic pass notifies TechnoClass::Array.
+		const bool specialized = rtti == 20 || rtti == 22 || rtti == 24 || rtti == 29 || rtti == 41;
 		static bool Busy = false;
 
 		if (Busy)
@@ -6409,43 +6411,33 @@ namespace Performance
 			detach(0x008B40E8, 0, 0);
 		};
 
-		if (rtti == 8)
+		if (rtti == 24)
 		{
-			detach(0x00A8E9A8, 0x17C, 0xCC);
-			detach(0x00A8ED40, 0xB0, 0x10C);
-			detach(0x00A80208, 0, 0);
-		}
-		else
-		{
-			if (rtti == 24)
+			const Address source = Read<Address>(target, 0xE0);
+
+			if (source)
 			{
-				const Address source = Read<Address>(target, 0xE0);
-
-				if (source)
-				{
-					Method<DetachFn>(source, 0x28)(source, target, all);
-				}
-				else
-				{
-					detachMatching(0x00A8EC78, [&](Address obj)
-					{
-						for (unsigned slot = 0; slot < 8; ++slot)
-						{
-							if (Read<Address>(obj, 0x304u + slot * 4u) == target)
-								return true;
-						}
-
-						return false;
-					});
-				}
+				Method<DetachFn>(source, 0x28)(source, target, all);
 			}
+			else
+			{
+				detachMatching(0x00A8EC78, [&](Address obj)
+				{
+					for (unsigned slot = 0; slot < 8; ++slot)
+					{
+						if (Read<Address>(obj, 0x304u + slot * 4u) == target)
+							return true;
+					}
 
-			if (rtti == 22 || rtti == 41)
-				detach(0x00A80208, 0, 0);
-
-			detachAnimAttached();
+					return false;
+				});
+			}
 		}
 
+		if (rtti == 22 || rtti == 41)
+			detach(0x00A80208, 0, 0);
+
+		detachAnimAttached();
 		detachCommon();
 		return 0x00725961u;
 	}
