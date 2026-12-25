@@ -405,6 +405,7 @@ This page lists all the individual contributions to the project by their author.
   - Misc code refactor & maintenance, CN doc fixes, bugfixes
   - Show game time
   - Fix mission music not remembered on load from retry dialog
+  - Fix incorrect lighting after loading a saved game
   - Skip drawing tooltips with empty or whitespace-only text
 - **FlyStar**:
   - Campaign load screen PCX support
@@ -463,7 +464,6 @@ This page lists all the individual contributions to the project by their author.
   - Ares' Chrono Prisons / Abductors Expansion
   - Fix an issue where vehicles affected by warheads with `IsLocomotor=yes` would have their effects interrupted when deactivated or reactivated
   - Fix an issue where Engineers and Spies might not be able to enter target buildings properly when executing vanilla's attack script
-  - Fix incorrect lighting after loading a saved game
   - AI script action to `10105 Reapir Building at Waypoint`
 - **NetsuNegi**:
   - Forbidding parallel AI queues by type
