@@ -62,7 +62,7 @@ void NextIdleHarvesterCommandClass::Execute(WWKey eInput) const
 		MapClass::UnselectAll();
 		pObjectToSelect->Select();
 		MapClass::Instance.CenterMap();
-		MapClass::Instance.MarkNeedsRedraw(1);
+		MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::Tactical);
 	}
 	else
 	{

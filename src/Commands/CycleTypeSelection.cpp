@@ -150,7 +150,7 @@ namespace CycleTypeSelection
 		if (pTarget->Select())
 		{
 			ObjectIndex = targetIndex;
-			MapClass::Instance.MarkNeedsRedraw(1);
+			MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::Tactical);
 			Unsorted::NavCycleMode = NavCycleMode_CycleTypeSelection;
 		}
 	}
@@ -356,7 +356,7 @@ void CycleTypeSelectionCommandClass::Execute(WWKey eInput) const
 
 	Unsorted::MoveFeedback = prev;
 
-	MapClass::Instance.MarkNeedsRedraw(1);
+	MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::Tactical);
 	Unsorted::NavCycleMode = CycleTypeSelection::NavCycleMode_CycleTypeSelection;
 
 	// Vanilla's own type cycle prints a selection summary on every step.

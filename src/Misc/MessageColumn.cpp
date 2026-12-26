@@ -531,7 +531,7 @@ void MessageColumnClass::InitIO()
 
 	// 0x72A4C5
 	if (const auto pScheme = ColorScheme::Array.Items[(color < 0 || color >= ColorScheme::Array.Count) ? 0 : color])
-		reinterpret_cast<ColorStruct*(__thiscall*)(ColorStruct*, ColorStruct*)>(0x517440)(&pScheme->BaseColor, &this->Color);
+		this->Color = pScheme->BaseColor;
 
 	this->Update();
 }

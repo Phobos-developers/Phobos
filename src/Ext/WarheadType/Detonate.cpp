@@ -67,7 +67,7 @@ void WarheadTypeExt::Detonate(TechnoClass* pOwner, HouseClass* pHouse, BulletExt
 				Sub_4ADCD0(0, 0);
 				pCurrent->Visionary = 0;
 				MapClass::Instance.sub_657CE0();
-				MapClass::Instance.MarkNeedsRedraw(2);
+				MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::All);
 			}
 		}
 		else if (createGap < 0)
@@ -91,7 +91,7 @@ void WarheadTypeExt::Detonate(TechnoClass* pOwner, HouseClass* pHouse, BulletExt
 				MapClass::Instance.RevealArea2(const_cast<CoordStruct*>(&coords), reveal, pHouse, 0, 0, 0, 1, 0);
 				Sub_4ADCD0(0, 0);
 				MapClass::Instance.sub_657CE0();
-				MapClass::Instance.MarkNeedsRedraw(2);
+				MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::All);
 			}
 		}
 		else if (reveal < 0)

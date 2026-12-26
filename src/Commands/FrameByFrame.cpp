@@ -50,7 +50,7 @@ bool FrameByFrameCommandClass::FrameStepMainLoop()
 
 		if (Game::IsFocused && Game::SpecialDialog == 0)
 		{
-			MapClass::Instance.MarkNeedsRedraw(2);
+			MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::All);
 
 			DWORD input;
 			int x, y;

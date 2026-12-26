@@ -120,7 +120,7 @@ void CycleSelectionCommandClass::Execute(WWKey eInput) const
 	if (pTarget->Select())
 	{
 		CycleSelection::Index = targetIndex;
-		MapClass::Instance.MarkNeedsRedraw(1);
+		MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::Tactical);
 		// UnselectAll and Select sets NavCycleMode to 0
 		Unsorted::NavCycleMode = CycleSelection::NavCycleMode_CycleSelection;
 	}

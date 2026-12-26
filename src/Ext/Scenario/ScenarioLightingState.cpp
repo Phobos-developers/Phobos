@@ -38,7 +38,7 @@ void ScenarioLightingState::Restore()
 
 inline auto CustomPaletteEntries()
 {
-	const auto table = SchemeLibrary::Instance->Palettes;
+	const auto table = ColorScheme::Library->Palettes;
 	return std::span { table->Buckets, static_cast<size_t>(table->BucketCount) }
 		| std::views::join
 		| std::views::filter([](const auto& entry)
