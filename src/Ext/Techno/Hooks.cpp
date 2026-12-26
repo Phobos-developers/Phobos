@@ -2552,7 +2552,7 @@ DEFINE_HOOK(0x70AF22, TechnoClass_RevealHouses, 0x6)		// TechnoClass::See
 		auto const pTechno = address == 0x70B1F2 ? R->ECX<TechnoClass*>() : R->ESI<TechnoClass*>();
 		auto const pHouse = pTechno->Owner;
 
-		if (pHouse->IsRadarVisibleTo(pPlayer))
+		if (pHouse != pPlayer && pHouse->IsRadarVisibleTo(pPlayer))
 		{
 			canShow = true;
 		}
