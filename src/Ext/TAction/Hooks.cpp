@@ -1,7 +1,7 @@
 #include "Body.h"
 
 #include <Ext/Anim/Body.h>
-#include <Ext/Rules/Body.h>
+#include <Ext/Scenario/ScenarioLightingState.h>
 
 DEFINE_HOOK(0x6DD8B0, TActionClass_Execute, 0x6)
 {
@@ -67,42 +67,39 @@ DEFINE_HOOK(0x6E427D, TActionClass_CreateBuildingAt, 0x9)
 
 #pragma region RetintFix
 
-namespace RetintTemp
+// Bugfix, #429 / #1876: Replace vanilla Retint Red/Green/Blue actions (0x6E2E60/B0/F00) and coalesce consecutive ones
+// in the same trigger chain so a multi-channel retint only recomputes palettes and terrain drawers once.
+template <int TintStruct::* Channel>
+static bool __fastcall TActionClass_Retint(TActionClass* const pThis, void*, HouseClass*, ObjectClass*, TriggerClass*, CellStruct const&)
 {
-	bool UpdateLightSources = false;
-}
+	ScenarioClass::Instance->NormalLighting.Tint.*Channel = pThis->Value;
 
-// Bugfix, #issue 429: Retint map script disables RGB settings on light source
-// Author: secsome, Starkku
-DEFINE_HOOK_AGAIN(0x6E2F47, TActionClass_Retint_LightSourceFix, 0x3) // Blue
-DEFINE_HOOK_AGAIN(0x6E2EF7, TActionClass_Retint_LightSourceFix, 0x3) // Green
-DEFINE_HOOK(0x6E2EA7, TActionClass_Retint_LightSourceFix, 0x3) // Red
-{
-	// Flag the light sources to update, actually do it later and only once to prevent redundancy.
-	RetintTemp::UpdateLightSources = RulesExt::Global()->UseRetintFix;
-
-	return 0;
-}
-
-// Update light sources if they have been flagged to be updated.
-DEFINE_HOOK(0x6D4455, Tactical_Render_UpdateLightSources, 0x8)
-{
-	if (RetintTemp::UpdateLightSources)
+	if (const auto next = pThis->NextAction;
+		!next || next->ActionKind < TriggerAction::RetintRed || next->ActionKind > TriggerAction::RetintBlue)
 	{
-		for (auto const lSource : LightSourceClass::Array)
-		{
-			if (lSource->Activated)
-			{
-				lSource->Activated = false;
-				lSource->Activate();
-			}
-		}
-
-		RetintTemp::UpdateLightSources = false;
+		ScenarioLightingState::ApplyRetint();
 	}
 
+	return true;
+}
+
+DEFINE_JUMP(LJMP, 0x6E2E60, GET_OFFSET(&TActionClass_Retint<&TintStruct::Red>));
+DEFINE_JUMP(LJMP, 0x6E2EB0, GET_OFFSET(&TActionClass_Retint<&TintStruct::Green>));
+DEFINE_JUMP(LJMP, 0x6E2F00, GET_OFFSET(&TActionClass_Retint<&TintStruct::Blue>));
+
+// Newly constructed LightConvertClass drawers inherit active SW tint state from ScenarioClass even if ApplyRetint
+// already exited SW tint on Array[0]; sync them via UpdateColors(-1, -1, -1, false) (keeps Color1, clears Tinted).
+DEFINE_HOOK(0x544F7F, LightConvertClass_InitLightConvert_SyncTint, 0x5)
+{
+	GET(LightConvertClass* const, pNewDrawer, ESI);
+	const auto& drawers = LightConvertClass::Array;
+	if (pNewDrawer->Tinted && drawers.Count > 0 && !drawers[0]->Tinted)
+		pNewDrawer->UpdateColors(-1, -1, -1, false);
 	return 0;
 }
+
+// Implement vanilla stub IsometricTileTypeClass::Free_Unused_Drawers (0x544FF0) so unreferenced drawers do not leak.
+DEFINE_FUNCTION_JUMP(LJMP, 0x544FF0, ScenarioLightingState::FreeUnusedTerrainDrawers);
 
 #pragma endregion
 

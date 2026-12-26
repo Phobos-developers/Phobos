@@ -13,6 +13,9 @@ public:
 	static void Save(PhobosStreamWriter& stm);
 	static void Restore();
 
+	static void ApplyRetint();
+	static bool __fastcall FreeUnusedTerrainDrawers(int timeBudgetMs, bool force);
+
 private:
 	struct PaletteTint
 	{
