@@ -67,7 +67,8 @@ DEFINE_HOOK(0x6E427D, TActionClass_CreateBuildingAt, 0x9)
 
 #pragma region RetintFix
 
-// Bugfix, #429 / #1876: Replace vanilla Retint Red/Green/Blue actions and coalesce consecutive ones.
+// Bugfix, #429 / #1876: Replace vanilla Retint Red/Green/Blue actions (0x6E2E60/B0/F00) and coalesce consecutive ones
+// in the same trigger chain so a multi-channel retint only recomputes palettes and terrain drawers once.
 template <int TintStruct::* Channel>
 static bool __fastcall TActionClass_Retint(TActionClass* const pThis, void*, HouseClass*, ObjectClass*, TriggerClass*, CellStruct const&)
 {
@@ -86,7 +87,8 @@ DEFINE_JUMP(LJMP, 0x6E2E60, GET_OFFSET(&TActionClass_Retint<&TintStruct::Red>));
 DEFINE_JUMP(LJMP, 0x6E2EB0, GET_OFFSET(&TActionClass_Retint<&TintStruct::Green>));
 DEFINE_JUMP(LJMP, 0x6E2F00, GET_OFFSET(&TActionClass_Retint<&TintStruct::Blue>));
 
-// Sync newly created terrain drawers with Array[0]->Tinted.
+// Newly constructed LightConvertClass drawers inherit active SW tint state from ScenarioClass even if ApplyRetint
+// already exited SW tint on Array[0]; sync them via UpdateColors(-1, -1, -1, false) (keeps Color1, clears Tinted).
 DEFINE_HOOK(0x544F7F, LightConvertClass_InitLightConvert_SyncTint, 0x5)
 {
 	GET(LightConvertClass* const, pNewDrawer, ESI);
@@ -96,7 +98,7 @@ DEFINE_HOOK(0x544F7F, LightConvertClass_InitLightConvert_SyncTint, 0x5)
 	return 0;
 }
 
-// Implement vanilla stub IsometricTileTypeClass::Free_Unused_Drawers.
+// Implement vanilla stub IsometricTileTypeClass::Free_Unused_Drawers (0x544FF0) so unreferenced drawers do not leak.
 DEFINE_FUNCTION_JUMP(LJMP, 0x544FF0, ScenarioLightingState::FreeUnusedTerrainDrawers);
 
 #pragma endregion

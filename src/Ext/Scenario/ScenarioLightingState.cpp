@@ -187,6 +187,7 @@ bool __fastcall ScenarioLightingState::FreeUnusedTerrainDrawers(int, bool)
 		return false;
 
 	auto& drawers = LightConvertClass::Array;
+	// Keep Array[0]: it is the engine's permanent neutral (1000,1000,1000) terrain drawer.
 	for (int i = drawers.Count - 1; i >= 1; --i)
 	{
 		if (const auto pDrawer = drawers[i]; pDrawer->RefCount <= 0)
@@ -201,45 +202,59 @@ bool __fastcall ScenarioLightingState::FreeUnusedTerrainDrawers(int, bool)
 
 void ScenarioLightingState::ApplyRetint()
 {
+	// LightConvertClass / LightSourceClass store RGB tint in thousandths (1000 = 100% neutral, 2000 = 200% max),
+	// whereas ScenarioClass::NormalLighting.Tint stores percentages (0..200).
+	static constexpr int NeutralTint = 1000;
+	static constexpr int MaxTint = 2000;
+	static constexpr int TintPercentToMilli = 10;
+
+	// CellClass::Intensity is a 16.16 fixed-point brightness multiplier (0x10000 = 1.0x).
+	// Vanilla (0x544C80) normalizes the brightest RGB channel to 1000 and folds the scale into
+	// intensity = maxCh * (65536 / 1000); values < 66 correspond to maxCh <= 1 (<= 0.1%) and snap to black.
+	static constexpr int DefaultIntensity = 0x10000;
+	static constexpr int MinNonZeroIntensity = 66;
+
 	const auto adjustTileRGB = [](int& intensity, int& red, int& green, int& blue)
 	{
-		red = std::clamp(red, 0, 2000);
-		green = std::clamp(green, 0, 2000);
-		blue = std::clamp(blue, 0, 2000);
-		intensity = 0x10000;
+		red = std::clamp(red, 0, MaxTint);
+		green = std::clamp(green, 0, MaxTint);
+		blue = std::clamp(blue, 0, MaxTint);
+		intensity = DefaultIntensity;
 
-		if (red == 1000 && green == 1000 && blue == 1000)
+		if (red == NeutralTint && green == NeutralTint && blue == NeutralTint)
 			return;
 
 		const int maxCh = std::max({ red, green, blue });
-		intensity = static_cast<int>(maxCh * (65536.0 * 0.001));
-		if (intensity < 66)
+		intensity = static_cast<int>(maxCh * (static_cast<double>(DefaultIntensity) / NeutralTint));
+		if (intensity < MinNonZeroIntensity)
 		{
 			intensity = 0;
-			red = green = blue = 1000;
+			red = green = blue = NeutralTint;
 			return;
 		}
 
-		const double inv = 65536.0 / intensity;
-		red = (red == maxCh) ? 1000 : static_cast<int>(red * inv);
-		green = (green == maxCh) ? 1000 : static_cast<int>(green * inv);
-		blue = (blue == maxCh) ? 1000 : static_cast<int>(blue * inv);
+		const double inv = static_cast<double>(DefaultIntensity) / intensity;
+		red = (red == maxCh) ? NeutralTint : static_cast<int>(red * inv);
+		green = (green == maxCh) ? NeutralTint : static_cast<int>(green * inv);
+		blue = (blue == maxCh) ? NeutralTint : static_cast<int>(blue * inv);
 	};
 
 	const auto acquireNormalDrawer = [](int red, int green, int blue)
 	{
 		auto* const pDrawer = LightConvertClass::InitLightConvert(red, green, blue);
+		// Passing (-1, -1, -1, false) preserves Color1 while clearing active superweapon tint (Color2).
 		if (pDrawer->Tinted)
 			pDrawer->UpdateColors(-1, -1, -1, false);
 		return pDrawer;
 	};
 
 	const auto& tint = ScenarioClass::Instance->NormalLighting.Tint;
-	const int globalRed = 10 * tint.Red;
-	const int globalGreen = 10 * tint.Green;
-	const int globalBlue = 10 * tint.Blue;
+	const int globalRed = TintPercentToMilli * tint.Red;
+	const int globalGreen = TintPercentToMilli * tint.Green;
+	const int globalBlue = TintPercentToMilli * tint.Blue;
 
 	// 1. Update standard ColorScheme palettes and custom hash palettes.
+	// Palettes store unlit UI (ShadeCount == 1, even indices) and map-lit (odd indices) scheme pairs.
 	for (const auto pScheme : ColorScheme::Array)
 		if (pScheme->ShadeCount > 1)
 			pScheme->LightConvert->UpdateColors(globalRed, globalGreen, globalBlue, false);
@@ -257,21 +272,29 @@ void ScenarioLightingState::ApplyRetint()
 
 	// 3. Keep Array[0] neutral (1000,1000,1000) and exit any active SW tint before acquiring drawers.
 	auto& drawers = LightConvertClass::Array;
-	auto* const pDefault = drawers.Count > 0 ? drawers[0] : LightConvertClass::InitLightConvert(1000, 1000, 1000);
-	if (pDefault->Color1 != TintStruct { 1000, 1000, 1000 })
-		pDefault->UpdateColors(1000, 1000, 1000, false);
+	auto* const pDefault = drawers.Count > 0 ? drawers[0] : LightConvertClass::InitLightConvert(NeutralTint, NeutralTint, NeutralTint);
+	if (pDefault->Color1 != TintStruct { NeutralTint, NeutralTint, NeutralTint })
+		pDefault->UpdateColors(NeutralTint, NeutralTint, NeutralTint, false);
 	else if (pDefault->Tinted)
 		pDefault->UpdateColors(-1, -1, -1, false);
 
 	// 4. Shared drawer & intensity for cells with no active light sources.
-	int globalIntensity = 0x10000;
+	int globalIntensity = DefaultIntensity;
 	int globalNormR = globalRed;
 	int globalNormG = globalGreen;
 	int globalNormB = globalBlue;
 	adjustTileRGB(globalIntensity, globalNormR, globalNormG, globalNormB);
 	auto* const pGlobalDrawer = acquireNormalDrawer(globalNormR, globalNormG, globalNormB);
 
-	// 5. Single-pass accumulation for cells covered by active light sources.
+	// 5. Single-pass accumulation for cells covered by active light sources (mirrors LightSourceClass::Apply, 0x554B10).
+	// MapClass::Cells is a flat 512x512 grid (MapClass::MaxCells = 0x40000) indexed as cy * 512 + cx,
+	// so valid cell coordinates are [0, 511]. Distances are measured from each cell's lepton center.
+	constexpr int MapGridWidth = 512;
+	constexpr int MaxCellCoord = MapGridWidth - 1;
+	constexpr int CellLeptons = Unsorted::LeptonsPerCell;
+	constexpr int HalfCellLeptons = CellLeptons / 2;
+	constexpr int64_t FalloffScale = 1000; // Linear distance falloff in thousandths [0..1000], matching vanilla.
+
 	struct CellLightAccum
 	{
 		int Ambient { 0 };
@@ -296,31 +319,31 @@ void ScenarioLightingState::ApplyRetint()
 				continue;
 
 			const int vis = pLight->LightVisibility;
-			const int centerX = pLight->Location.X / 256;
-			const int centerY = pLight->Location.Y / 256;
-			const int radius = vis / 256 + 1;
+			const int centerX = pLight->Location.X / CellLeptons;
+			const int centerY = pLight->Location.Y / CellLeptons;
+			const int radius = vis / CellLeptons + 1;
 			const int64_t visSq = static_cast<int64_t>(vis) * vis;
 
 			const int minY = std::max(0, centerY - radius);
-			const int maxY = std::min(511, centerY + radius);
+			const int maxY = std::min(MaxCellCoord, centerY + radius);
 			const int minX = std::max(0, centerX - radius);
-			const int maxX = std::min(511, centerX + radius);
+			const int maxX = std::min(MaxCellCoord, centerX + radius);
 
 			for (int cy = minY; cy <= maxY; ++cy)
 			{
-				const int64_t worldDy = static_cast<int64_t>((cy << 8) + 128) - pLight->Location.Y;
+				const int64_t worldDy = static_cast<int64_t>(cy * CellLeptons + HalfCellLeptons) - pLight->Location.Y;
 				const int64_t dySq = worldDy * worldDy;
 				if (dySq > visSq)
 					continue;
 
-				const int rowBase = cy << 9;
+				const int rowBase = cy * MapGridWidth;
 				for (int cx = minX; cx <= maxX; ++cx)
 				{
 					const int cellIdx = cx + rowBase;
 					if (!cells.Items[cellIdx])
 						continue;
 
-					const int64_t worldDx = static_cast<int64_t>((cx << 8) + 128) - pLight->Location.X;
+					const int64_t worldDx = static_cast<int64_t>(cx * CellLeptons + HalfCellLeptons) - pLight->Location.X;
 					const int64_t distSq = worldDx * worldDx + dySq;
 					if (distSq > visSq)
 						continue;
@@ -329,7 +352,7 @@ void ScenarioLightingState::ApplyRetint()
 					if (dist > vis)
 						continue;
 
-					const int64_t factor = (1000LL * vis - 1000LL * dist) / vis;
+					const int64_t factor = (FalloffScale * vis - FalloffScale * dist) / vis;
 					int& slot = cellSlots[cellIdx];
 					if (slot < 0)
 					{
@@ -338,10 +361,10 @@ void ScenarioLightingState::ApplyRetint()
 					}
 
 					auto& acc = cellAccums[slot];
-					acc.Ambient += static_cast<int>((factor * pLight->LightIntensity) / 1000LL);
-					acc.Red += static_cast<int>((factor * pLight->LightTint.Red) / 1000LL);
-					acc.Green += static_cast<int>((factor * pLight->LightTint.Green) / 1000LL);
-					acc.Blue += static_cast<int>((factor * pLight->LightTint.Blue) / 1000LL);
+					acc.Ambient += static_cast<int>((factor * pLight->LightIntensity) / FalloffScale);
+					acc.Red += static_cast<int>((factor * pLight->LightTint.Red) / FalloffScale);
+					acc.Green += static_cast<int>((factor * pLight->LightTint.Green) / FalloffScale);
+					acc.Blue += static_cast<int>((factor * pLight->LightTint.Blue) / FalloffScale);
 				}
 			}
 		}
@@ -358,7 +381,7 @@ void ScenarioLightingState::ApplyRetint()
 		if (hasLitCells && cellSlots[cellIdx] >= 0)
 		{
 			const auto& acc = cellAccums[cellSlots[cellIdx]];
-			int intensity = 0x10000;
+			int intensity = DefaultIntensity;
 			int r = globalRed + acc.Red;
 			int g = globalGreen + acc.Green;
 			int b = globalBlue + acc.Blue;
