@@ -2575,6 +2575,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced in windowed mode (by GreyVacuum)
 - Fixed buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again (by Noble_Fish)
 - Fixed the bug where the building-level custom `BunkerROFMultiplier` was read from `BunkerROFMultMultiplier` (by Noble_Fish)
+- Fixed an issue where the `SpyEffect.RevealRadar` effect was broken (by FlyStar)
 
 #### 0.5-alpha3
 

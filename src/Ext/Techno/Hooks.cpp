@@ -2552,11 +2552,18 @@ DEFINE_HOOK(0x70AF22, TechnoClass_RevealHouses, 0x6)		// TechnoClass::See
 		auto const pTechno = address == 0x70B1F2 ? R->ECX<TechnoClass*>() : R->ESI<TechnoClass*>();
 		auto const pHouse = pTechno->Owner;
 
-		auto const pTypeExt = TechnoExt::Fetch(pTechno)->TypeExtData;
-		auto const pHouseTypeExt = HouseTypeExt::Fetch(pHouse->Type);
+		if (pHouse != pPlayer && pHouse->IsRadarVisibleTo(pPlayer))
+		{
+			canShow = true;
+		}
+		else
+		{
+			auto const pTypeExt = TechnoExt::Fetch(pTechno)->TypeExtData;
+			auto const pHouseTypeExt = HouseTypeExt::Fetch(pHouse->Type);
 
-		auto const visibleToHouses = pTypeExt->RevealHouses.Get(pHouseTypeExt->RevealHouses.Get(RulesExt::Global()->RevealHouses));
-		canShow = EnumFunctions::CanTargetHouse(visibleToHouses, pHouse, pPlayer);
+			auto const visibleToHouses = pTypeExt->RevealHouses.Get(pHouseTypeExt->RevealHouses.Get(RulesExt::Global()->RevealHouses));
+			canShow = EnumFunctions::CanTargetHouse(visibleToHouses, pHouse, pPlayer);
+		}
 	}
 
 	switch (address)
