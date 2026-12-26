@@ -1,6 +1,8 @@
 #include "ExceptionHandler.h"
 #include "ExceptionHandler.Resource.h"
 
+#include <commctrl.h>
+
 #include <Phobos.h>
 
 #include <Unsorted.h>
@@ -206,6 +208,19 @@ INT_PTR ExceptionHandler::ShowDialog(HWND parent, int recursionCount)
 		bool activated = false;
 		if (hActCtx != INVALID_HANDLE_VALUE)
 			activated = ActivateActCtx(hActCtx, &cookie) != FALSE;
+
+		if (activated)
+		{
+			if (HMODULE const comctl = LoadLibraryA("comctl32.dll"))
+			{
+				using InitCommonControlsEx_t = BOOL(WINAPI*)(const INITCOMMONCONTROLSEX*);
+				if (auto const pInit = reinterpret_cast<InitCommonControlsEx_t>(GetProcAddress(comctl, "InitCommonControlsEx")))
+				{
+					INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES };
+					pInit(&icc);
+				}
+			}
+		}
 
 		result = DialogBoxIndirectParamA(reinterpret_cast<HINSTANCE>(hModule),
 			static_cast<LPCDLGTEMPLATEA>(LockResource(hTemplate)), parent, ExceptionDialogProc, 0);

@@ -2118,6 +2118,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed wrong house check of `DisguiseBlinkingVisibility` and animation's `VisibleTo` (by Ollerus)
 - Fixed parasites that are not vehicles (e.g. infantry with a `Parasite=yes` warhead) reading `Parasite.AllowWaterExit` from invalid memory, which made them randomly survive or die when leaving a destroyed victim and caused desyncs (by FS-21)
 - Fixed the bug that techno cannot use correct palette when disguise as terrain or overlay (by NetsuNegi)
+- Fixed missing pressed visual feedback on owner-drawn menu and dialog buttons caused by process-wide Common Controls v6 activation; visual styles are now scoped to the crash dialog (by Trsdy)
 
 #### Fixes / interactions with other extensions:
 - Allowed `SW.ShowCameo` and `SW.ManualFire` to work independently of `SW.AutoFire` (by Noble_Fish)
@@ -2369,7 +2370,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Reworked the extension system internals to form a class hierarchy mirroring the game's own, with centralized savegame serialization (by ZivDero)
 - [Customize the initial facing of buildings](Fixed-or-Improved-Logics.md#customize-the-initial-facing-of-buildings) (by Noble_Fish)
 - [New exception handler with a crash dialog, crash report and minidumps](Miscellanous.md#turning-offon-in-game-exception-handling) (by ZivDero, ported from Vinifera)
-- [Common Controls v6 visual styles for the game process](Miscellanous.md#visual-styles) (by ZivDero)
+- Common Controls v6 visual styles for the crash dialog (by ZivDero)
 - Global default value for `LeptonMindControlOffset` and `MindControlRingOffset` (by Noble_Fish)
 - [Customize crash spin multiplier](Fixed-or-Improved-Logics.md#customize-crash-spin-multiplier) (by NetsuNegi)
 - Add a defining for the auto death effect on whether it can trigger when in Limbo state (by Noble_Fish)
