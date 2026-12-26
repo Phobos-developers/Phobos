@@ -2,11 +2,12 @@
 
 #include <Ext/Aircraft/Body.h>
 #include <Ext/Scenario/Body.h>
-#include "Ext/Techno/Body.h"
-#include "Ext/Building/Body.h"
+#include <Ext/Building/Body.h>
 #include <Ext/Event/Body.h>
 
 #include <BeaconManagerClass.h>
+#include <MessageListClass.h>
+#include <StringTable.h>
 
 #include <unordered_map>
 #include <algorithm>
@@ -827,83 +828,162 @@ DEFINE_HOOK(0x45063F, BuildingClass_UpdateRepairSell_PlayerAutoRepair, 0x6)
 
 #pragma region BeaconOrder
 
-DEFINE_HOOK(0x43131B, BeaconManagerClass_DeleteBeacon_RecordOrder, 0x5)
+namespace
+{
+	constexpr int MaxBeaconHouses = 8;
+	constexpr int MaxBeaconSlots = 3;
+	constexpr DWORD BeaconReplaceDelayMs = 3000;
+
+	DEFINE_REFERENCE(Surface*, RadarEventSurface, 0x00880A04u)
+
+	DWORD LastBeaconReplaceTime = 0;
+	bool BeaconWaitMessageShown = false;
+
+	bool IsValidBeaconHouse(int houseIdx)
+	{
+		return houseIdx >= 0 && houseIdx < MaxBeaconHouses;
+	}
+
+	bool IsValidBeaconSlot(int houseIdx, int beaconIdx)
+	{
+		return IsValidBeaconHouse(houseIdx) && beaconIdx >= 0 && beaconIdx < MaxBeaconSlots;
+	}
+
+	bool IsTypingBeaconText(int houseIdx)
+	{
+		if (!MessageListClass::Instance.IsEdit || !IsValidBeaconHouse(houseIdx))
+			return false;
+
+		const auto& beacons = BeaconManagerClass::Instance.Beacons[houseIdx];
+
+		for (int i = 0; i < MaxBeaconSlots; ++i)
+		{
+			if (beacons[i] && beacons[i]->IsSelected())
+				return true;
+		}
+
+		return false;
+	}
+
+	int GetOldestBeaconSlot(int houseIdx)
+	{
+		if (!IsValidBeaconHouse(houseIdx))
+			return -1;
+
+		const auto pHouse = HouseClass::Array.GetItem(houseIdx);
+		const auto& order = HouseExt::Fetch(pHouse)->BeaconsPlacedOrder;
+		int oldest = 0;
+
+		for (int i = 1; i < MaxBeaconSlots; ++i)
+		{
+			if (order[i] < order[oldest])
+				oldest = i;
+		}
+
+		return oldest;
+	}
+
+	void StampBeaconOrder(int houseIdx, int beaconIdx)
+	{
+		if (!IsValidBeaconSlot(houseIdx, beaconIdx))
+			return;
+
+		const auto pHouse = HouseClass::Array.GetItem(houseIdx);
+		auto& order = HouseExt::Fetch(pHouse)->BeaconsPlacedOrder;
+		const int maxValue = std::max({ order[0], order[1], order[2] });
+		order[beaconIdx] = maxValue + 1;
+	}
+}
+
+// DisplayClass::Beacon_Mode_Control, turning the mode on, before it asks whether a slot is free.
+DEFINE_HOOK(0x4AC99F, DisplayClass_BeaconModeControl_AllowAtLimit, 0x5)
+{
+	enum { Allowed = 0x4AC9B8, Refused = 0x4AC9B6 };
+
+	if (!RulesExt::Global()->AutoRemoveEarliestBeacon)
+		return 0;
+
+	const int houseIdx = HouseClass::CurrentPlayer->ArrayIndex;
+
+	if (!IsValidBeaconHouse(houseIdx))
+		return 0;
+
+	// The mode deselects every beacon, and text still being typed for one would then be sent as chat.
+	if (IsTypingBeaconText(houseIdx))
+		return Refused;
+
+	if (BeaconManagerClass::Instance.CanPlaceBeacon(houseIdx) || GetTickCount() - LastBeaconReplaceTime >= BeaconReplaceDelayMs)
+		return Allowed;
+
+	if (!BeaconWaitMessageShown)
+	{
+		BeaconWaitMessageShown = true;
+		MessageListClass::Instance.PrintMessage(
+			StringTable::TryFetchString("TXT_BEACON_WAIT", L"Wait a moment before placing another beacon."),
+			0x96, -1, true);
+	}
+
+	return Refused;
+}
+
+// DisplayClass::Mouse_Left_Release, the arguments of PlaceBeacon pushed: the house, the coordinates
+// (Z is only written after this) and the slot, -1 for the first free one.
+DEFINE_HOOK(0x4AC095, DisplayClass_MouseLeftRelease_ReplaceOldestBeacon, 0x5)
 {
 	if (!RulesExt::Global()->AutoRemoveEarliestBeacon)
 		return 0;
 
-	GET(const int, beaconIdx, EBX);
-	GET(const int, houseIdx, ECX);
+	GET_STACK(const int, houseIdx, 0x0);
 
-	const auto pHouse = HouseClass::Array.GetItem(houseIdx);
-	const auto pExt = HouseExt::Fetch(pHouse);
+	if (!IsValidBeaconHouse(houseIdx))
+		return 0;
 
-	const int oldValue = std::exchange(pExt->BeaconsPlacedOrder[beaconIdx], 0);
-
-	if (oldValue != 0)
+	if (!BeaconManagerClass::Instance.CanPlaceBeacon(houseIdx))
 	{
-		for (int i = 0; i < 3; ++i)
+		const int beaconIdx = GetOldestBeaconSlot(houseIdx);
+
+		if (beaconIdx >= 0)
 		{
-			if (i != beaconIdx && pExt->BeaconsPlacedOrder[i] > oldValue)
-				--pExt->BeaconsPlacedOrder[i];
+			R->Stack<int>(0x10, beaconIdx);
+			LastBeaconReplaceTime = GetTickCount();
+			BeaconWaitMessageShown = false;
 		}
 	}
 
 	return 0;
 }
 
-DEFINE_HOOK_AGAIN(0x430E5D, BeaconManagerClass_PlaceBeacon_RecordOrder, 0x5)
-DEFINE_HOOK(0x430C64, BeaconManagerClass_PlaceBeacon_RecordOrder, 0x5)
+// BeaconManagerClass::PlaceBeacon, the slot to fill known, before the beacon in it is freed.
+// Take its blip off the radar, as DeleteBeacon does (0x4312B0); nothing else would.
+DEFINE_HOOK(0x430E64, BeaconManagerClass_PlaceBeacon_EraseReplacedBlip, 0x6)
 {
 	if (!RulesExt::Global()->AutoRemoveEarliestBeacon)
 		return 0;
 
-	GET(const int, beaconIdx, EAX);
+	GET(BeaconClass* const*, pBeaconSlot, EBP);
+	GET(const int, beaconIdx, ECX);
+
+	BeaconClass* const pBeacon = pBeaconSlot[beaconIdx];
+
+	if (pBeacon && pBeacon->VisibleToPlayer())
+		pBeacon->DrawRadar(RadarEventSurface, RadarEventSurface->GetRect(), true);
+
+	return 0;
+}
+
+// BeaconManagerClass::PlaceBeacon, the new beacon in its slot. Stamped here so every placement
+// path, including replacement, records its slot age.
+DEFINE_HOOK(0x430CC9, BeaconManagerClass_PlaceBeacon_StampOrder, 0x7)
+{
+	if (!RulesExt::Global()->AutoRemoveEarliestBeacon)
+		return 0;
+
 	GET(const int, houseIdx, EBX);
+	GET_STACK(const int, beaconIdx, STACK_OFFSET(0x1E0, 0x14));
 
-	const auto pHouse = HouseClass::Array.GetItem(houseIdx);
-	const auto pExt = HouseExt::Fetch(pHouse);
-
-	const int maxVal = std::max({ pExt->BeaconsPlacedOrder[0], pExt->BeaconsPlacedOrder[1], pExt->BeaconsPlacedOrder[2] });
-	pExt->BeaconsPlacedOrder[beaconIdx] = maxVal + 1;
+	StampBeaconOrder(houseIdx, beaconIdx);
 
 	return 0;
-}
-
-DEFINE_HOOK(0x4AC9B2, MouseClass_ToggleBeaconMode_AllUsed, 0x6)
-{
-	enum { RET = 0x4AC9B8 };
-
-	GET(const bool, canPlace, EAX);
-
-	if (canPlace)
-		return RET;
-
-	if (!RulesExt::Global()->AutoRemoveEarliestBeacon)
-	{
-		R->BL(0);
-		return RET;
-	}
-
-	const auto pHouse = HouseClass::CurrentPlayer;
-	const auto pExt = HouseExt::Fetch(pHouse);
-
-	for (int i = 0; i < 3; ++i)
-	{
-		if (pExt->BeaconsPlacedOrder[i] == 1)
-		{
-			const auto pManager = &BeaconManagerClass::Instance;
-			const auto pBeacon = pManager->Beacons[pHouse->ArrayIndex][i];
-			// Select and delete beacon.
-			// If you don't select the beacon, the game will not send the IPX packet.
-			MapClass::UnselectAll();
-			pBeacon->Bitfield |= 2;
-			pManager->DeleteBeacon(-1, -1);
-			break;
-		}
-	}
-
-	return RET;
 }
 
 #pragma endregion
