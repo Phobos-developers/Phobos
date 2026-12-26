@@ -709,3 +709,30 @@ DEFINE_HOOK(0x467B8E, BulletClass_AI_Ranged, 0x6)
 	pThis->SetLocation(coordNew);
 	return 0;
 }
+
+namespace
+{
+	struct BulletClassCreateHelper : BulletClass
+	{
+		BulletClassCreateHelper() noexcept
+			: BulletClass()
+		{ }
+	};
+}
+
+// Call BulletClass's constructor directly instead of going through COM for
+// every projectile creation; replace all inlined CoCreateInstance call sites.
+static HRESULT __stdcall CoCreateBullet(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID FAR* ppv)
+{
+	BulletClass* ptr = GameCreate<BulletClassCreateHelper>();
+	ptr->AddRef();
+	*ppv = ptr;
+	return S_OK;
+}
+
+DEFINE_FUNCTION_JUMP(CALL6, 0x469F4B, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46A123, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46A564, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46A9E2, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46B072, CoCreateBullet);
+DEFINE_FUNCTION_JUMP(CALL6, 0x46B3D8, CoCreateBullet);
