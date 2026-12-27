@@ -145,7 +145,11 @@ DEFINE_HOOK(0x434CD0, BitText_DrawText_UnclipBriefing, 0x6)
 	// itself. That keeps the derivation tied to the dialog layout the engine hands
 	// over, without any resource lookup or hardcoded panel width, and it scales
 	// with the resolution because the dialog does.
-	if (Game::SpecialDialog == 9)
+	const int activeDialogID = *reinterpret_cast<const int*>(0xB72F48u);
+	const bool isBriefingDialog = Game::SpecialDialog == 9
+		|| (Game::SpecialDialog == 1 && (activeDialogID == 181 || activeDialogID == 3002));
+
+	if (isBriefingDialog)
 	{
 		// The main area ends where the option menu begins. Prefer the engine's
 		// sidebar/view rectangle when it is valid; otherwise fall back to the
@@ -197,7 +201,7 @@ DEFINE_HOOK(0x434CD0, BitText_DrawText_UnclipBriefing, 0x6)
 	// later. Recomputing the box every frame makes the text jump and overlap the
 	// previous draw until it settles. Once a layout has been computed for this
 	// surface, reuse it; the transient values are ignored.
-	if (Game::SpecialDialog == 9)
+	if (isBriefingDialog)
 	{
 		if (CachedLayout.Valid
 			&& CachedLayout.SurfaceWidth == surfaceWidth
