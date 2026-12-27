@@ -2102,6 +2102,8 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed the issue where AI triggers also perform reachability checks on teams that only execute guard, wait, or auxiliary script actions (by Noble_Fish)
 - Fixed incorrect lighting after loading a saved game (by Trsdy)
 - Tooltips with empty or whitespace-only text are no longer drawn (by Trsdy)
+- Properly fixed Retint trigger actions corrupting light sources, double-scaling non-white maps, and leaking unused terrain `LightConvertClass` drawers (by Trsdy)
+  - Removed the obsolete `[AudioVisual] -> UseRetintFix` toggle.
 
 #### Phobos fixes:
 - Fixed a game crash when parsing string list with null entry (by Ollerus)

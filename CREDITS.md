@@ -407,6 +407,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix mission music not remembered on load from retry dialog
   - Fix incorrect lighting after loading a saved game
   - Skip drawing tooltips with empty or whitespace-only text
+  - Properly fix Retint trigger actions and reclaim unused terrain `LightConvertClass` drawers
 - **FlyStar**:
   - Campaign load screen PCX support
   - New condition for automatic self-destruction logic when TechnoTypes exist/don't exist
