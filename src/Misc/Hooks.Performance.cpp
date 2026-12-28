@@ -4595,6 +4595,10 @@ namespace Performance
 
 #pragma region Pathfinding
 
+	// YRpp now defines FacingType as an int-sized enum; path direction buffers are
+	// read and written as raw 32-bit values below.
+	static_assert(sizeof(FacingType) == sizeof(int));
+
 	inline float RetailFastSqrtFromTable(std::uint32_t d2, const std::uint32_t* tab)
 	{
 		if (d2 == 0) return 0.0f;
@@ -5146,6 +5150,9 @@ namespace Performance
 		return 0x0042A43Bu;
 	}
 
+	// AStarClass::HierarchicalBufferData::Nodes[10000]
+	static constexpr int HierNodeLimit = 10000;
+
 	struct HierHeapItem
 	{
 		float score;
@@ -5217,7 +5224,7 @@ namespace Performance
 		}
 
 	public:
-		static constexpr int MaxNodes = 131072;
+		static constexpr int MaxNodes = HierNodeLimit;
 
 		~QuadHeap()
 		{
@@ -5885,7 +5892,7 @@ namespace Performance
 
 				if (coarser && pass != 1)
 				{
-					const int parentSub = Read<short>(toTr, 0x18);
+					const int parentSub = Read<std::uint16_t>(toTr, 0x18);
 
 					if (static_cast<unsigned>(parentSub) >= static_cast<unsigned>(coarser->EntryCount) || coarser->FinalIds[parentSub] != uniqueId)
 					{
@@ -5907,7 +5914,7 @@ namespace Performance
 
 				if (level.WorkingIds[toSub] != uniqueId || level.costs[toSub] > score)
 				{
-					if (nodeCount >= HierMinHeap::MaxNodes)
+					if (nodeCount >= HierNodeLimit)
 						break;
 
 					Write(nodePool + nodeCount * sizeof(HierNode),

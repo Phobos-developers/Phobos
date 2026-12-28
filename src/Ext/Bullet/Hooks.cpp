@@ -710,21 +710,11 @@ DEFINE_HOOK(0x467B8E, BulletClass_AI_Ranged, 0x6)
 	return 0;
 }
 
-namespace
-{
-	struct BulletClassCreateHelper : BulletClass
-	{
-		BulletClassCreateHelper() noexcept
-			: BulletClass()
-		{ }
-	};
-}
-
 // Call BulletClass's constructor directly instead of going through COM for
 // every projectile creation; replace all inlined CoCreateInstance call sites.
 static HRESULT __stdcall CoCreateBullet(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID FAR* ppv)
 {
-	BulletClass* ptr = GameCreate<BulletClassCreateHelper>();
+	BulletClass* ptr = GameCreate<BulletClass>();
 	ptr->AddRef();
 	*ppv = ptr;
 	return S_OK;
