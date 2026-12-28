@@ -98,6 +98,7 @@ public:
 		static bool RealTimeTimers_Adaptive;
 		static int CampaignDefaultGameSpeed;
 		static bool SkirmishUnlimitedColors;
+		static bool FixTransparencyBlitters;
 		static bool ShowDesignatorRange;
 		static bool ShowPowerPlantEnhancerRange;
 		static bool SaveVariablesOnScenarioEnd;

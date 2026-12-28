@@ -3641,7 +3641,7 @@ namespace Performance
 	}
 
 	enum class Encoding { Plain, Transparent, RLE };
-	enum class Color { Translate, Darken, Alpha };
+	enum class Color { Translate, Darken, Alpha, FixedAlpha };
 	enum class Depth { None, Read, Write };
 
 	struct Buffer16
@@ -3727,6 +3727,45 @@ namespace Performance
 		return _mm_add_epi16(sum, _mm_slli_epi16(source, 1));
 	}
 
+	// Bit-exact variant of the RLE translucent patches from BlittersFix.cpp.
+	static inline std::uint16_t Blend50Fixed(std::uint16_t a, std::uint16_t b)
+	{
+		return static_cast<std::uint16_t>((a | b) - (((a ^ b) & 0xF7DEu) >> 1));
+	}
+
+	static inline std::uint16_t LucentFixed(std::uint16_t d, std::uint16_t s, int pct)
+	{
+		const std::uint16_t t = Blend50Fixed(s, d);
+
+		if (pct == 50)
+			return t;
+
+		if (pct == 75)
+			return Blend50Fixed(t, d);
+
+		return Blend50Fixed(s, t);
+	}
+
+	static inline __m128i Blend50Fixed8(__m128i a, __m128i b)
+	{
+		const __m128i mask = _mm_set1_epi16(static_cast<short>(0xF7DEu));
+		const __m128i diff = _mm_and_si128(_mm_xor_si128(a, b), mask);
+		return _mm_sub_epi16(_mm_or_si128(a, b), _mm_srli_epi16(diff, 1));
+	}
+
+	static inline __m128i LucentFixed8(__m128i d, __m128i s, int pct)
+	{
+		const __m128i t = Blend50Fixed8(s, d);
+
+		if (pct == 50)
+			return t;
+
+		if (pct == 75)
+			return Blend50Fixed8(t, d);
+
+		return Blend50Fixed8(s, t);
+	}
+
 	static inline bool RleOpaque8(const unsigned char* src)
 	{
 		if (!src[0] || !src[1] || !src[2] || !src[3] || !src[4] || !src[5])
@@ -3803,12 +3842,16 @@ namespace Performance
 					const auto c0 = fetch(0), c1 = fetch(1), c2 = fetch(2), c3 = fetch(3);
 					const auto c4 = fetch(4), c5 = fetch(5), c6 = fetch(6), c7 = fetch(7);
 					const __m128i s = _mm_set_epi16(c7, c6, c5, c4, c3, c2, c1, c0);
-					_mm_storeu_si128(out, Lucent8(_mm_loadu_si128(out), s, mask, pct));
+
+					if constexpr (Mode == Color::FixedAlpha)
+						_mm_storeu_si128(out, LucentFixed8(_mm_loadu_si128(out), s, pct));
+					else
+						_mm_storeu_si128(out, Lucent8(_mm_loadu_si128(out), s, mask, pct));
 				}
 			}
 			else
 			{
-				const auto maskScalar = static_cast<std::uint16_t>(_mm_cvtsi128_si32(mask));
+				[[maybe_unused]] const auto maskScalar = static_cast<std::uint16_t>(_mm_cvtsi128_si32(mask));
 
 				for (unsigned bits = static_cast<unsigned>(lanes) & 0x5555u; bits; bits &= bits - 1)
 				{
@@ -3816,6 +3859,8 @@ namespace Performance
 
 					if (pct == 0)
 						dst[k] = fetch(k);
+					else if constexpr (Mode == Color::FixedAlpha)
+						dst[k] = LucentFixed(dst[k], fetch(k), pct);
 					else
 						dst[k] = Lucent(dst[k], fetch(k), maskScalar, pct);
 				}
@@ -3829,7 +3874,7 @@ namespace Performance
 	{
 		constexpr bool rle = Input == Encoding::RLE;
 		constexpr bool useZ = Z != Depth::None;
-		constexpr bool useAlpha = Mode == Color::Alpha;
+		constexpr bool useAlpha = Mode == Color::Alpha || Mode == Color::FixedAlpha;
 
 		if (length <= 0)
 			return;
@@ -3889,7 +3934,12 @@ namespace Performance
 					color |= alpha.tint;
 
 				if (pct != 0)
-					color = Lucent(dst[i], color, mask, pct);
+				{
+					if constexpr (Mode == Color::FixedAlpha)
+						color = LucentFixed(dst[i], color, pct);
+					else
+						color = Lucent(dst[i], color, mask, pct);
+				}
 
 				dst[i] = color;
 			}
@@ -4203,6 +4253,18 @@ namespace Performance
 			{ zMin, { zb, zEnd, zSize }, zs }, { { ab, aEnd, aSize }, aLUT }, pct);
 	}
 
+	inline void FastRLEBlitTransLucentAlphaZRead16Fixed(std::uint16_t* dst, const unsigned char* src, int length,
+		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
+		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, int pct)
+	{
+		const DepthRow z{ zMin, { zb, zEnd, zSize }, zs };
+		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT };
+
+		Draw16<Encoding::RLE, Color::FixedAlpha, Depth::Read>(
+			dst, src, length, leadskip, xlat, 0, z, alpha, pct);
+	}
+
 	enum class BlitOp : std::uint8_t
 	{
 		BitPlainXlat, BitTransXlat, BitTransDarken, BitTransXlatZRead, BitTransDarkenZRead,
@@ -4401,6 +4463,15 @@ namespace Performance
 			});
 		};
 
+		auto rleLucentFixed = [&](int pct)
+		{
+			rows([&](auto* d, auto* s)
+			{
+				FastRLEBlitTransLucentAlphaZRead16Fixed(d, s, n, skip, c.current_z, c.zb, c.ab,
+					c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, pct);
+			});
+		};
+
 		switch (c.op)
 		{
 		case BlitOp::BitPlainXlat:
@@ -4474,9 +4545,12 @@ namespace Performance
 				FastRLEBlitTransXlatAlphaZReadWrite16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
 					c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.tint);
 			});
-		case BlitOp::RleTransLucent75AlphaZRead: return rleLucent.template operator()<true, true>(75);
-		case BlitOp::RleTransLucent50AlphaZRead: return rleLucent.template operator()<true, true>(50);
-		case BlitOp::RleTransLucent25AlphaZRead: return rleLucent.template operator()<true, true>(25);
+		case BlitOp::RleTransLucent75AlphaZRead:
+			return Phobos::Config::FixTransparencyBlitters ? rleLucentFixed(75) : rleLucent.template operator()<true, true>(75);
+		case BlitOp::RleTransLucent50AlphaZRead:
+			return Phobos::Config::FixTransparencyBlitters ? rleLucentFixed(50) : rleLucent.template operator()<true, true>(50);
+		case BlitOp::RleTransLucent25AlphaZRead:
+			return Phobos::Config::FixTransparencyBlitters ? rleLucentFixed(25) : rleLucent.template operator()<true, true>(25);
 		}
 	}
 
