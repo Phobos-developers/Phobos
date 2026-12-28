@@ -61,6 +61,7 @@ public:
 	Nullable<bool> NoTurret_TrackTarget;
 	Nullable<UnitTypeClass*> WaterImage_ConditionYellow;
 	Nullable<UnitTypeClass*> WaterImage_ConditionRed;
+	Nullable<UnitTypeClass*> WaterImage;
 
 	Valueable<int> FireUp;
 	Valueable<bool> FireUp_ResetInRetarget;
@@ -123,6 +124,7 @@ public:
 		, NoTurret_TrackTarget {}
 		, WaterImage_ConditionYellow {}
 		, WaterImage_ConditionRed {}
+		, WaterImage {}
 		, FireUp { -1 }
 		, FireUp_ResetInRetarget { true }
 		, TurretResponse {}

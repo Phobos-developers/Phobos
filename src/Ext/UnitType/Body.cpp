@@ -76,8 +76,9 @@ void UnitTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->NoTurret_TrackTarget.Read(exINI, pSection, "NoTurret.TrackTarget");
 	this->WaterImage_ConditionYellow.Read(exINI, pSection, "WaterImage.ConditionYellow");
 	this->WaterImage_ConditionRed.Read(exINI, pSection, "WaterImage.ConditionRed");
+	this->WaterImage.Read(exINI, pSection, "WaterImage");
 
-	this->NeedDamagedImage |= this->WaterImage_ConditionYellow.isset() || this->WaterImage_ConditionRed.isset();
+	this->NeedDamagedImage |= this->WaterImage_ConditionYellow.isset() || this->WaterImage_ConditionRed.isset() || this->WaterImage.isset();
 
 	this->TurretResponse.Read(exINI, pSection, "TurretResponse");
 	this->Deploy_SkipPassengerUnload.Read(exINI, pSection, "Deploy.SkipPassengerUnload");
@@ -180,6 +181,7 @@ void UnitTypeExt::Serialize(T& Stm)
 		.Process(this->NoTurret_TrackTarget)
 		.Process(this->WaterImage_ConditionYellow)
 		.Process(this->WaterImage_ConditionRed)
+		.Process(this->WaterImage)
 		.Process(this->FireUp)
 		.Process(this->FireUp_ResetInRetarget)
 		.Process(this->TurretResponse)
