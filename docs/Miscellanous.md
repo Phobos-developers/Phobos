@@ -299,10 +299,6 @@ The exception handler is enabled by default in all builds, including debug build
 The CnCNet 5 spawner uses the main loop exception handler for fixes. If you get any issues (crashes, bugs) in combination with that then please first test with the exception handler enabled.
 ```
 
-### Visual styles
-
-- gamemd.exe ships without an application manifest, so its windows bind the old Common Controls v5 and render in the Windows 9x style. Phobos now activates its embedded Common Controls v6 manifest for the lifetime of the process, so windows created by the game and Phobos - dialogs, message boxes and the crash dialog - render with modern visual styles.
-
 ## Player colors
 
 ### Unlimited skirmish colors
