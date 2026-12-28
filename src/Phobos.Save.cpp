@@ -37,7 +37,7 @@ void Phobos::PassiveSaveGame()
 		// Force a redraw so that our message gets printed.
 		if (Game::SpecialDialog == 0)
 		{
-			MapClass::Instance.MarkNeedsRedraw(2);
+			MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::All);
 			MapClass::Instance.Render();
 		}
 	};

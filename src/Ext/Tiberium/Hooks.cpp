@@ -136,7 +136,7 @@ DEFINE_HOOK(0x7235CE, TiberiumClass_Queue_Growth_At_Cell_CapacityGuard, 0x5)
 	GET(TiberiumClass*, pThis, ESI);
 	GET(CellStruct*, pCellCoords, EDI);
 	const auto& logic = pThis->GrowthLogic;
-	const int maxCount = PriorityQueueClassNode::SurfaceDataCount();
+	const int maxCount = MapClass::MapCellCount();
 	const int maxCells = GetMaxValidCells(maxCount);
 
 	if (pThis->GrowthLogic.Count >= maxCells)
@@ -145,7 +145,7 @@ DEFINE_HOOK(0x7235CE, TiberiumClass_Queue_Growth_At_Cell_CapacityGuard, 0x5)
 	// Prevent duplicate queue entries for cells already awaiting growth
 	if (logic.CellIndexesWithTiberium && pCellCoords)
 	{
-		const int surfaceIdx = PriorityQueueClassNode::ToSurfaceIndex(*pCellCoords);
+		const int surfaceIdx = MapClass::MapCellIndex(*pCellCoords);
 		if (surfaceIdx >= 0 && surfaceIdx < maxCount && logic.CellIndexesWithTiberium[surfaceIdx])
 			return ReturnEarly;
 	}
@@ -159,7 +159,7 @@ DEFINE_HOOK(0x7235CE, TiberiumClass_Queue_Growth_At_Cell_CapacityGuard, 0x5)
 DEFINE_HOOK(0x72302E, TiberiumClass_Grow_RequeueGuard, 0x6)
 {
 	GET(TiberiumClass*, pThis, ESI);
-	const int maxCount = PriorityQueueClassNode::SurfaceDataCount();
+	const int maxCount = MapClass::MapCellCount();
 	const int maxCells = GetMaxValidCells(maxCount);
 
 	// Compact and re-index active cells before buffer overflows
@@ -176,7 +176,7 @@ DEFINE_HOOK(0x722FF2, TiberiumClass_Grow_NodeSanityCheck, 0x8)
 {
 	enum { ExitLoop = 0x72324E, NextIteration = 0x72312F };
 
-	GET(PriorityQueueClassNode*, pNode, EBX);
+	GET(CellNode*, pNode, EBX);
 
 	if (!pNode)
 		return ExitLoop;
@@ -194,7 +194,7 @@ DEFINE_HOOK(0x722B48, TiberiumClass_Queue_Spread_At_Cell_CapacityGuard, 0x6)
 	GET(TiberiumClass*, pThis, ESI);
 	GET(CellStruct*, pCellCoords, EBP);
 	const auto& logic = pThis->SpreadLogic;
-	const int maxCount = PriorityQueueClassNode::SurfaceDataCount();
+	const int maxCount = MapClass::MapCellCount();
 	const int maxCells = GetMaxValidCells(maxCount);
 
 	if (pThis->SpreadLogic.Count >= maxCells)
@@ -203,7 +203,7 @@ DEFINE_HOOK(0x722B48, TiberiumClass_Queue_Spread_At_Cell_CapacityGuard, 0x6)
 	// Prevent duplicate queue entries for cells already awaiting spread
 	if (logic.CellIndexesWithTiberium && pCellCoords)
 	{
-		const int surfaceIdx = PriorityQueueClassNode::ToSurfaceIndex(*pCellCoords);
+		const int surfaceIdx = MapClass::MapCellIndex(*pCellCoords);
 		if (surfaceIdx >= 0 && surfaceIdx < maxCount && logic.CellIndexesWithTiberium[surfaceIdx])
 			return ReturnEarly;
 	}
@@ -218,7 +218,7 @@ DEFINE_HOOK(0x72252E, TiberiumClass_Spread_NodeSanityCheck, 0x8)
 {
 	enum { ExitLoop = 0x72275F, NextIteration = 0x722657 };
 
-	GET(PriorityQueueClassNode*, pNode, EAX);
+	GET(CellNode*, pNode, EAX);
 
 	if (!pNode)
 		return ExitLoop;
@@ -232,7 +232,7 @@ DEFINE_HOOK(0x72252E, TiberiumClass_Spread_NodeSanityCheck, 0x8)
 DEFINE_HOOK(0x722586, TiberiumClass_Spread_RequeueGuard, 0x6)
 {
 	GET(TiberiumClass*, pThis, EBX);
-	const int maxCount = PriorityQueueClassNode::SurfaceDataCount();
+	const int maxCount = MapClass::MapCellCount();
 	const int maxCells = GetMaxValidCells(maxCount);
 
 	// Compact and re-index active cells before buffer overflows
@@ -288,8 +288,8 @@ DEFINE_HOOK(0x72311E, TiberiumClass_GrowthAI_MaxStageSpread, 0x7)
 
 	if (pThis && pCellCoords)
 	{
-		const int surfaceIdx = PriorityQueueClassNode::ToSurfaceIndex(*pCellCoords);
-		const int maxCount = PriorityQueueClassNode::SurfaceDataCount();
+		const int surfaceIdx = MapClass::MapCellIndex(*pCellCoords);
+		const int maxCount = MapClass::MapCellCount();
 		const auto& logic = pThis->SpreadLogic;
 
 		if (surfaceIdx >= 0 && surfaceIdx < maxCount)
@@ -450,8 +450,8 @@ DEFINE_HOOK(0x4872A0, CellClass_IncreaseTiberium_Germinate_RegisterSpread, 0x6)
 	if (pThis && pTib && stage >= pTib->NumFrames - 1)
 	{
 		CellStruct mapCoords = pThis->MapCoords;
-		const int surfaceIdx = PriorityQueueClassNode::ToSurfaceIndex(mapCoords);
-		const int maxCount = PriorityQueueClassNode::SurfaceDataCount();
+		const int surfaceIdx = MapClass::MapCellIndex(mapCoords);
+		const int maxCount = MapClass::MapCellCount();
 		const auto& logic = pTib->SpreadLogic;
 
 		if (surfaceIdx >= 0 && surfaceIdx < maxCount)

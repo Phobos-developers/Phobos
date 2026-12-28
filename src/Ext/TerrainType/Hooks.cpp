@@ -215,8 +215,8 @@ DEFINE_HOOK(0x48381D, CellClass_SpreadTiberium_CellSpread, 0x6)
 
 				if (res && growthStage >= maxStage)
 				{
-					const int surfaceIdx = PriorityQueueClassNode::ToSurfaceIndex(tgtPos);
-					const int maxCount = PriorityQueueClassNode::SurfaceDataCount();
+					const int surfaceIdx = MapClass::MapCellIndex(tgtPos);
+					const int maxCount = MapClass::MapCellCount();
 					const auto& logic = pTib->SpreadLogic;
 
 					if (surfaceIdx >= 0 && surfaceIdx < maxCount)

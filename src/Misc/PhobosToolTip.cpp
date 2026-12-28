@@ -164,10 +164,24 @@ static void AppendTimePair(std::wstring& text, int minutes, int seconds)
 	AppendInt(text, seconds);
 }
 
+static constexpr bool IsToolTipTextBlank(const wchar_t* text) noexcept
+{
+	if (!text)
+		return true;
+
+	while (*text == L' ' || (*text >= L'\t' && *text <= L'\r') || *text == L'\u00A0' || *text == L'\u3000')
+		++text;
+
+	return *text == L'\0';
+}
+
 void PhobosToolTip::HelpText_Techno(TechnoTypeClass* pType)
 {
 	if (!pType)
+	{
+		this->TextBuffer.clear();
 		return;
+	}
 
 	auto const pData = TechnoTypeExt::Fetch(pType);
 
@@ -282,7 +296,7 @@ DEFINE_HOOK(0x6A9316, SidebarClass_StripClass_HelpText, 0x6)
 
 	GET(StripClass*, pThis, EAX);
 	PhobosToolTip::Instance.HelpText(pThis->Cameos[0]); // pStrip->Cameos[nID] in fact
-	R->EAX(L"X");
+	R->EAX(IsToolTipTextBlank(PhobosToolTip::Instance.GetBuffer()) ? nullptr : L"X");
 	return 0x6A93DE;
 }
 
@@ -321,12 +335,36 @@ DEFINE_HOOK(0x4AE51E, DisplayClass_GetToolTip_HelpText, 0x6)
 	return 0;
 }
 
+DEFINE_HOOK(0x724B06, ToolTipManager_Process_SkipEmptyText, 0x6)
+{
+	enum { CopyText = 0x724B19, ClearToolTip = 0x724B60 };
+
+	GET(const wchar_t*, pText, EAX);
+
+	if (IsToolTipTextBlank(pText))
+		return ClearToolTip;
+
+	R->EDI(pText);
+	return CopyText;
+}
+
 // TODO: reimplement CCToolTip::Draw2 completely
 
 DEFINE_HOOK(0x478EE1, CCToolTip_Draw2_SetBuffer, 0x6)
 {
+	enum { SkipDraw = 0x479041 };
+
+	auto text = R->EDI<const wchar_t*>();
+
 	if (PhobosToolTip::Instance.IsEnabled() && PhobosToolTip::Instance.IsCameo)
-		R->EDI(PhobosToolTip::Instance.GetBuffer());
+	{
+		text = PhobosToolTip::Instance.GetBuffer();
+		R->EDI(text);
+	}
+
+	if (!text || !*text)
+		return SkipDraw;
+
 	return 0;
 }
 

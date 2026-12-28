@@ -46,13 +46,9 @@ msgstr "修复了读取地图时若地图的 `Preview(Pack)` 节被放置于 `Ma
 
 msgid ""
 "Fixed the bug when retinting map lighting with a map action corrupted "
-"light sources."
-msgstr "修复了通过地图触发结果重绘地图光照时建筑光源不正常的 Bug。"
-
-msgid ""
-"Due to performance considerations, this fix may be disabled by setting "
-"`[AudioVisual] -> UseRetintFix=no` in `rulesmd.ini`."
-msgstr "出于性能考量，此修复可通过在 `rulesmd.ini` 中设置 `[AudioVisual] -> UseRetintFix=no` 来禁用。"
+"light sources, double-scaled non-white map brightness, or permanently "
+"leaked unused terrain `LightConvertClass` drawers."
+msgstr "修复了通过地图触发结果重绘地图光照时光源异常、非纯白地图亮度被二次缩放以及未使用的地形 `LightConvertClass` 永久泄漏的 Bug。"
 
 msgid ""
 "Fixed the bug when deploying mindcontrolled vehicle into a building "

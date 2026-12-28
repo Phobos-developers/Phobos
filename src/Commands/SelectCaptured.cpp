@@ -65,7 +65,7 @@ void SelectCapturedCommandClass::Execute(WWKey eInput) const
 
 	if (capturedPresent)
 	{
-		MapClass::Instance.MarkNeedsRedraw(1);
+		MapClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::Tactical);
 		MessageListClass::Instance.PrintMessage(GeneralUtils::LoadStringUnlessMissing("MSG:SelectCaptured", L"Captured units selected."), RulesClass::Instance->MessageDelay, HouseClass::CurrentPlayer->ColorSchemeIndex, true);
 		Unsorted::MoveFeedback = true;
 	}
