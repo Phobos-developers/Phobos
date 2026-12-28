@@ -5071,7 +5071,11 @@ namespace Performance
 
 		void Toggle() const
 		{
-			if (foot)
+			// Apply_Path_Collision_Avoidance can switch Avoidance to NONE when
+			// there is no path to mark. The original code re-checks the field
+			// before the ending call; mirror that so we never toggle stray
+			// IsPredictedPath flags on a second call.
+			if (foot && Read<int>(astar, 0x3C) != 0)
 				reinterpret_cast<void(__thiscall*)(Address, Address)>(0x0042ACF0)(astar, foot);
 		}
 	};
