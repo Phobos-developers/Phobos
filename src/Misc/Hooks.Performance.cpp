@@ -434,10 +434,7 @@ namespace Performance
 		};
 
 		RadarDirtyDeduper RadarDedup;
-	}
 
-	namespace
-	{
 		inline WORD* WrapBuffer16(WORD* ptr, uintptr_t end, size_t byteSize)
 		{
 			if (reinterpret_cast<uintptr_t>(ptr) >= end)
@@ -2024,56 +2021,53 @@ namespace Performance
 	// this for a neighborhood every frame; the retail path makes nine out-of-line
 	// cell lookups and reshapes the neighbor coordinates on the stack each time.
 	// The lookup order, InvalidCell stamping and sign-extended result are preserved.
-	namespace CellShadow
+	struct ShadowNeighbor
 	{
-		struct ShadowNeighbor
+		short X;
+		short Y;
+		int Bit;
+	};
+
+	constexpr ShadowNeighbor ShadowNeighbors[8] = {
+		{ -1, -1, 0x40 }, { 0, -1, 0x80 }, { 1, -1, 0x01 },
+		{ -1, 0, 0x20 }, { 1, 0, 0x02 },
+		{ -1, 1, 0x10 }, { 0, 1, 0x08 }, { 1, 1, 0x04 },
+	};
+
+	const signed char* const ShadowFrames = reinterpret_cast<const signed char*>(0x7F4194u);
+	constexpr unsigned AltFlagsOffset = offsetof(CellClass, AltFlags);
+	constexpr unsigned FlagsOffset = offsetof(CellClass, Flags);
+	constexpr std::uint32_t AltCovered = static_cast<std::uint32_t>(AltCellFlags::Clear);
+	constexpr std::uint32_t AltSeen = static_cast<std::uint32_t>(AltCellFlags::Mapped);
+	constexpr std::uint32_t FogCovered = static_cast<std::uint32_t>(CellFlags::Revealed);
+	constexpr std::uint32_t FogSeen = static_cast<std::uint32_t>(CellFlags::EdgeRevealed);
+
+	static inline int ShadowOf(const volatile CellStruct& cell, unsigned flagsOffset,
+		std::uint32_t covered, std::uint32_t seen)
+	{
+		auto const& map = MapClass::Instance;
+		const Address center = reinterpret_cast<Address>(
+			map.GetCellAt(CellStruct { cell.X, cell.Y }));
+		const std::uint32_t centerFlags = Read<std::uint32_t>(center, flagsOffset);
+
+		if (!(centerFlags & seen))
+			return (centerFlags & covered) ? -1 : -2;
+
+		int index = 0;
+
+		for (auto const& neighbor : ShadowNeighbors)
 		{
-			short X;
-			short Y;
-			int Bit;
-		};
+			const CellStruct at {
+				static_cast<short>(cell.X + neighbor.X),
+				static_cast<short>(cell.Y + neighbor.Y)
+			};
+			const Address nearby = reinterpret_cast<Address>(map.GetCellAt(at));
 
-		constexpr ShadowNeighbor ShadowNeighbors[8] = {
-			{ -1, -1, 0x40 }, { 0, -1, 0x80 }, { 1, -1, 0x01 },
-			{ -1, 0, 0x20 }, { 1, 0, 0x02 },
-			{ -1, 1, 0x10 }, { 0, 1, 0x08 }, { 1, 1, 0x04 },
-		};
-
-		const signed char* const ShadowFrames = reinterpret_cast<const signed char*>(0x7F4194u);
-		constexpr unsigned AltFlagsOffset = offsetof(CellClass, AltFlags);
-		constexpr unsigned FlagsOffset = offsetof(CellClass, Flags);
-		constexpr std::uint32_t AltCovered = static_cast<std::uint32_t>(AltCellFlags::Clear);
-		constexpr std::uint32_t AltSeen = static_cast<std::uint32_t>(AltCellFlags::Mapped);
-		constexpr std::uint32_t FogCovered = static_cast<std::uint32_t>(CellFlags::Revealed);
-		constexpr std::uint32_t FogSeen = static_cast<std::uint32_t>(CellFlags::EdgeRevealed);
-
-		__forceinline int ShadowOf(const volatile CellStruct& cell, unsigned flagsOffset,
-			std::uint32_t covered, std::uint32_t seen)
-		{
-			auto const& map = MapClass::Instance;
-			const Address center = reinterpret_cast<Address>(
-				map.GetCellAt(CellStruct { cell.X, cell.Y }));
-			const std::uint32_t centerFlags = Read<std::uint32_t>(center, flagsOffset);
-
-			if (!(centerFlags & seen))
-				return (centerFlags & covered) ? -1 : -2;
-
-			int index = 0;
-
-			for (auto const& neighbor : ShadowNeighbors)
-			{
-				const CellStruct at {
-					static_cast<short>(cell.X + neighbor.X),
-					static_cast<short>(cell.Y + neighbor.Y)
-				};
-				const Address nearby = reinterpret_cast<Address>(map.GetCellAt(at));
-
-				if (!(Read<std::uint32_t>(nearby, flagsOffset) & seen))
-					index |= neighbor.Bit;
-			}
-
-			return ShadowFrames[index];
+			if (!(Read<std::uint32_t>(nearby, flagsOffset) & seen))
+				index |= neighbor.Bit;
 		}
+
+		return ShadowFrames[index];
 	}
 
 	// The retail callers pass a flag slot for both fixed-mode entries, so keep the
@@ -2083,22 +2077,22 @@ namespace Performance
 	public:
 		int GetShroudFrame(const volatile CellStruct& cell, bool) const
 		{
-			return CellShadow::ShadowOf(cell, CellShadow::AltFlagsOffset,
-				CellShadow::AltCovered, CellShadow::AltSeen);
+			return ShadowOf(cell, AltFlagsOffset,
+				AltCovered, AltSeen);
 		}
 
 		int GetFogFrame(const volatile CellStruct& cell, bool) const
 		{
-			return CellShadow::ShadowOf(cell, CellShadow::FlagsOffset,
-				CellShadow::FogCovered, CellShadow::FogSeen);
+			return ShadowOf(cell, FlagsOffset,
+				FogCovered, FogSeen);
 		}
 
 		int GetOcclusion(const volatile CellStruct& cell, bool useShroudFrame) const
 		{
-			return CellShadow::ShadowOf(cell,
-				useShroudFrame ? CellShadow::FlagsOffset : CellShadow::AltFlagsOffset,
-				useShroudFrame ? CellShadow::FogCovered : CellShadow::AltCovered,
-				useShroudFrame ? CellShadow::FogSeen : CellShadow::AltSeen);
+			return ShadowOf(cell,
+				useShroudFrame ? FlagsOffset : AltFlagsOffset,
+				useShroudFrame ? FogCovered : AltCovered,
+				useShroudFrame ? FogSeen : AltSeen);
 		}
 	};
 
@@ -2569,103 +2563,97 @@ namespace Performance
 	// MMX_Brighten_565 (0x7DF280): the original spills the light byte to the stack
 	// and reads it back as a qword for each pixel. Keep the table arithmetic and
 	// skip sixteen-pixel stretches where the spotlight mask is all zero.
-	namespace Spotlight
+	static inline unsigned int BrightenChannel(unsigned int channel, unsigned int light)
 	{
-		__forceinline unsigned int BrightenChannel(unsigned int channel, unsigned int light)
-		{
-			const unsigned int value = ((channel * light) >> 8) + channel;
-			return (value < 255u ? value : 255u) >> 2;
-		}
+		const unsigned int value = ((channel * light) >> 8) + channel;
+		return (value < 255u ? value : 255u) >> 2;
+	}
 
-		void __cdecl Brighten565Fast(const BYTE* pSrc, WORD* pDst, int srcPitch, int dstPitch,
-			int width, int height, const DWORD* pTable)
+	static void __cdecl Brighten565Fast(const BYTE* pSrc, WORD* pDst, int srcPitch, int dstPitch,
+		int width, int height, const DWORD* pTable)
+	{
+		const __m128i zero = _mm_setzero_si128();
+
+		do
 		{
-			const __m128i zero = _mm_setzero_si128();
+			const BYTE* pLight = pSrc;
+			WORD* pPixel = pDst;
+			int remaining = width;
 
 			do
 			{
-				const BYTE* pLight = pSrc;
-				WORD* pPixel = pDst;
-				int remaining = width;
-
-				do
+				if (remaining >= 16
+					&& _mm_movemask_epi8(_mm_cmpeq_epi8(
+						_mm_loadu_si128(reinterpret_cast<const __m128i*>(pLight)), zero)) == 0xFFFF)
 				{
-					if (remaining >= 16
-						&& _mm_movemask_epi8(_mm_cmpeq_epi8(
-							_mm_loadu_si128(reinterpret_cast<const __m128i*>(pLight)), zero)) == 0xFFFF)
-					{
-						pLight += 16;
-						pPixel += 16;
-						remaining -= 16;
-						continue;
-					}
-
-					if (const unsigned int light = *pLight)
-					{
-						const DWORD channels = pTable[*pPixel];
-						const unsigned int blue = BrightenChannel(channels & 0xFFu, light);
-						const unsigned int green = BrightenChannel((channels >> 8) & 0xFFu, light);
-						const unsigned int red = BrightenChannel((channels >> 16) & 0xFFu, light);
-						*pPixel = static_cast<WORD>((blue >> 1) | (green << 5) | ((red << 10) & 0xF800u));
-					}
-
-					++pLight;
-					++pPixel;
-					--remaining;
+					pLight += 16;
+					pPixel += 16;
+					remaining -= 16;
+					continue;
 				}
-				while (remaining > 0);
 
-				pSrc += srcPitch;
-				pDst = reinterpret_cast<WORD*>(reinterpret_cast<BYTE*>(pDst) + dstPitch);
+				if (const unsigned int light = *pLight)
+				{
+					const DWORD channels = pTable[*pPixel];
+					const unsigned int blue = BrightenChannel(channels & 0xFFu, light);
+					const unsigned int green = BrightenChannel((channels >> 8) & 0xFFu, light);
+					const unsigned int red = BrightenChannel((channels >> 16) & 0xFFu, light);
+					*pPixel = static_cast<WORD>((blue >> 1) | (green << 5) | ((red << 10) & 0xF800u));
+				}
+
+				++pLight;
+				++pPixel;
+				--remaining;
 			}
-			while (--height);
+			while (remaining > 0);
+
+			pSrc += srcPitch;
+			pDst = reinterpret_cast<WORD*>(reinterpret_cast<BYTE*>(pDst) + dstPitch);
 		}
+		while (--height);
 	}
 
-	DEFINE_FUNCTION_JUMP(LJMP, 0x7DF280, Spotlight::Brighten565Fast);
+	DEFINE_FUNCTION_JUMP(LJMP, 0x7DF280, Brighten565Fast);
 
 	// IsometricTileTypeClass::Draw_Tile (0x547CF0), the lit depth-tested row loop
 	// (0x548D03-0x548E99): keep the retail per-pixel depth test, shade lookup,
 	// destination write and global state updates, but run the row loop in locals
 	// with next-row prefetching instead of reloading the globals every pixel.
-	namespace TileBlit
+	static inline void PrefetchRow(std::uintptr_t start, std::uint32_t pixels)
 	{
-		__forceinline void PrefetchRow(std::uintptr_t start, std::uint32_t pixels)
-		{
-			constexpr std::uintptr_t CacheLine = 64;
-			const std::uintptr_t end = start + pixels * 2;
+		constexpr std::uintptr_t CacheLine = 64;
+		const std::uintptr_t end = start + pixels * 2;
 
-			for (std::uintptr_t line = start & ~(CacheLine - 1); line < end; line += CacheLine)
-				_mm_prefetch(reinterpret_cast<const char*>(line), _MM_HINT_T0);
-		}
-
-		template <typename T>
-		T& Global(std::uintptr_t address)
-		{
-			return *reinterpret_cast<T*>(address);
-		}
-
-		auto& Source = Global<std::uint8_t*>(0xAA10B8);
-		auto& DepthSource = Global<std::uint8_t*>(0xAA10BC);
-		auto& Palette = Global<std::uint16_t*>(0xAA10C0);
-		auto& Depth = Global<std::uint16_t*>(0xAA10C4);
-		auto& Intensity = Global<std::uint16_t*>(0xAA10C8);
-		auto& Dest = Global<std::uint16_t*>(0xAA10CC);
-		auto& Shades = Global<std::uint16_t*>(0xAA10D0);
-		auto& RowOffsets = Global<std::uint8_t*>(0xAA10D4);
-		auto& RowStarts = Global<std::uint8_t*>(0xAA10D8);
-		auto& RowLengths = Global<std::uint8_t*>(0xAA10DC);
-		auto& SourceBase = Global<std::uint8_t*>(0xAA10E0);
-		auto& DepthSourceBase = Global<std::uintptr_t>(0xAA10E4);
-		auto& DestRow = Global<std::uintptr_t>(0xAA10E8);
-		auto& DepthRow = Global<std::uintptr_t>(0xAA10EC);
-		auto& IntensityRow = Global<std::uintptr_t>(0xAA10F0);
-		auto& RowCount = Global<int>(0xAA10F8);
-		auto& DepthBase = Global<std::uint32_t>(0xAA1104);
-		auto& DepthPitch = Global<int>(0xAA1108);
-		auto& IntensityPitch = Global<int>(0xAA110C);
-		auto& DestPitch = Global<int>(0xAA1110);
+		for (std::uintptr_t line = start & ~(CacheLine - 1); line < end; line += CacheLine)
+			_mm_prefetch(reinterpret_cast<const char*>(line), _MM_HINT_T0);
 	}
+
+	template <typename T>
+	static T& TileBlitGlobal(std::uintptr_t address)
+	{
+		return *reinterpret_cast<T*>(address);
+	}
+
+	static auto& TileSource = TileBlitGlobal<std::uint8_t*>(0xAA10B8);
+	static auto& TileDepthSource = TileBlitGlobal<std::uint8_t*>(0xAA10BC);
+	static auto& TilePalette = TileBlitGlobal<std::uint16_t*>(0xAA10C0);
+	static auto& TileDepth = TileBlitGlobal<std::uint16_t*>(0xAA10C4);
+	static auto& TileIntensity = TileBlitGlobal<std::uint16_t*>(0xAA10C8);
+	static auto& TileDest = TileBlitGlobal<std::uint16_t*>(0xAA10CC);
+	static auto& TileShades = TileBlitGlobal<std::uint16_t*>(0xAA10D0);
+	static auto& TileRowOffsets = TileBlitGlobal<std::uint8_t*>(0xAA10D4);
+	static auto& TileRowStarts = TileBlitGlobal<std::uint8_t*>(0xAA10D8);
+	static auto& TileRowLengths = TileBlitGlobal<std::uint8_t*>(0xAA10DC);
+	static auto& TileSourceBase = TileBlitGlobal<std::uint8_t*>(0xAA10E0);
+	static auto& TileDepthSourceBase = TileBlitGlobal<std::uintptr_t>(0xAA10E4);
+	static auto& TileDestRow = TileBlitGlobal<std::uintptr_t>(0xAA10E8);
+	static auto& TileDepthRow = TileBlitGlobal<std::uintptr_t>(0xAA10EC);
+	static auto& TileIntensityRow = TileBlitGlobal<std::uintptr_t>(0xAA10F0);
+	static auto& TileRowCount = TileBlitGlobal<int>(0xAA10F8);
+	static auto& TileDepthBase = TileBlitGlobal<std::uint32_t>(0xAA1104);
+	static auto& TileDepthPitch = TileBlitGlobal<int>(0xAA1108);
+	static auto& TileIntensityPitch = TileBlitGlobal<int>(0xAA110C);
+	static auto& TileDestPitch = TileBlitGlobal<int>(0xAA1110);
 
 	DEFINE_HOOK(0x548D03, IsometricTileTypeClass_DrawTile_LitDepthRows_Fast, 0xA)
 	{
@@ -2679,7 +2667,7 @@ namespace Performance
 			return Done;
 		}
 
-		std::uintptr_t destRow = reinterpret_cast<std::uintptr_t>(TileBlit::Dest);
+		std::uintptr_t destRow = reinterpret_cast<std::uintptr_t>(TileDest);
 		std::uintptr_t depthRow = R->ECX();
 		std::uintptr_t intensityRow = R->EAX();
 		std::uintptr_t lengths = 0;
@@ -2687,28 +2675,28 @@ namespace Performance
 
 		do
 		{
-			const std::uint32_t offset = *reinterpret_cast<const std::uint16_t*>(TileBlit::RowOffsets);
-			const std::uint8_t* pSource = TileBlit::SourceBase + offset;
-			const std::uint8_t* pDepthSource = reinterpret_cast<const std::uint8_t*>(offset + TileBlit::DepthSourceBase);
-			const std::uint32_t start = static_cast<std::uint32_t>(*TileBlit::RowStarts) * 2;
-			TileBlit::DestRow = destRow;
-			TileBlit::DepthRow = depthRow;
-			TileBlit::IntensityRow = intensityRow;
+			const std::uint32_t offset = *reinterpret_cast<const std::uint16_t*>(TileRowOffsets);
+			const std::uint8_t* pSource = TileSourceBase + offset;
+			const std::uint8_t* pDepthSource = reinterpret_cast<const std::uint8_t*>(offset + TileDepthSourceBase);
+			const std::uint32_t start = static_cast<std::uint32_t>(*TileRowStarts) * 2;
+			TileDestRow = destRow;
+			TileDepthRow = depthRow;
+			TileIntensityRow = intensityRow;
 
 			std::uint16_t* pDest = reinterpret_cast<std::uint16_t*>(destRow + start);
 			std::uint16_t* pDepth = reinterpret_cast<std::uint16_t*>(depthRow + start);
 			const std::uint16_t* pIntensity = reinterpret_cast<const std::uint16_t*>(intensityRow + start);
-			const std::uint32_t count = *TileBlit::RowLengths;
+			const std::uint32_t count = *TileRowLengths;
 
 			if (count)
 			{
-				TileBlit::PrefetchRow(depthRow + TileBlit::DepthPitch * 2 + start, count);
-				TileBlit::PrefetchRow(intensityRow + TileBlit::IntensityPitch * 2 + start, count);
-				TileBlit::PrefetchRow(destRow + TileBlit::DestPitch + start, count);
+				PrefetchRow(depthRow + TileDepthPitch * 2 + start, count);
+				PrefetchRow(intensityRow + TileIntensityPitch * 2 + start, count);
+				PrefetchRow(destRow + TileDestPitch + start, count);
 
-				const std::uint16_t* const pPalette = TileBlit::Palette;
-				const std::uint16_t* const pShades = TileBlit::Shades;
-				const std::uint32_t depthBase = TileBlit::DepthBase;
+				const std::uint16_t* const pPalette = TilePalette;
+				const std::uint16_t* const pShades = TileShades;
+				const std::uint32_t depthBase = TileDepthBase;
 				std::uint32_t lastIntensity = 0x10000;
 				std::uint32_t shade = 0;
 				bool drew = false;
@@ -2734,31 +2722,31 @@ namespace Performance
 				}
 
 				if (drew)
-					rows = TileBlit::RowCount;
+					rows = TileRowCount;
 
-				TileBlit::Source = const_cast<std::uint8_t*>(pSource) + count;
-				TileBlit::DepthSource = const_cast<std::uint8_t*>(pDepthSource) + count;
+				TileSource = const_cast<std::uint8_t*>(pSource) + count;
+				TileDepthSource = const_cast<std::uint8_t*>(pDepthSource) + count;
 			}
 			else
 			{
-				TileBlit::Source = const_cast<std::uint8_t*>(pSource);
-				TileBlit::DepthSource = const_cast<std::uint8_t*>(pDepthSource);
+				TileSource = const_cast<std::uint8_t*>(pSource);
+				TileDepthSource = const_cast<std::uint8_t*>(pDepthSource);
 			}
 
-			destRow = TileBlit::DestRow + TileBlit::DestPitch;
-			depthRow = TileBlit::DepthRow + TileBlit::DepthPitch * 2;
-			intensityRow = TileBlit::IntensityRow + TileBlit::IntensityPitch * 2;
-			TileBlit::RowOffsets += 0x78;
-			TileBlit::RowStarts += 0x3C;
-			TileBlit::RowLengths += 0x3C;
-			lengths = reinterpret_cast<std::uintptr_t>(TileBlit::RowLengths);
+			destRow = TileDestRow + TileDestPitch;
+			depthRow = TileDepthRow + TileDepthPitch * 2;
+			intensityRow = TileIntensityRow + TileIntensityPitch * 2;
+			TileRowOffsets += 0x78;
+			TileRowStarts += 0x3C;
+			TileRowLengths += 0x3C;
+			lengths = reinterpret_cast<std::uintptr_t>(TileRowLengths);
 			++row;
 		}
 		while (row < rows);
 
-		TileBlit::Dest = reinterpret_cast<std::uint16_t*>(destRow);
-		TileBlit::Depth = reinterpret_cast<std::uint16_t*>(depthRow);
-		TileBlit::Intensity = reinterpret_cast<std::uint16_t*>(intensityRow);
+		TileDest = reinterpret_cast<std::uint16_t*>(destRow);
+		TileDepth = reinterpret_cast<std::uint16_t*>(depthRow);
+		TileIntensity = reinterpret_cast<std::uint16_t*>(intensityRow);
 
 		R->EAX(intensityRow);
 		R->ECX(depthRow);
@@ -3578,410 +3566,400 @@ namespace Performance
 		return 0;
 	}
 
-	inline int RleSkipLeading(const unsigned char*& sptr, int count);
+	static inline int RleSkipLeading(const unsigned char*& sptr, int count);
 
 	// Fast 16bpp bit/RLE blitter primitives; the public entry points select a
 	// compile-time encoding/color/depth specialization for the current blit op.
-	namespace BlitDetail
+	template <class WritePixel>
+	static inline void WriteEight(WritePixel write)
 	{
-		template <class WritePixel>
-		inline void WriteEight(WritePixel write)
+		write(0); write(1); write(2); write(3);
+		write(4); write(5); write(6); write(7);
+	}
+
+	enum class Encoding { Plain, Transparent, RLE };
+	enum class Color { Translate, Darken, Alpha };
+	enum class Depth { None, Read, Write };
+
+	struct Buffer16
+	{
+		std::uint16_t* ptr;
+		std::uintptr_t end;
+		std::size_t bytes;
+
+		bool Fits(int length) const
 		{
-			write(0); write(1); write(2); write(3);
-			write(4); write(5); write(6); write(7);
+			const auto start = reinterpret_cast<std::uintptr_t>(ptr);
+			return start <= end && static_cast<std::size_t>(length) <= (end - start) / 2u;
 		}
 
-		enum class Encoding { Plain, Transparent, RLE };
-		enum class Color { Translate, Darken, Alpha };
-		enum class Depth { None, Read, Write };
-
-		struct Buffer16
+		void Advance(int count)
 		{
-			std::uint16_t* ptr;
-			std::uintptr_t end;
-			std::size_t bytes;
+			const auto remaining = end - reinterpret_cast<std::uintptr_t>(ptr);
+			const auto step = static_cast<std::size_t>(count) * 2u;
 
-			bool Fits(int length) const
+			if (step < remaining)
 			{
-				const auto start = reinterpret_cast<std::uintptr_t>(ptr);
-				return start <= end && static_cast<std::size_t>(length) <= (end - start) / 2u;
-			}
-
-			void Advance(int count)
-			{
-				const auto remaining = end - reinterpret_cast<std::uintptr_t>(ptr);
-				const auto step = static_cast<std::size_t>(count) * 2u;
-
-				if (step < remaining)
-				{
-					ptr += count;
-				}
-				else
-				{
-					const auto extra = step - remaining;
-					ptr = reinterpret_cast<std::uint16_t*>(end - bytes
-						+ (extra < bytes ? extra : extra % bytes));
-				}
-			}
-		};
-
-		struct DepthRow
-		{
-			int minimum;
-			Buffer16 buffer;
-			const signed char* shape = nullptr;
-		};
-
-		struct AlphaRow
-		{
-			Buffer16 buffer;
-			const std::uint16_t* lut;
-			std::uint16_t tint = 0;
-		};
-
-		inline __m128i Select8(__m128i pass, __m128i replacement, __m128i original)
-		{
-			return _mm_or_si128(_mm_and_si128(pass, replacement), _mm_andnot_si128(pass, original));
-		}
-
-		// Valid values are 25, 50 and 75; anything else is treated as 25.
-		inline std::uint16_t Lucent(std::uint16_t d, std::uint16_t s, std::uint16_t mask, int pct)
-		{
-			const int shift = pct == 50 ? 1 : 2;
-			const int dest = (d >> shift) & mask, source = (s >> shift) & mask;
-
-			if (pct == 50)
-				return static_cast<std::uint16_t>(dest + source);
-
-			if (pct == 75)
-				return static_cast<std::uint16_t>(3 * dest + source);
-
-			return static_cast<std::uint16_t>(dest + 3 * source);
-		}
-
-		inline __m128i Lucent8(__m128i d, __m128i s, __m128i mask, int pct)
-		{
-			const __m128i dest = pct == 50
-				? _mm_and_si128(_mm_srli_epi16(d, 1), mask)
-				: _mm_and_si128(_mm_srli_epi16(d, 2), mask);
-			const __m128i source = pct == 50
-				? _mm_and_si128(_mm_srli_epi16(s, 1), mask)
-				: _mm_and_si128(_mm_srli_epi16(s, 2), mask);
-			const __m128i sum = _mm_add_epi16(dest, source);
-
-			if (pct == 50)
-				return sum;
-
-			if (pct == 75)
-				return _mm_add_epi16(sum, _mm_slli_epi16(dest, 1));
-
-			return _mm_add_epi16(sum, _mm_slli_epi16(source, 1));
-		}
-
-		inline bool RleOpaque8(const unsigned char* src)
-		{
-			if (!src[0] || !src[1] || !src[2] || !src[3] || !src[4] || !src[5])
-				return false;
-
-			const __m128i s8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(src));
-			return _mm_movemask_epi8(_mm_cmpeq_epi8(s8, _mm_setzero_si128())) == 0xFF00;
-		}
-
-		inline __m128i ShapeDepth8(const signed char* zs, __m128i zminV)
-		{
-			const __m128i zs8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(zs));
-			const __m128i zs16 = _mm_srai_epi16(_mm_unpacklo_epi8(_mm_setzero_si128(), zs8), 8);
-			return _mm_sub_epi16(zminV, zs16);
-		}
-
-		template <Color Mode>
-		__forceinline void Paint8(std::uint16_t* dst, const unsigned char* src, __m128i pass,
-			const std::uint16_t* xlat, __m128i mask, const AlphaRow& alpha, int pct)
-		{
-			const int lanes = _mm_movemask_epi8(pass);
-
-			if (!lanes)
-				return;
-
-			auto* out = reinterpret_cast<__m128i*>(dst);
-
-			if constexpr (Mode == Color::Darken)
-			{
-				const __m128i d = _mm_loadu_si128(out);
-				const __m128i dark = _mm_and_si128(_mm_srli_epi16(d, 1), mask);
-				_mm_storeu_si128(out, Select8(pass, dark, d));
+				ptr += count;
 			}
 			else
 			{
-				const auto* ab = alpha.buffer.ptr;
-				bool zeroAlpha = false;
-				unsigned base = 0;
-
-				if constexpr (Mode != Color::Translate)
-				{
-					const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ab));
-					zeroAlpha = _mm_movemask_epi8(_mm_cmpeq_epi16(a, _mm_setzero_si128())) == 0xFFFF;
-
-					if (zeroAlpha)
-						base = alpha.lut[0];
-				}
-
-				auto fetch = [&](int k) -> std::uint16_t
-				{
-					if constexpr (Mode == Color::Translate)
-					{
-						return xlat[src[k]];
-					}
-					else
-					{
-						auto color = xlat[src[k] | (zeroAlpha ? base : alpha.lut[ab[k]])];
-
-						if constexpr (Mode == Color::Alpha)
-							color |= alpha.tint;
-
-						return color;
-					}
-				};
-
-				if (lanes == 0xFFFF)
-				{
-					if (pct == 0)
-					{
-						WriteEight([&](int k) { dst[k] = fetch(k); });
-					}
-					else
-					{
-						const auto c0 = fetch(0), c1 = fetch(1), c2 = fetch(2), c3 = fetch(3);
-						const auto c4 = fetch(4), c5 = fetch(5), c6 = fetch(6), c7 = fetch(7);
-						const __m128i s = _mm_set_epi16(c7, c6, c5, c4, c3, c2, c1, c0);
-						_mm_storeu_si128(out, Lucent8(_mm_loadu_si128(out), s, mask, pct));
-					}
-				}
-				else
-				{
-					const auto maskScalar = static_cast<std::uint16_t>(_mm_cvtsi128_si32(mask));
-
-					for (unsigned bits = static_cast<unsigned>(lanes) & 0x5555u; bits; bits &= bits - 1)
-					{
-						const int k = FastCtz32(bits) >> 1;
-
-						if (pct == 0)
-							dst[k] = fetch(k);
-						else
-							dst[k] = Lucent(dst[k], fetch(k), maskScalar, pct);
-					}
-				}
+				const auto extra = step - remaining;
+				ptr = reinterpret_cast<std::uint16_t*>(end - bytes
+					+ (extra < bytes ? extra : extra % bytes));
 			}
 		}
+	};
 
-		template <Encoding Input, Color Mode, Depth Z = Depth::None>
-		inline void Draw16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip,
-			const std::uint16_t* xlat, std::uint16_t mask = 0, DepthRow z = {}, AlphaRow alpha = {}, int pct = 0)
+	struct DepthRow
+	{
+		int minimum;
+		Buffer16 buffer;
+		const signed char* shape = nullptr;
+	};
+
+	struct AlphaRow
+	{
+		Buffer16 buffer;
+		const std::uint16_t* lut;
+		std::uint16_t tint = 0;
+	};
+
+	static inline __m128i Select8(__m128i pass, __m128i replacement, __m128i original)
+	{
+		return _mm_or_si128(_mm_and_si128(pass, replacement), _mm_andnot_si128(pass, original));
+	}
+
+	// Valid values are 25, 50 and 75; anything else is treated as 25.
+	static inline std::uint16_t Lucent(std::uint16_t d, std::uint16_t s, std::uint16_t mask, int pct)
+	{
+		const int shift = pct == 50 ? 1 : 2;
+		const int dest = (d >> shift) & mask, source = (s >> shift) & mask;
+
+		if (pct == 50)
+			return static_cast<std::uint16_t>(dest + source);
+
+		if (pct == 75)
+			return static_cast<std::uint16_t>(3 * dest + source);
+
+		return static_cast<std::uint16_t>(dest + 3 * source);
+	}
+
+	static inline __m128i Lucent8(__m128i d, __m128i s, __m128i mask, int pct)
+	{
+		const __m128i dest = pct == 50
+			? _mm_and_si128(_mm_srli_epi16(d, 1), mask)
+			: _mm_and_si128(_mm_srli_epi16(d, 2), mask);
+		const __m128i source = pct == 50
+			? _mm_and_si128(_mm_srli_epi16(s, 1), mask)
+			: _mm_and_si128(_mm_srli_epi16(s, 2), mask);
+		const __m128i sum = _mm_add_epi16(dest, source);
+
+		if (pct == 50)
+			return sum;
+
+		if (pct == 75)
+			return _mm_add_epi16(sum, _mm_slli_epi16(dest, 1));
+
+		return _mm_add_epi16(sum, _mm_slli_epi16(source, 1));
+	}
+
+	static inline bool RleOpaque8(const unsigned char* src)
+	{
+		if (!src[0] || !src[1] || !src[2] || !src[3] || !src[4] || !src[5])
+			return false;
+
+		const __m128i s8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(src));
+		return _mm_movemask_epi8(_mm_cmpeq_epi8(s8, _mm_setzero_si128())) == 0xFF00;
+	}
+
+	static inline __m128i ShapeDepth8(const signed char* zs, __m128i zminV)
+	{
+		const __m128i zs8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(zs));
+		const __m128i zs16 = _mm_srai_epi16(_mm_unpacklo_epi8(_mm_setzero_si128(), zs8), 8);
+		return _mm_sub_epi16(zminV, zs16);
+	}
+
+	template <Color Mode>
+	static inline void Paint8(std::uint16_t* dst, const unsigned char* src, __m128i pass,
+		const std::uint16_t* xlat, __m128i mask, const AlphaRow& alpha, int pct)
+	{
+		const int lanes = _mm_movemask_epi8(pass);
+
+		if (!lanes)
+			return;
+
+		auto* out = reinterpret_cast<__m128i*>(dst);
+
+		if constexpr (Mode == Color::Darken)
 		{
-			constexpr bool rle = Input == Encoding::RLE;
-			constexpr bool useZ = Z != Depth::None;
-			constexpr bool useAlpha = Mode == Color::Alpha;
+			const __m128i d = _mm_loadu_si128(out);
+			const __m128i dark = _mm_and_si128(_mm_srli_epi16(d, 1), mask);
+			_mm_storeu_si128(out, Select8(pass, dark, d));
+		}
+		else
+		{
+			const auto* ab = alpha.buffer.ptr;
+			bool zeroAlpha = false;
+			unsigned base = 0;
 
-			if (length <= 0)
-				return;
-
-			if constexpr (rle)
+			if constexpr (Mode != Color::Translate)
 			{
-				if (leadskip > 0)
-				{
-					const int extra = RleSkipLeading(src, leadskip);
+				const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ab));
+				zeroAlpha = _mm_movemask_epi8(_mm_cmpeq_epi16(a, _mm_setzero_si128())) == 0xFFFF;
 
-					if (extra >= length)
-						return;
-
-					dst += extra;
-					length -= extra;
-
-					if constexpr (useZ)
-						z.buffer.Advance(extra);
-
-					if constexpr (useAlpha)
-						alpha.buffer.Advance(extra);
-				}
-			}
-			else if constexpr (useZ)
-			{
-				if (z.minimum >= 65535)
-					return;
+				if (zeroAlpha)
+					base = alpha.lut[0];
 			}
 
-			auto paint = [&](unsigned char v, int i)
+			auto fetch = [&](int k) -> std::uint16_t
 			{
-				int depth = z.minimum;
-
-				if constexpr (useZ)
+				if constexpr (Mode == Color::Translate)
 				{
-					if constexpr (rle)
-						depth -= int(z.shape[i]);
-
-					if (depth >= int(z.buffer.ptr[i]))
-						return;
-				}
-
-				if constexpr (Mode == Color::Darken)
-				{
-					dst[i] = static_cast<std::uint16_t>((dst[i] >> 1) & mask);
+					return xlat[src[k]];
 				}
 				else
 				{
-					unsigned index = v;
-
-					if constexpr (useAlpha)
-						index |= alpha.lut[alpha.buffer.ptr[i]];
-
-					auto color = xlat[index];
+					auto color = xlat[src[k] | (zeroAlpha ? base : alpha.lut[ab[k]])];
 
 					if constexpr (Mode == Color::Alpha)
 						color |= alpha.tint;
 
-					if (pct != 0)
-						color = Lucent(dst[i], color, mask, pct);
-
-					dst[i] = color;
+					return color;
 				}
-
-				if constexpr (Z == Depth::Write)
-					z.buffer.ptr[i] = static_cast<std::uint16_t>(depth);
 			};
 
-			bool fits = true;
-
-			if constexpr (useZ)
-				fits = fits && z.buffer.Fits(length);
-
-			if constexpr (useAlpha)
-				fits = fits && alpha.buffer.Fits(length);
-
-			if (!fits)
+			if (lanes == 0xFFFF)
 			{
-				while (length > 0)
+				if (pct == 0)
 				{
-					const unsigned char v = *src++;
-					const int run = rle && !v ? *src++ : 1;
-
-					if (v || Input == Encoding::Plain)
-						paint(v, 0);
-
-					if (run >= length)
-						break;
-
-					length -= run;
-					dst += run;
-
-					if constexpr (useZ)
-						z.buffer.Advance(run);
-
-					if constexpr (useZ && rle)
-						z.shape += run;
-
-					if constexpr (useAlpha)
-						alpha.buffer.Advance(run);
-				}
-
-				return;
-			}
-
-			const bool vectorZ = !useZ || !rle || (z.minimum >= 128 && z.minimum <= 65407);
-			const __m128i zero = _mm_setzero_si128();
-			const __m128i full = _mm_set1_epi16(-1);
-			const __m128i sign = _mm_set1_epi16(static_cast<short>(0x8000));
-			const __m128i zmin = _mm_set1_epi16(static_cast<short>(z.minimum));
-			const __m128i mask8 = _mm_set1_epi16(static_cast<short>(mask));
-
-			for (int i = 0; i < length;)
-			{
-				if (length - i >= 8 && vectorZ && (!rle || RleOpaque8(src)))
-				{
-					const auto* block = src;
-					src += 8;
-					__m128i pass = full;
-
-					if constexpr (Input == Encoding::Transparent)
-					{
-						const __m128i v = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(block));
-						const __m128i empty = _mm_cmpeq_epi8(v, zero);
-
-						if (_mm_movemask_epi8(empty) == 0xFFFF)
-						{
-							i += 8;
-							continue;
-						}
-
-						pass = _mm_andnot_si128(_mm_unpacklo_epi8(empty, empty), full);
-					}
-
-					if constexpr (useZ)
-					{
-						auto* zb = reinterpret_cast<__m128i*>(z.buffer.ptr + i);
-						__m128i depth = zmin;
-
-						if constexpr (rle)
-							depth = ShapeDepth8(z.shape + i, zmin);
-
-						const __m128i old = _mm_loadu_si128(zb);
-
-						bool compareCloser = true;
-
-						if constexpr (!rle)
-							compareCloser = z.minimum >= 0;
-
-						if (compareCloser)
-						{
-							const __m128i closer = _mm_cmpgt_epi16(
-								_mm_xor_si128(old, sign), _mm_xor_si128(depth, sign));
-							pass = _mm_and_si128(pass, closer);
-						}
-
-						if constexpr (Z == Depth::Write)
-							_mm_storeu_si128(zb, Select8(pass, depth, old));
-					}
-
-					auto row = alpha;
-
-					if constexpr (useAlpha)
-						row.buffer.ptr += i;
-
-					Paint8<Mode>(dst + i, block, pass, xlat, mask8, row, pct);
-					i += 8;
+					WriteEight([&](int k) { dst[k] = fetch(k); });
 				}
 				else
 				{
-					const unsigned char v = *src++;
+					const auto c0 = fetch(0), c1 = fetch(1), c2 = fetch(2), c3 = fetch(3);
+					const auto c4 = fetch(4), c5 = fetch(5), c6 = fetch(6), c7 = fetch(7);
+					const __m128i s = _mm_set_epi16(c7, c6, c5, c4, c3, c2, c1, c0);
+					_mm_storeu_si128(out, Lucent8(_mm_loadu_si128(out), s, mask, pct));
+				}
+			}
+			else
+			{
+				const auto maskScalar = static_cast<std::uint16_t>(_mm_cvtsi128_si32(mask));
 
-					if constexpr (rle)
-					{
-						if (!v)
-						{
-							const int run = *src++;
+				for (unsigned bits = static_cast<unsigned>(lanes) & 0x5555u; bits; bits &= bits - 1)
+				{
+					const int k = FastCtz32(bits) >> 1;
 
-							if (run >= length - i)
-								break;
-
-							i += run;
-							continue;
-						}
-					}
-
-					if (v || Input == Encoding::Plain)
-						paint(v, i);
-
-					++i;
+					if (pct == 0)
+						dst[k] = fetch(k);
+					else
+						dst[k] = Lucent(dst[k], fetch(k), maskScalar, pct);
 				}
 			}
 		}
 	}
 
-	using BlitDetail::Draw16;
-	using BlitDetail::Encoding;
-	using BlitDetail::Color;
-	using BlitDetail::Depth;
-	using BlitDetail::DepthRow;
-	using BlitDetail::AlphaRow;
+	template <Encoding Input, Color Mode, Depth Z = Depth::None>
+	static inline void Draw16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip,
+		const std::uint16_t* xlat, std::uint16_t mask = 0, DepthRow z = {}, AlphaRow alpha = {}, int pct = 0)
+	{
+		constexpr bool rle = Input == Encoding::RLE;
+		constexpr bool useZ = Z != Depth::None;
+		constexpr bool useAlpha = Mode == Color::Alpha;
+
+		if (length <= 0)
+			return;
+
+		if constexpr (rle)
+		{
+			if (leadskip > 0)
+			{
+				const int extra = RleSkipLeading(src, leadskip);
+
+				if (extra >= length)
+					return;
+
+				dst += extra;
+				length -= extra;
+
+				if constexpr (useZ)
+					z.buffer.Advance(extra);
+
+				if constexpr (useAlpha)
+					alpha.buffer.Advance(extra);
+			}
+		}
+		else if constexpr (useZ)
+		{
+			if (z.minimum >= 65535)
+				return;
+		}
+
+		auto paint = [&](unsigned char v, int i)
+		{
+			int depth = z.minimum;
+
+			if constexpr (useZ)
+			{
+				if constexpr (rle)
+					depth -= int(z.shape[i]);
+
+				if (depth >= int(z.buffer.ptr[i]))
+					return;
+			}
+
+			if constexpr (Mode == Color::Darken)
+			{
+				dst[i] = static_cast<std::uint16_t>((dst[i] >> 1) & mask);
+			}
+			else
+			{
+				unsigned index = v;
+
+				if constexpr (useAlpha)
+					index |= alpha.lut[alpha.buffer.ptr[i]];
+
+				auto color = xlat[index];
+
+				if constexpr (Mode == Color::Alpha)
+					color |= alpha.tint;
+
+				if (pct != 0)
+					color = Lucent(dst[i], color, mask, pct);
+
+				dst[i] = color;
+			}
+
+			if constexpr (Z == Depth::Write)
+				z.buffer.ptr[i] = static_cast<std::uint16_t>(depth);
+		};
+
+		bool fits = true;
+
+		if constexpr (useZ)
+			fits = fits && z.buffer.Fits(length);
+
+		if constexpr (useAlpha)
+			fits = fits && alpha.buffer.Fits(length);
+
+		if (!fits)
+		{
+			while (length > 0)
+			{
+				const unsigned char v = *src++;
+				const int run = rle && !v ? *src++ : 1;
+
+				if (v || Input == Encoding::Plain)
+					paint(v, 0);
+
+				if (run >= length)
+					break;
+
+				length -= run;
+				dst += run;
+
+				if constexpr (useZ)
+					z.buffer.Advance(run);
+
+				if constexpr (useZ && rle)
+					z.shape += run;
+
+				if constexpr (useAlpha)
+					alpha.buffer.Advance(run);
+			}
+
+			return;
+		}
+
+		const bool vectorZ = !useZ || !rle || (z.minimum >= 128 && z.minimum <= 65407);
+		const __m128i zero = _mm_setzero_si128();
+		const __m128i full = _mm_set1_epi16(-1);
+		const __m128i sign = _mm_set1_epi16(static_cast<short>(0x8000));
+		const __m128i zmin = _mm_set1_epi16(static_cast<short>(z.minimum));
+		const __m128i mask8 = _mm_set1_epi16(static_cast<short>(mask));
+
+		for (int i = 0; i < length;)
+		{
+			if (length - i >= 8 && vectorZ && (!rle || RleOpaque8(src)))
+			{
+				const auto* block = src;
+				src += 8;
+				__m128i pass = full;
+
+				if constexpr (Input == Encoding::Transparent)
+				{
+					const __m128i v = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(block));
+					const __m128i empty = _mm_cmpeq_epi8(v, zero);
+
+					if (_mm_movemask_epi8(empty) == 0xFFFF)
+					{
+						i += 8;
+						continue;
+					}
+
+					pass = _mm_andnot_si128(_mm_unpacklo_epi8(empty, empty), full);
+				}
+
+				if constexpr (useZ)
+				{
+					auto* zb = reinterpret_cast<__m128i*>(z.buffer.ptr + i);
+					__m128i depth = zmin;
+
+					if constexpr (rle)
+						depth = ShapeDepth8(z.shape + i, zmin);
+
+					const __m128i old = _mm_loadu_si128(zb);
+
+					bool compareCloser = true;
+
+					if constexpr (!rle)
+						compareCloser = z.minimum >= 0;
+
+					if (compareCloser)
+					{
+						const __m128i closer = _mm_cmpgt_epi16(
+							_mm_xor_si128(old, sign), _mm_xor_si128(depth, sign));
+						pass = _mm_and_si128(pass, closer);
+					}
+
+					if constexpr (Z == Depth::Write)
+						_mm_storeu_si128(zb, Select8(pass, depth, old));
+				}
+
+				auto row = alpha;
+
+				if constexpr (useAlpha)
+					row.buffer.ptr += i;
+
+				Paint8<Mode>(dst + i, block, pass, xlat, mask8, row, pct);
+				i += 8;
+			}
+			else
+			{
+				const unsigned char v = *src++;
+
+				if constexpr (rle)
+				{
+					if (!v)
+					{
+						const int run = *src++;
+
+						if (run >= length - i)
+							break;
+
+						i += run;
+						continue;
+					}
+				}
+
+				if (v || Input == Encoding::Plain)
+					paint(v, i);
+
+				++i;
+			}
+		}
+	}
 
 	inline const std::uint16_t* RetailAlphaRow(const std::uint16_t* alphaBase, int alphaLevel)
 	{
@@ -3992,7 +3970,7 @@ namespace Performance
 		return alphaBase + static_cast<std::size_t>(lvl) * 256u;
 	}
 
-	inline int RleSkipLeading(const unsigned char*& sptr, int count)
+	static inline int RleSkipLeading(const unsigned char*& sptr, int count)
 	{
 		while (count > 0)
 		{
@@ -4633,7 +4611,7 @@ namespace Performance
 		case 0x497CF0u: return rows.Run(BlitOp::RleTransLucent50Alpha, BlitAlpha | BlitLucent);
 		case 0x497E60u: return rows.Run(BlitOp::RleTransLucent25Alpha, BlitAlpha | BlitLucent);
 		case 0x497FD0u: return rows.Run(BlitOp::RleTransXlatAlphaZRead, BlitZ | BlitAlpha | BlitTint);
-		case 0x4990E0u: return rows.Run(BlitOp::RleTransXlatAlphaZReadWrite, BlitZ | BlitAlpha | BlitTint);
+		case 0x4990E0u: return rows.Run(BlitOp::RleTransXlatAlphaZReadWrite, BlitZ | BlitAlpha);
 		case 0x4984D0u: return rows.Run(BlitOp::RleTransLucent75AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
 		case 0x4986D0u: return rows.Run(BlitOp::RleTransLucent50AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
 		case 0x4988C0u: return rows.Run(BlitOp::RleTransLucent25AlphaZRead, BlitZ | BlitAlpha | BlitLucent);
@@ -6224,9 +6202,9 @@ namespace Performance
 			if (!obj)
 				continue;
 
-			if (*Make_Pointer<DWORD>(obj) == 0x7E3EBC && !BuildingTracksAnim(obj, target))
-				continue;
-
+			// Buildings must still receive the original Detach call: besides the
+			// tracked animation fields, their virtual Detach also visits other
+			// Techno fields (Target, attached effects, radio, etc.).
 			const DWORD vtable = *Make_Pointer<DWORD>(obj);
 			const auto detach = reinterpret_cast<DetachFn>(*Make_Pointer<DWORD>(vtable + 0x28));
 			detach(obj, target, all);
