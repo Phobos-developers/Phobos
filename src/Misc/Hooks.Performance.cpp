@@ -284,11 +284,28 @@ namespace Performance
 		public:
 			~SearchTable()
 			{
+				Release();
+			}
+
+			void Release()
+			{
 				if (Written)
+				{
 					std::free(Written);
+					Written = nullptr;
+				}
 
 				if (Values)
+				{
 					std::free(Values);
+					Values = nullptr;
+				}
+
+				ValueCapacity = 0;
+				WrittenCapacity = 0;
+				CurrentLength = 0;
+				DirtyBegin = static_cast<std::size_t>(-1);
+				DirtyEnd = 0;
 			}
 
 			bool Reset(std::size_t length)
@@ -2243,6 +2260,13 @@ namespace Performance
 			frame.Source = nullptr;
 			frame.Count = 0;
 
+			if (frame.Spans)
+			{
+				std::free(frame.Spans);
+				frame.Spans = nullptr;
+				frame.Capacity = 0;
+			}
+
 			for (int y = 0; y < 256; ++y)
 			{
 				const signed char* row = src + y * 512;
@@ -2799,16 +2823,31 @@ namespace Performance
 	public:
 		~VoxelPoseCache()
 		{
+			ClearDecoded();
+
+			if (Entries)
+				std::free(Entries);
+		}
+
+		void ClearDecoded()
+		{
 			if (!Entries)
 				return;
 
 			for (unsigned i = 0; i < Slots; ++i)
 			{
 				if (Entries[i].Decoded)
+				{
 					std::free(Entries[i].Decoded);
-			}
+					Entries[i].Decoded = nullptr;
+				}
 
-			std::free(Entries);
+				Entries[i].Packed = nullptr;
+				Entries[i].Width = 0;
+				Entries[i].Height = 0;
+				Entries[i].Epoch = 0;
+				Entries[i].DecodedSize = 0;
+			}
 		}
 
 		void SyncArena(const unsigned char* buf, const unsigned char* cur, std::uint64_t externalEpoch)
@@ -2831,7 +2870,10 @@ namespace Performance
 			}
 
 			if (invalidate)
+			{
 				++Generation;
+				ClearDecoded();
+			}
 
 			LastBuf = buf;
 			LastCur = cur;
@@ -2853,6 +2895,12 @@ namespace Performance
 
 			if (pose.Epoch != Generation || pose.Packed != packed || pose.Width != width || pose.Height != height)
 			{
+				if (pose.Decoded)
+				{
+					std::free(pose.Decoded);
+					pose.Decoded = nullptr;
+				}
+
 				pose.Packed = packed;
 				pose.Width = width;
 				pose.Height = height;
@@ -2862,10 +2910,17 @@ namespace Performance
 
 			const int total = width * height;
 
-			if (pose.DecodedSize == total)
+			if (pose.DecodedSize == total && pose.Decoded)
 				return pose.Decoded;
 
-			unsigned char* out = static_cast<unsigned char*>(std::realloc(pose.Decoded, static_cast<size_t>(total)));
+			if (pose.Decoded)
+			{
+				std::free(pose.Decoded);
+				pose.Decoded = nullptr;
+				pose.DecodedSize = 0;
+			}
+
+			unsigned char* out = static_cast<unsigned char*>(std::malloc(static_cast<size_t>(total)));
 
 			if (!out)
 				return nullptr;
@@ -3126,8 +3181,13 @@ namespace Performance
 			if (externalEpoch != ExternalEpoch)
 			{
 				ExternalEpoch = externalEpoch;
-				++EpochCounter;
+				ResetPool();
 			}
+		}
+
+		void Reset()
+		{
+			ResetPool();
 		}
 
 		const BulletVoxelSlot* Find(const BulletVoxelKey& key) const
@@ -3199,6 +3259,9 @@ namespace Performance
 	DEFINE_HOOK(0x5F99E0, VoxelCache_Reset_Epoch, 0x5)
 	{
 		++VoxelEpoch;
+		VoxelPose.ClearDecoded();
+		BulletVoxel.Reset();
+		PendingBullet.Active = false;
 		return 0;
 	}
 
@@ -4724,6 +4787,22 @@ namespace Performance
 			std::uint32_t NodeIndex;
 		};
 
+		~RegularMinHeap()
+		{
+			Release();
+		}
+
+		void Release()
+		{
+			if (Items)
+			{
+				std::free(Items);
+				Items = nullptr;
+			}
+
+			ItemCount = 0;
+		}
+
 		void Clear()
 		{
 			if (!Items)
@@ -4807,6 +4886,24 @@ namespace Performance
 
 	public:
 		RegularMinHeap MinHeap;
+
+		~RegularPathScratch()
+		{
+			Release();
+		}
+
+		void Release()
+		{
+			if (Nodes)
+			{
+				std::free(Nodes);
+				Nodes = nullptr;
+			}
+
+			ActiveNodes = 0;
+			MinHeap.Release();
+			FlatBlocked.Release();
+		}
 
 		bool Reset(int gridCells)
 		{
@@ -5256,8 +5353,19 @@ namespace Performance
 
 		~QuadHeap()
 		{
+			Release();
+		}
+
+		void Release()
+		{
 			if (Entries)
+			{
 				std::free(Entries);
+				Entries = nullptr;
+			}
+
+			ItemCount = 0;
+			Pushes = 0;
 		}
 
 		void Clear()
@@ -5341,10 +5449,34 @@ namespace Performance
 			std::uint16_t path[500]{};
 		};
 
+		~HierPathCache()
+		{
+			Release();
+		}
+
+		void Release()
+		{
+			for (unsigned i = 0; i < 3; ++i)
+			{
+				if (Levels[i])
+				{
+					std::free(Levels[i]);
+					Levels[i] = nullptr;
+				}
+
+				NextProbe[i] = 0;
+			}
+
+			LastFrame = -1;
+		}
+
 		void Sync(std::uint64_t epoch, int frame)
 		{
 			if (frame < LastFrame)
+			{
 				++LocalEpoch;
+				Release();
+			}
 
 			LastFrame = frame;
 			const auto keyEpoch = KeyEpoch(epoch);
@@ -5519,14 +5651,24 @@ namespace Performance
 
 		~LongRouteCache()
 		{
+			Release();
+		}
+
+		void Release()
+		{
 			if (SlotsData)
+			{
 				std::free(SlotsData);
+				SlotsData = nullptr;
+			}
+
+			LastFrame = -1;
 		}
 
 		void SyncFrame(int frame)
 		{
 			if (frame < LastFrame)
-				Clear();
+				Release();
 
 			LastFrame = frame;
 		}
@@ -5959,10 +6101,16 @@ namespace Performance
 	}
 
 	// Hierarchical subzone connectivities are cached; epoch changes from these
-	// hooks invalidate cached paths when map topology or subzones change.
+	// hooks invalidate cached paths when map topology or subzones change. A full
+	// AStar reset also releases the scratch buffers so a map/save switch does not
+	// retain their high-water memory.
 	DEFINE_HOOK(0x42C1C0, AStarClass_Reset_HierCacheEpoch, 0x8)
 	{
 		++MapTopologyEpoch;
+		RegularScratch.Release();
+		HierCache.Release();
+		RouteCache.Release();
+		HierHeap.Release();
 		return 0;
 	}
 
@@ -6568,8 +6716,27 @@ namespace Performance
 	public:
 		~GroundFrameCache()
 		{
+			ReleaseStorage();
+		}
+
+		void ReleaseStorage()
+		{
 			if (Scratch)
+			{
 				std::free(Scratch);
+				Scratch = nullptr;
+			}
+
+			ScratchCapacity = 0;
+			CachedFrame = -1;
+			CachedCount = -1;
+			CachedVec = 0;
+			CachedFirst = 0;
+			CachedMid = 0;
+			CachedLast = 0;
+			Valid = false;
+			++Generation;
+			std::memset(TileRows, 0, sizeof(TileRows));
 		}
 
 		bool Matches(int frame, int count, Address vec, Address first, Address mid, Address last) const
@@ -6835,8 +7002,16 @@ namespace Performance
 	public:
 		~GroundTileCache()
 		{
+			Release();
+		}
+
+		void Release()
+		{
 			if (Slots)
+			{
 				std::free(Slots);
+				Slots = nullptr;
+			}
 		}
 
 		const GroundTileSlot* Find(const GroundTileKey& key, int frame, std::uint64_t snapshot, int maxAge = 2) const
@@ -7030,7 +7205,10 @@ namespace Performance
 	Address EnsureGroundFrameCache(int frame, int count)
 	{
 		if (frame < GroundTileLastFrame)
-			GroundTiles.Clear();
+		{
+			GroundTiles.Release();
+			GroundCache.ReleaseStorage();
+		}
 
 		GroundTileLastFrame = frame;
 		const Address vec = Read<Address>(GroundTechnosAddress, 4);
