@@ -648,6 +648,67 @@ namespace Performance
 
 #pragma region Rendering
 
+	struct CpuSurfaceView
+	{
+		unsigned char* base = nullptr;
+		int width = 0, height = 0, pitch = 0, bpp = 0;
+	};
+
+	bool LockedDSurface16(Address surface, CpuSurfaceView& view)
+	{
+		if (!surface || Read<Address>(surface) != 0x7E85D4 || Read<int>(surface, 0x0C) <= 0
+			|| Read<int>(surface, 0x10) != 2)
+		{
+			return false;
+		}
+
+		const Address desc = Read<Address>(surface, 0x20);
+		view.base = Read<unsigned char*>(surface, 0x14);
+		view.width = Read<int>(surface, 4);
+		view.height = Read<int>(surface, 8);
+		view.pitch = desc ? Read<int>(desc, 0x10) : 0;
+		view.bpp = 2;
+		return view.base && view.width > 0 && view.height > 0 && view.pitch / 2 >= view.width
+			&& std::uint64_t(view.pitch) * view.height <= UINTPTR_MAX - reinterpret_cast<Address>(view.base);
+	}
+
+	// Return a CPU-accessible view for BSurface (0x7E2070) or a locked DSurface (0x7E85D4).
+	bool GetCpuSurfaceView(Address surface, CpuSurfaceView& view)
+	{
+		if (!surface)
+			return false;
+
+		const Address vt = Read<Address>(surface);
+
+		if (vt == 0x7E2070)
+		{
+			const int width = Read<int>(surface, 4);
+			const int height = Read<int>(surface, 8);
+			const int bpp = Read<int>(surface, 0x10);
+			unsigned char* pBase = Read<unsigned char*>(surface, 0x14);
+
+			if (width <= 0 || height <= 0 || (bpp != 1 && bpp != 2) || !pBase)
+				return false;
+
+			const int size = Read<int>(surface, 0x18);
+
+			if (size > 0 && static_cast<std::int64_t>(width) * height * bpp > size)
+				return false;
+
+			view.base = pBase;
+			view.width = width;
+			view.height = height;
+			view.bpp = bpp;
+			view.pitch = width * bpp;
+			return true;
+		}
+
+		if (vt == 0x7E85D4)
+			return LockedDSurface16(surface, view);
+
+		return false;
+	}
+
 	// Fast serial fill for BSurface (0x7E2070) and validated locked 16bpp DSurface
 	// (0x7E85D4); unsupported surface layouts fall back to the original routine.
 	DEFINE_HOOK(0x7BB161, XSurface_FillRect_Fast, 0x7)
@@ -693,6 +754,16 @@ namespace Performance
 			surfaceBase = base;
 			surfaceBytes = total;
 		}
+		else
+		{
+			CpuSurfaceView view;
+
+			if (!GetCpuSurfaceView(reinterpret_cast<Address>(pSurface), view))
+				return 0;
+
+			surfaceBase = reinterpret_cast<std::uintptr_t>(view.base);
+			surfaceBytes = static_cast<std::uint64_t>(view.pitch) * view.height;
+		}
 
 		const int bpp = pSurface->GetBytesPerPixel();
 		const int width = R->Base<int>(-0x24);
@@ -700,23 +771,21 @@ namespace Performance
 		const int pitch = R->Base<int>(0x0C);
 		const int color = R->Base<int>(0x10);
 
-		if (vtable == 0x7E85D4)
-		{
-			if (width <= 0 || height <= 0 || pitch <= 0 || (bpp != 1 && bpp != 2))
-				return 0;
+		if (width <= 0 || height <= 0 || pitch <= 0 || (bpp != 1 && bpp != 2)
+			|| static_cast<std::int64_t>(pitch) < static_cast<std::int64_t>(width) * bpp)
+			return 0;
 
-			const std::uintptr_t bufferAddr = reinterpret_cast<std::uintptr_t>(pBuffer);
+		const std::uintptr_t bufferAddr = reinterpret_cast<std::uintptr_t>(pBuffer);
 
-			if (bufferAddr < surfaceBase)
-				return 0;
+		if (bufferAddr < surfaceBase)
+			return 0;
 
-			const std::uint64_t offset = bufferAddr - surfaceBase;
-			const std::uint64_t span = static_cast<std::uint64_t>(height - 1) * pitch
-				+ static_cast<std::uint64_t>(width) * bpp;
+		const std::uint64_t offset = bufferAddr - surfaceBase;
+		const std::uint64_t span = static_cast<std::uint64_t>(height - 1) * pitch
+			+ static_cast<std::uint64_t>(width) * bpp;
 
-			if (offset > surfaceBytes || span > surfaceBytes - offset)
-				return 0;
-		}
+		if (offset > surfaceBytes || span > surfaceBytes - offset)
+			return 0;
 
 		if (FastFillRowsSerial(reinterpret_cast<unsigned char*>(pBuffer), pitch, width, height, bpp, color))
 			return 0x7BB31C;
@@ -1286,67 +1355,6 @@ namespace Performance
 
 		drew = true;
 		return true;
-	}
-
-	struct CpuSurfaceView
-	{
-		unsigned char* base = nullptr;
-		int width = 0, height = 0, pitch = 0, bpp = 0;
-	};
-
-	bool LockedDSurface16(Address surface, CpuSurfaceView& view)
-	{
-		if (!surface || Read<Address>(surface) != 0x7E85D4 || Read<int>(surface, 0x0C) <= 0
-			|| Read<int>(surface, 0x10) != 2)
-		{
-			return false;
-		}
-
-		const Address desc = Read<Address>(surface, 0x20);
-		view.base = Read<unsigned char*>(surface, 0x14);
-		view.width = Read<int>(surface, 4);
-		view.height = Read<int>(surface, 8);
-		view.pitch = desc ? Read<int>(desc, 0x10) : 0;
-		view.bpp = 2;
-		return view.base && view.width > 0 && view.height > 0 && view.pitch / 2 >= view.width
-			&& std::uint64_t(view.pitch) * view.height <= UINTPTR_MAX - reinterpret_cast<Address>(view.base);
-	}
-
-	// Return a CPU-accessible view for BSurface (0x7E2070) or a locked DSurface (0x7E85D4).
-	bool GetCpuSurfaceView(Address surface, CpuSurfaceView& view)
-	{
-		if (!surface)
-			return false;
-
-		const Address vt = Read<Address>(surface);
-
-		if (vt == 0x7E2070)
-		{
-			const int width = Read<int>(surface, 4);
-			const int height = Read<int>(surface, 8);
-			const int bpp = Read<int>(surface, 0x10);
-			unsigned char* pBase = Read<unsigned char*>(surface, 0x14);
-
-			if (width <= 0 || height <= 0 || (bpp != 1 && bpp != 2) || !pBase)
-				return false;
-
-			const int size = Read<int>(surface, 0x18);
-
-			if (size > 0 && static_cast<std::int64_t>(width) * height * bpp > size)
-				return false;
-
-			view.base = pBase;
-			view.width = width;
-			view.height = height;
-			view.bpp = bpp;
-			view.pitch = width * bpp;
-			return true;
-		}
-
-		if (vt == 0x7E85D4)
-			return LockedDSurface16(surface, view);
-
-		return false;
 	}
 
 	// Fast serial RGB multiplying-line rasterizer for locked DSurface16; any
@@ -4431,6 +4439,41 @@ namespace Performance
 		}
 	}
 
+	// Verify that the decoded row range is inside the target 16bpp surface before
+	// taking the fast 8-pixel path. If the blit frame does not match the surface
+	// (for example a UI/dialog blit with stale or unexpected parameters), fall
+	// back to the original blitter instead of writing past the surface.
+	inline bool ValidateBlitTarget(Address surface, const BlitCmd& cmd)
+	{
+		if (!surface || !cmd.dbuffer || cmd.width <= 0 || cmd.height <= 0 || cmd.dstride <= 0)
+			return false;
+
+		CpuSurfaceView view;
+
+		if (!GetCpuSurfaceView(surface, view) || view.bpp != 2 || cmd.dstride != view.pitch)
+			return false;
+
+		const auto base = reinterpret_cast<std::uintptr_t>(view.base);
+		const auto dst = reinterpret_cast<std::uintptr_t>(cmd.dbuffer);
+		const auto pitch = static_cast<std::uintptr_t>(cmd.dstride);
+		const std::uint64_t total = static_cast<std::uint64_t>(pitch) * static_cast<std::uint64_t>(view.height);
+
+		if (dst < base || dst - base >= total)
+			return false;
+
+		const std::uintptr_t offset = dst - base;
+		const std::uintptr_t xOffset = offset % pitch;
+		const int row = static_cast<int>(offset / pitch);
+
+		if (row < 0 || row + cmd.height > view.height)
+			return false;
+
+		if (xOffset + static_cast<std::uintptr_t>(cmd.width) * 2u > pitch)
+			return false;
+
+		return true;
+	}
+
 	enum BlitFlags : unsigned
 	{
 		BlitZ = 1, BlitAlpha = 2, BlitDarken = 4, BlitLucent = 8, BlitTint = 16
@@ -4461,6 +4504,13 @@ namespace Performance
 				return 0;
 
 			cmd.dstride = Read<int>(stack, Rle ? 0x94 : 0x68);
+
+			// Destination surface is saved at stack+0x1C for RLE_Blit and
+			// stack+0x30 for Bit_Blit.
+			const Address targetSurface = Read<Address>(stack, Rle ? 0x1C : 0x30);
+
+			if (!ValidateBlitTarget(targetSurface, cmd))
+				return 0;
 
 			if constexpr (Rle)
 				cmd.leadskip = Read<int>(stack, 0x98);
