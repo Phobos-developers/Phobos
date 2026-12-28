@@ -2569,6 +2569,9 @@ PreserveCSFWhitespace=false      ; boolean
 
 #### TBD
 
+#### New:
+- Enhanced Ares' ability to infiltrate radar buildings as a spy (by FlyStar)
+
 ##### Vanilla fixes:
 - Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation (by NetsuNegi)
 - Fixed the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead) (by NetsuNegi)

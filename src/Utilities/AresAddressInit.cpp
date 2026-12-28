@@ -18,6 +18,8 @@ std::function<AresSWTypeExtData* (SuperWeaponTypeClass*)> AresFunctions::SWTypeE
 PhobosMap<ObjectClass*, AlphaShapeClass*>* AresFunctions::AlphaExtMap = nullptr;
 PhobosMap<BombClass*, WeaponTypeClass**>* AresFunctions::BombExtMap = nullptr;
 
+decltype(AresFunctions::Infiltrate) AresFunctions::Infiltrate = nullptr;
+
 decltype(AresFunctions::GetTunnel) AresFunctions::GetTunnel = nullptr;
 decltype(AresFunctions::AddPassengerFromTunnel) AresFunctions::AddPassengerFromTunnel = nullptr;
 
@@ -69,6 +71,9 @@ void AresFunctions::InitAres3_0()
 
 	NOTE_ARES_FUN(AlphaExtMap, 0xC1924);
 	NOTE_ARES_FUN(BombExtMap, 0xC1DE0);
+
+	// BuildingExt
+	NOTE_ARES_FUN(AresFunctions::Infiltrate, 0x12000);
 
 	// BuildingTypeExt
 	NOTE_ARES_FUN(AresFunctions::GetTunnel, 0x0D740);
@@ -123,6 +128,9 @@ void AresFunctions::InitAres3_0p1()
 
 	NOTE_ARES_FUN(AlphaExtMap, 0xC2988);
 	NOTE_ARES_FUN(BombExtMap, 0xC2DFC);
+
+	// BuildingExt
+	NOTE_ARES_FUN(AresFunctions::Infiltrate, 0x12590);
 
 	// BuildingTypeExt
 	NOTE_ARES_FUN(AresFunctions::GetTunnel, 0x0DA30);

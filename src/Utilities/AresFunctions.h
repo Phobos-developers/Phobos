@@ -55,6 +55,9 @@ public:
 	static PhobosMap<BombClass*, WeaponTypeClass**>* BombExtMap;
 
 	// BuildingTypeExt
+	static void* (__thiscall* Infiltrate)(void*, HouseClass*);
+
+	// BuildingTypeExt
 	static void* (__thiscall* GetTunnel)(void*, HouseClass*);
 	static void(__thiscall* AddPassengerFromTunnel)(void*, BuildingClass*, FootClass*);
 
