@@ -1060,3 +1060,4 @@ This page lists all the individual contributions to the project by their author.
 - **GreyVacuum** - Fix the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced because its position was calculated in screen coordinates instead of the dialog's client coordinates
 - **TTopoo** - Fix zero damage to elevated deployed infantry when using Ares
 - **MiaoGua** - Fix an out of bound crash during the update of threat values
+- **Roborto** - Fix a crash when an aircraft without ammo was destroyed while it was a member of a team

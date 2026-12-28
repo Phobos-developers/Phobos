@@ -2104,6 +2104,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Tooltips with empty or whitespace-only text are no longer drawn (by Trsdy)
 - Properly fixed Retint trigger actions corrupting light sources, double-scaling non-white maps, and leaking unused terrain `LightConvertClass` drawers (by Trsdy)
   - Removed the obsolete `[AudioVisual] -> UseRetintFix` toggle.
+- Fixed a stack overflow when an aircraft without ammo was destroyed while it was a member of a team and an airfield had a free dock (by Roborto)
 
 #### Phobos fixes:
 - Fixed a game crash when parsing string list with null entry (by Ollerus)
