@@ -468,6 +468,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix an issue where vehicles affected by warheads with `IsLocomotor=yes` would have their effects interrupted when deactivated or reactivated
   - Fix an issue where Engineers and Spies might not be able to enter target buildings properly when executing vanilla's attack script
   - AI script action to `10105 Reapir Building at Waypoint`
+  - Enhanced Ares' ability to infiltrate radar buildings as a spy
 - **NetsuNegi**:
   - Forbidding parallel AI queues by type
   - Jumpjet crash speed fix when crashing onto building

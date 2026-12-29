@@ -425,6 +425,52 @@ static DWORD _cdecl AresPreventScatter_Override(REGISTERS* R)
 	return 0x702D11;
 }
 
+#pragma region AresInfiltrate
+
+namespace AresInfiltrateTemp
+{
+	BuildingClass* This = nullptr;
+	HouseClass* Owner = nullptr;
+}
+
+static bool __fastcall BuildingExt_Infiltrate(BuildingClass** pExt, void*, HouseClass* const pHouse)
+{
+	AresInfiltrateTemp::This = *pExt;
+	AresInfiltrateTemp::Owner = pHouse;
+	const bool result = AresFunctions::Infiltrate(pExt, pHouse);
+	AresInfiltrateTemp::This = nullptr;
+	AresInfiltrateTemp::Owner = nullptr;
+	return result;
+}
+
+static void __fastcall BuildingExt_Infiltrate_RevealRadar_Immediate(MapClass* pMap, void*, int mode)
+{
+	if (AresInfiltrateTemp::Owner->IsControlledByCurrentPlayer())
+	{
+		auto const pBuilding = AresInfiltrateTemp::This;
+		auto const pTypeExt = BuildingTypeExt::Fetch(pBuilding->Type);
+		auto const pHouse = pBuilding->Owner;
+
+		if (pTypeExt->SpyEffect_RevealRadar_Immediate)
+		{
+			for (auto const pTechno : TechnoClass::Array)
+			{
+				if (!pTechno->IsInPlayfield || pTechno->Owner != pHouse)
+					continue;
+
+				pTechno->See(0, 0);
+			}
+		}
+	}
+
+	if (pMap)
+		pMap->RedrawSidebar(mode);
+
+	GScreenClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::All);
+}
+
+#pragma endregion
+
 void Apply_Ares3_0_Patches()
 {
 	// Abductor fix:
@@ -553,6 +599,10 @@ void Apply_Ares3_0_Patches()
 	Patch::Apply_CALL6(AresHelper::AresBaseAddress + 0x54DC0, GET_OFFSET(ApplyAbductor_DriverKilled));
 
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x4C110, GET_OFFSET(AresUnitClass_ReceiveGunner_Temporal));
+
+	// Enhanced Ares' ability to infiltrate radar buildings as a spy.
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x15E54, GET_OFFSET(BuildingExt_Infiltrate));
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x12D60, GET_OFFSET(BuildingExt_Infiltrate_RevealRadar_Immediate));
 }
 
 void Apply_Ares3_0p1_Patches()
@@ -685,4 +735,8 @@ void Apply_Ares3_0p1_Patches()
 	Patch::Apply_CALL6(AresHelper::AresBaseAddress + 0x55A70, GET_OFFSET(ApplyAbductor_DriverKilled));
 
 	Patch::Apply_LJMP(AresHelper::AresBaseAddress + 0x4CD70, GET_OFFSET(AresUnitClass_ReceiveGunner_Temporal));
+
+	// Enhanced Ares' ability to infiltrate radar buildings as a spy.
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x164E4, GET_OFFSET(BuildingExt_Infiltrate));
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x12C9A, GET_OFFSET(BuildingExt_Infiltrate_RevealRadar_Immediate));
 }
