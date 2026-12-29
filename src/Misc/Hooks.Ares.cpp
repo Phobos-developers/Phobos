@@ -433,16 +433,17 @@ namespace AresInfiltrateTemp
 	HouseClass* Owner = nullptr;
 }
 
-static void __fastcall BuildingExt_Infiltrate(BuildingClass** pExt, void*, HouseClass* const pHouse)
+static bool __fastcall BuildingExt_Infiltrate(BuildingClass** pExt, void*, HouseClass* const pHouse)
 {
 	AresInfiltrateTemp::This = *pExt;
 	AresInfiltrateTemp::Owner = pHouse;
-	AresFunctions::Infiltrate(pExt, pHouse);
+	const bool result = AresFunctions::Infiltrate(pExt, pHouse);
 	AresInfiltrateTemp::This = nullptr;
 	AresInfiltrateTemp::Owner = nullptr;
+	return result;
 }
 
-static void __fastcall BuildingExt_Infiltrate_RevealRadar_Immediate(void*, void*, int)
+static void __fastcall BuildingExt_Infiltrate_RevealRadar_Immediate(MapClass* pMap, void*, int mode)
 {
 	if (AresInfiltrateTemp::Owner->IsControlledByCurrentPlayer())
 	{
@@ -461,6 +462,9 @@ static void __fastcall BuildingExt_Infiltrate_RevealRadar_Immediate(void*, void*
 			}
 		}
 	}
+
+	if (pMap)
+		pMap->RedrawSidebar(mode);
 
 	GScreenClass::Instance.MarkNeedsRedraw(GScreenClass::RedrawMode::All);
 }
