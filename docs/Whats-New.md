@@ -2105,6 +2105,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Tooltips with empty or whitespace-only text are no longer drawn (by Trsdy)
 - Properly fixed Retint trigger actions corrupting light sources, double-scaling non-white maps, and leaking unused terrain `LightConvertClass` drawers (by Trsdy)
   - Removed the obsolete `[AudioVisual] -> UseRetintFix` toggle.
+- Cleaned leftover type list after finishing the previous mission (by Ollerus)
 
 #### Phobos fixes:
 - Fixed a game crash when parsing string list with null entry (by Ollerus)

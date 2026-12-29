@@ -120,6 +120,8 @@ public:
 
 	static void LoadFromINIFile(ScenarioClass* pThis, CCINIClass* pINI);
 
+	static void ClearScenarioTypeLists();
+
 	static ExtData* Global()
 	{
 		return Data.get();
@@ -128,5 +130,6 @@ public:
 	static void Clear()
 	{
 		Allocate(ScenarioClass::Instance);
+		CellParsed = false;
 	}
 };

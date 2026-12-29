@@ -353,6 +353,8 @@ DEFINE_HOOK(0x7258D0, AnnounceInvalidPointer, 0x6)
 
 DEFINE_HOOK(0x685659, Scenario_ClearClasses, 0xa)
 {
+	// Clear the game's per-scenario global type lists before Phobos extension data.
+	ScenarioExt::ClearScenarioTypeLists();
 	PhobosTypeRegistry::Clear();
 	return 0;
 }
