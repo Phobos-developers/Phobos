@@ -1179,6 +1179,59 @@ DEFINE_HOOK(0x743664, UnitClass_ReadFromINI_Follower3, 0x6)
 
 #pragma endregion
 
+DEFINE_PATCH(0x718275, 0x8D, 0x44, 0x24, 0x3C) // Disable Ares hook `TeleportLocomotionClass_MakeRoom`
+DEFINE_HOOK(0x718279, TeleportLocomotionClass_MakeRoom, 0x5)
+{
+	enum { SkipGameCode = 0x7184CE };
+
+	GET(TeleportLocomotionClass*, pLoco, EBP);
+	GET(CoordStruct*, pCoords, EAX);
+	REF_STACK(bool, shouldNearby, STACK_OFFSET(0x38, 0x10));
+	const auto pCell = MapClass::Instance.GetCellAt(*pCoords);
+	const auto pLinkedTo = pLoco->LinkedTo;
+	const auto pInfantry = abstract_cast<InfantryClass*, true>(pLinkedTo);
+
+	shouldNearby = false;
+	R->EBX(pCell->OverlayTypeIndex);
+	R->EDI(0);
+
+	for (auto pObject = pCell->GetContent(); pObject; pObject = pObject->NextObject)
+	{
+		const auto pTechno = abstract_cast<TechnoClass*, true>(pObject);
+		const auto absObject = pObject->WhatAmI();
+
+		if ((!RulesExt::Global()->ChronoInfantryCrush && pInfantry && absObject != AbstractType::Infantry)
+			|| pObject->IsIronCurtained()
+			|| (pTechno && !TechnoTypeExt::Fetch(pTechno->GetTechnoType())->Chronoshift_Crushable))
+		{
+			int applyDamage = pLinkedTo->GetType()->Strength;
+			pLinkedTo->ReceiveDamage(&applyDamage, 0, RulesClass::Instance->C4Warhead, nullptr, true, false, nullptr);
+		}
+		else if (const auto pFoot = abstract_cast<FootClass*, true>(pObject))
+		{
+			if (absObject == AbstractType::Infantry && pInfantry && pObject->GetCoords() != *pCoords)
+				continue;
+
+			int applyDamage = pObject->GetType()->Strength;
+			pObject->ReceiveDamage(&applyDamage, 0, RulesClass::Instance->C4Warhead, nullptr, true, false, nullptr);
+		}
+		else
+		{
+			if (absObject == AbstractType::Terrain && TerrainTypeExt::Fetch(static_cast<TerrainClass*>(pObject)->Type)->IsPassable)
+				continue;
+
+			shouldNearby = true;
+		}
+	}
+
+	if ((pCell->Flags & (CellFlags::BridgeHead | CellFlags::Unknown_200)) == CellFlags::BridgeHead)
+		shouldNearby = true;
+
+	R->Stack(STACK_OFFSET(0x38, -0x18), pLinkedTo->GetCell());
+	R->EAX(1);
+	return SkipGameCode;
+}
+
 DEFINE_HOOK(0x7184CE, TeleportLocomotionClass_MakeRoom_GetMovement_CellFix, 0x7)
 {
 	REF_STACK(CoordStruct, coords, STACK_OFFSET(0x5C, 0x4));

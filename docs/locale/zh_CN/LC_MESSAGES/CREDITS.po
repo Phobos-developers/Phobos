@@ -2023,6 +2023,10 @@ msgid ""
 "by some reason (etc. temporal warhead)"
 msgstr "修复了召唤者在某些情况下（如 Temporal 弹头）停止攻击后，召唤物不会停止攻击的 Bug"
 
+msgid ""
+"Fix the bug that chrono warp superweapon don't consider `IsPassable` terrains"
+msgstr "修复了超时空传送超级武器不会考虑 `IsPassable` 地形对象的 Bug"
+
 msgid "**Apollo** - Translucent SHP drawing patches"
 msgstr "**Apollo** - 半透明 SHP 绘制补丁"
 

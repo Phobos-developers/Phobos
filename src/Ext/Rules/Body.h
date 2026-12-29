@@ -584,6 +584,9 @@ public:
 
 		Valueable<bool> Passengers_KeepPlanningNode;
 
+		// Ares 0.E
+		Valueable<bool> ChronoInfantryCrush;
+
 		ExtData(RulesClass* OwnerObject) : Extension<RulesClass>(OwnerObject)
 			, Storage_TiberiumIndex { -1 }
 			, HarvesterDumpAmount { 0.0f }
@@ -1100,6 +1103,9 @@ public:
 			, AI_BasePlan_Rebuild { true }
 
 			, Passengers_KeepPlanningNode { true }
+
+			// Ares 0.E
+			, ChronoInfantryCrush { true }
 		{ }
 
 		virtual ~ExtData() = default;
