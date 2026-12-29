@@ -733,6 +733,13 @@ namespace Performance
 		if (!pSurface || !pBuffer || !R->EBP())
 			return 0;
 
+		const int width = R->Base<int>(-0x24);
+		const int height = R->Base<int>(-0x20);
+		const int pitch = R->Base<int>(0x0C);
+
+		if (width <= 0 || height <= 0 || pitch <= 0)
+			return 0;
+
 		const DWORD vtable = *Make_Pointer<DWORD>(reinterpret_cast<uintptr_t>(pSurface));
 
 		if (vtable != 0x7E2070 && vtable != 0x7E85D4)
@@ -762,6 +769,7 @@ namespace Performance
 				return 0;
 
 			const std::uint64_t total = static_cast<std::uint64_t>(surfacePitch) * surfaceHeight;
+
 			if (surfacePitch <= 0 || total > UINTPTR_MAX - base)
 				return 0;
 
@@ -779,14 +787,10 @@ namespace Performance
 			surfaceBytes = static_cast<std::uint64_t>(view.pitch) * view.height;
 		}
 
-		const int bpp = pSurface->GetBytesPerPixel();
-		const int width = R->Base<int>(-0x24);
-		const int height = R->Base<int>(-0x20);
-		const int pitch = R->Base<int>(0x0C);
 		const int color = R->Base<int>(0x10);
+		const int bpp = pSurface->GetBytesPerPixel();
 
-		if (width <= 0 || height <= 0 || pitch <= 0 || (bpp != 1 && bpp != 2)
-			|| static_cast<std::int64_t>(pitch) < static_cast<std::int64_t>(width) * bpp)
+		if ((bpp != 1 && bpp != 2) || static_cast<std::int64_t>(pitch) < static_cast<std::int64_t>(width) * bpp)
 			return 0;
 
 		const std::uintptr_t bufferAddr = reinterpret_cast<std::uintptr_t>(pBuffer);
@@ -795,8 +799,7 @@ namespace Performance
 			return 0;
 
 		const std::uint64_t offset = bufferAddr - surfaceBase;
-		const std::uint64_t span = static_cast<std::uint64_t>(height - 1) * pitch
-			+ static_cast<std::uint64_t>(width) * bpp;
+		const std::uint64_t span = static_cast<std::uint64_t>(height - 1) * pitch + static_cast<std::uint64_t>(width) * bpp;
 
 		if (offset > surfaceBytes || span > surfaceBytes - offset)
 			return 0;
@@ -907,8 +910,7 @@ namespace Performance
 
 		bool Valid() const
 		{
-			return start && start < end && end - start == size && width > 0
-				&& size >= static_cast<std::size_t>(width) * 2u;
+			return start && start < end && end - start == size && width > 0 && size >= static_cast<std::size_t>(width) * 2u;
 		}
 
 		std::uintptr_t WrapOverflow(std::uintptr_t p) const
@@ -1155,8 +1157,7 @@ namespace Performance
 		if (red > 255)
 			red = 255;
 
-		return static_cast<std::uint16_t>(((red >> sh.r_left) << sh.r_right)
-			| ((green >> sh.g_left) << sh.g_right) | ((blue >> sh.b_left) << sh.b_right));
+		return static_cast<std::uint16_t>(((red >> sh.r_left) << sh.r_right) | ((green >> sh.g_left) << sh.g_right) | ((blue >> sh.b_left) << sh.b_right));
 	}
 
 	// Fast 16bpp RGB multiplying-line rasterizer with depth/alpha rings and clipping.
@@ -1181,8 +1182,7 @@ namespace Performance
 			return right >= 0 && right <= 15 && left >= 0 && left <= 8;
 		};
 
-		if (!validShifts(sh.r_right, sh.r_left) || !validShifts(sh.g_right, sh.g_left)
-			|| !validShifts(sh.b_right, sh.b_left))
+		if (!validShifts(sh.r_right, sh.r_left) || !validShifts(sh.g_right, sh.g_left) || !validShifts(sh.b_right, sh.b_left))
 		{
 			return false;
 		}
@@ -1190,8 +1190,7 @@ namespace Performance
 		auto validRing = [](const RingBuf16& ring)
 		{
 			const auto rowBytes = std::size_t(ring.width) * 2u;
-			return ring.Valid() && !(ring.start & 1u) && !(ring.end & 1u) && !(ring.offset & 1)
-				&& ring.start >= rowBytes && UINTPTR_MAX - ring.end >= rowBytes;
+			return ring.Valid() && !(ring.start & 1u) && !(ring.end & 1u) && !(ring.offset & 1) && ring.start >= rowBytes && UINTPTR_MAX - ring.end >= rowBytes;
 		};
 
 		if (!validRing(zring) || !validRing(aring) || aring.width != zring.width)
@@ -1207,12 +1206,8 @@ namespace Performance
 		if (!cliprect.Valid())
 			return true;
 
-		if (cliprect.x == INT32_MIN || cliprect.y == INT32_MIN
-			|| std::int64_t(cliprect.x) + cliprect.width > INT32_MAX
-			|| std::int64_t(cliprect.y) + cliprect.height > INT32_MAX)
-		{
+		if (cliprect.x == INT32_MIN || cliprect.y == INT32_MIN || std::int64_t(cliprect.x) + cliprect.width > INT32_MAX || std::int64_t(cliprect.y) + cliprect.height > INT32_MAX)
 			return false;
-		}
 
 		const BoxRect clipped = IntersectRect({ 0, 0, width, height }, cliprect);
 
@@ -1253,8 +1248,7 @@ namespace Performance
 
 		const int zstep = dz < 0 ? -1 : 1, abs_dy = AbsValue(dy), abs_dz = AbsValue(dz);
 		const int dx2 = 2 * dx, dy2 = 2 * abs_dy, dz2 = 2 * abs_dz;
-		auto z = static_cast<std::uint16_t>(std::int64_t(zstart)
-			+ static_cast<short>(std::int64_t(zring.bounds_y) + zring.scroll) - sy - clipped.y);
+		auto z = static_cast<std::uint16_t>(std::int64_t(zstart) + static_cast<short>(std::int64_t(zring.bounds_y) + zring.scroll) - sy - clipped.y);
 
 		auto wrap_y = [zwidth](std::uint16_t*& p, const RingBuf16& ring)
 		{
@@ -1378,11 +1372,6 @@ namespace Performance
 		if (!R->ESP())
 			return 0;
 
-		CpuSurfaceView view;
-
-		if (!LockedDSurface16(R->ECX(), view))
-			return 0;
-
 		const BoxRect* cliprect = Read<const BoxRect*>(R->ESP(), 0x04);
 		const int* startpoint = Read<const int*>(R->ESP(), 0x08);
 		const int* endpoint = Read<const int*>(R->ESP(), 0x0C);
@@ -1395,6 +1384,11 @@ namespace Performance
 		const Address alpha = Read<Address>(0x0087E8A4);
 
 		if (!depth || !alpha)
+			return 0;
+
+		CpuSurfaceView view;
+
+		if (!LockedDSurface16(R->ECX(), view))
 			return 0;
 
 		const auto readRing = [](Address buffer) -> RingBuf16
@@ -1515,18 +1509,18 @@ namespace Performance
 		if (!dstSurf || !srcSurf || dstSurf == srcSurf)
 			return 0;
 
+		BoxRect srect = Read<BoxRect>(R->ESP(), 0x04);
+		BoxRect drect = Read<BoxRect>(R->ESP(), 0x14);
+
+		if (drect.width != srect.width || drect.height != srect.height || drect.width <= 0 || drect.height < 32)
+			return 0;
+
 		CpuSurfaceView dstView{}, srcView{};
 
 		if (!GetCpuSurfaceView(dstSurf, dstView) || !GetCpuSurfaceView(srcSurf, srcView))
 			return 0;
 
 		if (dstView.bpp != srcView.bpp || (dstView.bpp != 1 && dstView.bpp != 2))
-			return 0;
-
-		BoxRect srect = Read<BoxRect>(R->ESP(), 0x04);
-		BoxRect drect = Read<BoxRect>(R->ESP(), 0x14);
-
-		if (drect.width != srect.width || drect.height != srect.height || drect.width <= 0 || drect.height < 32)
 			return 0;
 
 		if (!BlitClip(drect, { 0, 0, dstView.width, dstView.height }, srect, { 0, 0, srcView.width, srcView.height }))
@@ -1542,8 +1536,7 @@ namespace Performance
 			std::memcpy(dstView.base + static_cast<std::size_t>(drect.y + y) * dstView.pitch
 				+ static_cast<std::size_t>(drect.x) * dstView.bpp,
 				srcView.base + static_cast<std::size_t>(srect.y + y) * srcView.pitch
-				+ static_cast<std::size_t>(srect.x) * srcView.bpp,
-				rowBytes);
+				+ static_cast<std::size_t>(srect.x) * srcView.bpp, rowBytes);
 		}
 
 		R->EAX(1);
@@ -1645,8 +1638,7 @@ namespace Performance
 
 			const int adx = c.x < 0 ? -static_cast<int>(c.x) : static_cast<int>(c.x);
 			const int dist = static_cast<int>(sqrt(double(c.x) * c.x + double(c.y) * c.y));
-			Table[i] = { c.x, c.y, occ.x, occ.y,
-				static_cast<std::uint8_t>(adx > dist ? adx : dist) };
+			Table[i] = { c.x, c.y, occ.x, occ.y, static_cast<std::uint8_t>(adx > dist ? adx : dist) };
 		}
 
 		MaxOcc = occBound;
@@ -1724,17 +1716,17 @@ namespace Performance
 		if (startIdx < 0 || startIdx + count > 309)
 			return 0;
 
-		int maxOcc = 0;
-		const SightRingEntry* ring = SightRingTable(maxOcc);
-
-		if (!ring)
-			return 0;
-
 		const Address* arrayPtr = Read<const Address*>(R->EBP(), 0x13C);
 		const int arrayLen = Read<int>(R->EBP(), 0x140);
 		const Address rule = Read<Address>(0x008871E0);
 
 		if (!arrayPtr || arrayLen < 0x40000 || !rule)
+			return 0;
+
+		int maxOcc = 0;
+		const SightRingEntry* ring = SightRingTable(maxOcc);
+
+		if (!ring)
 			return 0;
 
 		const int cellX = Read<short>(R->ESP(), 0x28);
@@ -1933,10 +1925,8 @@ namespace Performance
 			if (!btype)
 				return false;
 
-			const std::uint32_t base = (static_cast<std::uint32_t>(Read<int>(obj, 0xA0)) - 0x80u)
-				+ (static_cast<std::uint32_t>(Read<int>(obj, 0x9C)) - 0x80u);
-			const int adj = (Read<unsigned char>(btype, 0x16C5) ? 32 : 0)
-				- (Read<unsigned char>(btype, 0x16B7) ? 16 : 0);
+			const std::uint32_t base = (static_cast<std::uint32_t>(Read<int>(obj, 0xA0)) - 0x80u) + (static_cast<std::uint32_t>(Read<int>(obj, 0x9C)) - 0x80u);
+			const int adj = (Read<unsigned char>(btype, 0x16C5) ? 32 : 0) - (Read<unsigned char>(btype, 0x16B7) ? 16 : 0);
 			outKey = static_cast<int>(base + static_cast<std::uint32_t>(adj));
 			return true;
 		}
@@ -2059,12 +2049,10 @@ namespace Performance
 	constexpr std::uint32_t FogCovered = static_cast<std::uint32_t>(CellFlags::Revealed);
 	constexpr std::uint32_t FogSeen = static_cast<std::uint32_t>(CellFlags::EdgeRevealed);
 
-	static inline int ShadowOf(const volatile CellStruct& cell, unsigned flagsOffset,
-		std::uint32_t covered, std::uint32_t seen)
+	static inline int ShadowOf(const volatile CellStruct& cell, unsigned flagsOffset, std::uint32_t covered, std::uint32_t seen)
 	{
 		auto const& map = MapClass::Instance;
-		const Address center = reinterpret_cast<Address>(
-			map.GetCellAt(CellStruct { cell.X, cell.Y }));
+		const Address center = reinterpret_cast<Address>(map.GetCellAt(CellStruct { cell.X, cell.Y }));
 		const std::uint32_t centerFlags = Read<std::uint32_t>(center, flagsOffset);
 
 		if (!(centerFlags & seen))
@@ -2351,8 +2339,7 @@ namespace Performance
 				return false;
 
 			const int x = px >> 4, y = py >> 4;
-			const unsigned h = static_cast<unsigned>(x) * 73u ^ static_cast<unsigned>(y) * 151u
-				^ static_cast<unsigned>(lifetime) * 37u;
+			const unsigned h = static_cast<unsigned>(x) * 73u ^ static_cast<unsigned>(y) * 151u ^ static_cast<unsigned>(lifetime) * 37u;
 
 			for (unsigned i = 0; i < 256; ++i)
 			{
@@ -2397,11 +2384,22 @@ namespace Performance
 		const int surfH = Method<QueryInt>(logical, 0x80)(logical);
 		const int stride = Method<QueryInt>(logical, 0x74)(logical);
 
-		if (surfW <= 0 || surfH <= 0 || stride / 2 < surfW
-			|| static_cast<std::int64_t>(stride) * surfH > 0x7FFFFFFF)
-		{
+		if (surfW <= 0 || surfH <= 0 || stride / 2 < surfW || static_cast<std::int64_t>(stride) * surfH > 0x7FFFFFFF)
 			return 0;
-		}
+
+		const BoxRect dclip = IntersectRect({ 0, 0, surfW, surfH },
+			{ Read<int>(0x00886FA0), Read<int>(0x00886FA4),
+			  Read<int>(0x00886FA8), Read<int>(0x00886FAC) - 7 });
+
+		if (!dclip.Valid())
+			return Done;
+
+		const std::uint16_t zScroll = Read<std::uint16_t>(zbuf, 0x24);
+		const int zBw = Read<int>(zbuf, 0x28);
+		const Address zEnd = Read<Address>(zbuf, 0x1C);
+
+		if (zBw <= 0 || !zEnd)
+			return 0;
 
 		using LockFn = void*(__thiscall*)(Address, int, int);
 		using UnlockFn = bool(__thiscall*)(Address);
@@ -2416,22 +2414,9 @@ namespace Performance
 			~UnlockGuard() { Method<UnlockFn>(Surface, 0x60)(Surface); }
 		} guard{ logical };
 
-		const BoxRect dclip = IntersectRect({ 0, 0, surfW, surfH },
-			{ Read<int>(0x00886FA0), Read<int>(0x00886FA4),
-			  Read<int>(0x00886FA8), Read<int>(0x00886FAC) - 7 });
-
-		if (!dclip.Valid())
-			return Done;
-
 		auto* const baseU16 = reinterpret_cast<std::uint16_t*>(basePtr);
 		const std::ptrdiff_t totalU16 = (static_cast<std::ptrdiff_t>(stride) * surfH) / 2;
 		const int* lut = reinterpret_cast<const int*>(0x00A9FAE8);
-		const std::uint16_t zScroll = Read<std::uint16_t>(zbuf, 0x24);
-		const int zBw = Read<int>(zbuf, 0x28);
-		const Address zEnd = Read<Address>(zbuf, 0x1C);
-
-		if (zBw <= 0 || !zEnd)
-			return 0;
 
 		using CoordToPixelFn = bool(__thiscall*)(Address, Address, int*);
 		using ZLeptonToPixelFn = int(__fastcall*)(int);
@@ -2482,12 +2467,9 @@ namespace Performance
 				continue;
 
 			const int depthZ = reinterpret_cast<ZLeptonToPixelFn>(0x006D20E0)(Read<int>(blast, 8));
-			const std::uint16_t drawZ0 = static_cast<std::uint16_t>(
-				zScroll - static_cast<std::uint16_t>(depthZ)
-				- static_cast<std::uint16_t>(drect.y) - 3u);
+			const std::uint16_t drawZ0 = static_cast<std::uint16_t>(zScroll - static_cast<std::uint16_t>(depthZ) - static_cast<std::uint16_t>(drect.y) - 3u);
 			const Address zBaseAddr = offset(zbuf, 0, drect.y);
-			const bool fastZ = zBaseAddr && zBaseAddr
-				+ (static_cast<std::uint64_t>(surfW) + static_cast<std::uint64_t>(srect.height + 1) * zBw) * 2u < zEnd;
+			const bool fastZ = zBaseAddr && zBaseAddr + (static_cast<std::uint64_t>(surfW) + static_cast<std::uint64_t>(srect.height + 1) * zBw) * 2u < zEnd;
 			const IonSpan* spans = nullptr;
 			int spanCount = 0;
 
@@ -2512,11 +2494,9 @@ namespace Performance
 
 				const int ry = span.y - srect.y;
 				const std::uint16_t drawZ = static_cast<std::uint16_t>(drawZ0 - ry);
-				auto* drow = reinterpret_cast<std::uint16_t*>(basePtr
-					+ static_cast<std::ptrdiff_t>(dclip.y + drect.y + ry) * stride) + dclip.x + drect.x;
+				auto* drow = reinterpret_cast<std::uint16_t*>(basePtr + static_cast<std::ptrdiff_t>(dclip.y + drect.y + ry) * stride) + dclip.x + drect.x;
 				const signed char* srow = srcBuf + static_cast<std::size_t>(span.y) * 512u;
-				const std::uint16_t* zrow = fastZ ? reinterpret_cast<const std::uint16_t*>(zBaseAddr)
-					+ static_cast<std::ptrdiff_t>(ry) * zBw + drect.x : nullptr;
+				const std::uint16_t* zrow = fastZ ? reinterpret_cast<const std::uint16_t*>(zBaseAddr) + static_cast<std::ptrdiff_t>(ry) * zBw + drect.x : nullptr;
 
 				for (int sx = sx0; sx < sx1; ++sx)
 				{
@@ -2526,8 +2506,7 @@ namespace Performance
 					if (idx <= 0)
 						continue;
 
-					const std::uint16_t* zp = zrow ? zrow + rx : reinterpret_cast<const std::uint16_t*>(
-						offset(zbuf, drect.x + rx, drect.y + ry));
+					const std::uint16_t* zp = zrow ? zrow + rx : reinterpret_cast<const std::uint16_t*>(offset(zbuf, drect.x + rx, drect.y + ry));
 
 					if (zp && *zp > drawZ)
 					{
@@ -2593,8 +2572,7 @@ namespace Performance
 		return (value < 255u ? value : 255u) >> 2;
 	}
 
-	static void __cdecl Brighten565Fast(const BYTE* pSrc, WORD* pDst, int srcPitch, int dstPitch,
-		int width, int height, const DWORD* pTable)
+	static void __cdecl Brighten565Fast(const BYTE* pSrc, WORD* pDst, int srcPitch, int dstPitch, int width, int height, const DWORD* pTable)
 	{
 		const __m128i zero = _mm_setzero_si128();
 
@@ -2606,9 +2584,7 @@ namespace Performance
 
 			do
 			{
-				if (remaining >= 16
-					&& _mm_movemask_epi8(_mm_cmpeq_epi8(
-						_mm_loadu_si128(reinterpret_cast<const __m128i*>(pLight)), zero)) == 0xFFFF)
+				if (remaining >= 16 && _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(pLight)), zero)) == 0xFFFF)
 				{
 					pLight += 16;
 					pPixel += 16;
@@ -2994,15 +2970,11 @@ namespace Performance
 			if (!destBase || !translator || !packed || destW <= 0 || destH <= 0 || destStride < destW)
 				return false;
 
-			if (clip.x < 0 || clip.y < 0 || !clip.Valid()
-				|| clip.width > destW - clip.x || clip.height > destH - clip.y)
-			{
+			if (clip.x < 0 || clip.y < 0 || !clip.Valid() || clip.width > destW - clip.x || clip.height > destH - clip.y)
 				return false;
-			}
 
 			if (!destination.Valid() || static_cast<std::uint64_t>(destination.width) * destination.height > 65536u
-				|| destination.x < -1048576 || destination.x > 1048576
-				|| destination.y < -1048576 || destination.y > 1048576)
+				|| destination.x < -1048576 || destination.x > 1048576 || destination.y < -1048576 || destination.y > 1048576)
 			{
 				return false;
 			}
@@ -3020,9 +2992,7 @@ namespace Performance
 				return false;
 
 			pixels += static_cast<std::size_t>(source.y) * static_cast<std::size_t>(bounds.width) + source.x;
-			unsigned char* out = destBase
-				+ static_cast<std::size_t>(clip.y + draw.y) * static_cast<std::size_t>(destStride)
-				+ static_cast<std::size_t>(clip.x + draw.x);
+			unsigned char* out = destBase + static_cast<std::size_t>(clip.y + draw.y) * static_cast<std::size_t>(destStride) + static_cast<std::size_t>(clip.x + draw.x);
 
 			for (int y = 0; y < source.height; ++y)
 			{
@@ -3199,8 +3169,7 @@ namespace Performance
 			return slot.Epoch == EpochCounter && KeyEqual(slot.Key, key) ? &slot : nullptr;
 		}
 
-		bool Store(const BulletVoxelKey& key, int pointX, int pointY, const unsigned char* surfBuf,
-				   int surfW, int surfH, int bx, int by, int bw, int bh)
+		bool Store(const BulletVoxelKey& key, int pointX, int pointY, const unsigned char* surfBuf, int surfW, int surfH, int bx, int by, int bw, int bh)
 		{
 			if (!surfBuf || surfW <= 0 || surfH <= 0 || bx < 0 || by < 0 || bw <= 0 || bh <= 0
 				|| bw > surfW - bx || bh > surfH - by || static_cast<std::uint64_t>(bw) * bh > 65536u
@@ -3227,8 +3196,7 @@ namespace Performance
 
 			for (int y = 0; y < bh; ++y)
 			{
-				std::memcpy(slot.Pixels + static_cast<size_t>(y) * bw,
-					surfBuf + static_cast<std::size_t>(by + y) * surfW + bx, static_cast<size_t>(bw));
+				std::memcpy(slot.Pixels + static_cast<size_t>(y) * bw, surfBuf + static_cast<std::size_t>(by + y) * surfW + bx, static_cast<size_t>(bw));
 			}
 
 			slot.PointX = pointX;
@@ -3271,6 +3239,14 @@ namespace Performance
 		if ((Read<unsigned>(R->ESP(), 0x10) & ~0x10u) != 0)
 			return 0;
 
+		const Address self = R->ECX();
+		const Address entryAddr = Read<Address>(R->ESP(), 0x04);
+		const Address pointAddr = Read<Address>(R->ESP(), 0x08);
+		const Address clipAddr = Read<Address>(R->ESP(), 0x0C);
+
+		if (!self || !entryAddr || !pointAddr || !clipAddr)
+			return 0;
+
 		const Address dest = Read<Address>(0x00887314);
 
 		if (!dest || Read<Address>(dest) != 0x7E2070 || Read<int>(dest, 0x10) != 1)
@@ -3280,19 +3256,7 @@ namespace Performance
 		const int surfH = Read<int>(dest, 0x08);
 		unsigned char* surfBuf = Read<unsigned char*>(dest, 0x14);
 
-		if (surfW <= 0 || surfH <= 0 || !surfBuf)
-			return 0;
-
-		const Address self = R->ECX();
-
-		if (!self || !RetailTechnoTable(self))
-			return 0;
-
-		const Address entryAddr = Read<Address>(R->ESP(), 0x04);
-		const Address pointAddr = Read<Address>(R->ESP(), 0x08);
-		const Address clipAddr = Read<Address>(R->ESP(), 0x0C);
-
-		if (!entryAddr || !pointAddr || !clipAddr)
+		if (surfW <= 0 || surfH <= 0 || !surfBuf || !RetailTechnoTable(self))
 			return 0;
 
 		const int ew = Read<std::uint16_t>(entryAddr, 4);
@@ -3309,15 +3273,10 @@ namespace Performance
 			return 0;
 
 		const int rtti = Method<QueryInt>(self, 0x2C)(self);
-		const Address converter = (rtti == 1 && Read<unsigned char>(self, 0x6D3))
-			? Read<Address>(0x00B1D140)
-			: Method<QueryType>(self, 0x1E4)(self);
+		const Address converter = (rtti == 1 && Read<unsigned char>(self, 0x6D3)) ? Read<Address>(0x00B1D140) : Method<QueryType>(self, 0x1E4)(self);
 
-		if (!converter || Read<int>(converter, 0x04) != 1
-			|| !Read<Address>(converter, 0x08) || !Read<Address>(converter, 0xD0))
-		{
+		if (!converter || Read<int>(converter, 0x04) != 1 || !Read<Address>(converter, 0x08) || !Read<Address>(converter, 0xD0))
 			return 0;
-		}
 
 		const unsigned char* translator = Read<const unsigned char*>(converter, 0x174);
 
@@ -3432,10 +3391,8 @@ namespace Performance
 			hit->PointY + Read<int>(drawPoint, 4)
 		};
 
-		using BlitBlockFn = void(__fastcall*)(Address, Address, Address, const BoxRect*, const Point2I*,
-											  Address, Address, Address, int, int, int, unsigned short, int);
-		reinterpret_cast<BlitBlockFn>(0x004AF2A0)(logical, converter, reinterpret_cast<Address>(&cachedSurf),
-			&srcRect, &pt, clipRect, 0, blitter, extra, zgrad, brightness, 0, 0);
+		using BlitBlockFn = void(__fastcall*)(Address, Address, Address, const BoxRect*, const Point2I*, Address, Address, Address, int, int, int, unsigned short, int);
+		reinterpret_cast<BlitBlockFn>(0x004AF2A0)(logical, converter, reinterpret_cast<Address>(&cachedSurf), &srcRect, &pt, clipRect, 0, blitter, extra, zgrad, brightness, 0, 0);
 		return 0x0046B257u;
 	}
 
@@ -3447,11 +3404,8 @@ namespace Performance
 
 		PendingBullet.Active = false;
 
-		if (!R->ESP() || !R->EAX() || Read<Address>(R->ESP(), 0x10) != PendingBullet.Bullet
-			|| PendingBullet.Epoch != VoxelEpoch)
-		{
+		if (!R->ESP() || !R->EAX() || Read<Address>(R->ESP(), 0x10) != PendingBullet.Bullet || PendingBullet.Epoch != VoxelEpoch)
 			return 0;
-		}
 
 		struct SurfaceRegion { int px, py, bx, by, bw, bh; };
 		const auto region = Read<SurfaceRegion>(R->EAX());
@@ -3467,8 +3421,7 @@ namespace Performance
 		if (size > 0 && static_cast<std::int64_t>(w) * h > size)
 			return 0;
 
-		BulletVoxel.Store(PendingBullet.Key, region.px, region.py, Read<const unsigned char*>(surf, 0x14),
-			w, h, region.bx, region.by, region.bw, region.bh);
+		BulletVoxel.Store(PendingBullet.Key, region.px, region.py, Read<const unsigned char*>(surf, 0x14), w, h, region.bx, region.by, region.bw, region.bh);
 		return 0;
 	}
 
@@ -3549,11 +3502,8 @@ namespace Performance
 
 		bool Contains(const unsigned char* dbuffer, int dstride, int height) const
 		{
-			if (!PassActive || !PassBase || dstride <= 0 || height <= 0
-				|| dstride != PassPitch || height > PassHeight || !dbuffer)
-			{
+			if (!PassActive || !PassBase || dstride <= 0 || height <= 0 || dstride != PassPitch || height > PassHeight || !dbuffer)
 				return false;
-			}
 
 			const std::uintptr_t dst = reinterpret_cast<std::uintptr_t>(dbuffer);
 			const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(PassBase);
@@ -3668,8 +3618,7 @@ namespace Performance
 			else
 			{
 				const auto extra = step - remaining;
-				ptr = reinterpret_cast<std::uint16_t*>(end - bytes
-					+ (extra < bytes ? extra : extra % bytes));
+				ptr = reinterpret_cast<std::uint16_t*>(end - bytes + (extra < bytes ? extra : extra % bytes));
 			}
 		}
 	};
@@ -3710,12 +3659,8 @@ namespace Performance
 
 	static inline __m128i Lucent8(__m128i d, __m128i s, __m128i mask, int pct)
 	{
-		const __m128i dest = pct == 50
-			? _mm_and_si128(_mm_srli_epi16(d, 1), mask)
-			: _mm_and_si128(_mm_srli_epi16(d, 2), mask);
-		const __m128i source = pct == 50
-			? _mm_and_si128(_mm_srli_epi16(s, 1), mask)
-			: _mm_and_si128(_mm_srli_epi16(s, 2), mask);
+		const __m128i dest = pct == 50 ? _mm_and_si128(_mm_srli_epi16(d, 1), mask) : _mm_and_si128(_mm_srli_epi16(d, 2), mask);
+		const __m128i source = pct == 50 ? _mm_and_si128(_mm_srli_epi16(s, 1), mask) : _mm_and_si128(_mm_srli_epi16(s, 2), mask);
 		const __m128i sum = _mm_add_epi16(dest, source);
 
 		if (pct == 50)
@@ -3783,8 +3728,7 @@ namespace Performance
 	}
 
 	template <Color Mode>
-	static inline void Paint8(std::uint16_t* dst, const unsigned char* src, __m128i pass,
-		const std::uint16_t* xlat, __m128i mask, const AlphaRow& alpha, int pct)
+	static inline void Paint8(std::uint16_t* dst, const unsigned char* src, __m128i pass, const std::uint16_t* xlat, __m128i mask, const AlphaRow& alpha, int pct)
 	{
 		const int lanes = _mm_movemask_epi8(pass);
 
@@ -3869,8 +3813,7 @@ namespace Performance
 	}
 
 	template <Encoding Input, Color Mode, Depth Z = Depth::None>
-	static inline void Draw16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip,
-		const std::uint16_t* xlat, std::uint16_t mask = 0, DepthRow z = {}, AlphaRow alpha = {}, int pct = 0)
+	static inline void Draw16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, const std::uint16_t* xlat, std::uint16_t mask = 0, DepthRow z = {}, AlphaRow alpha = {}, int pct = 0)
 	{
 		constexpr bool rle = Input == Encoding::RLE;
 		constexpr bool useZ = Z != Depth::None;
@@ -4023,7 +3966,6 @@ namespace Performance
 						depth = ShapeDepth8(z.shape + i, zmin);
 
 					const __m128i old = _mm_loadu_si128(zb);
-
 					bool compareCloser = true;
 
 					if constexpr (!rle)
@@ -4031,8 +3973,7 @@ namespace Performance
 
 					if (compareCloser)
 					{
-						const __m128i closer = _mm_cmpgt_epi16(
-							_mm_xor_si128(old, sign), _mm_xor_si128(depth, sign));
+						const __m128i closer = _mm_cmpgt_epi16(_mm_xor_si128(old, sign), _mm_xor_si128(depth, sign));
 						pass = _mm_and_si128(pass, closer);
 					}
 
@@ -4077,6 +4018,7 @@ namespace Performance
 	inline const std::uint16_t* RetailAlphaRow(const std::uint16_t* alphaBase, int alphaLevel)
 	{
 		int lvl = alphaLevel <= 0 ? 0 : ((alphaLevel * 261) >> 11);
+
 		if (lvl > 254)
 			lvl = 254;
 
@@ -4124,145 +4066,108 @@ namespace Performance
 	inline void FastBlitTransXlatZRead16(std::uint16_t* dst, const unsigned char* src, int length,
 		int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize, const std::uint16_t* xlat)
 	{
-		Draw16<Encoding::Transparent, Color::Translate, Depth::Read>(
-			dst, src, length, 0, xlat, 0, { zMin, { zb, zEnd, zSize } });
+		Draw16<Encoding::Transparent, Color::Translate, Depth::Read>(dst, src, length, 0, xlat, 0, { zMin, { zb, zEnd, zSize } });
 	}
 
 	inline void FastBlitTransDarkenZRead16(std::uint16_t* dst, const unsigned char* src, int length,
 		int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize, std::uint16_t mask)
 	{
-		Draw16<Encoding::Transparent, Color::Darken, Depth::Read>(
-			dst, src, length, 0, nullptr, mask, { zMin, { zb, zEnd, zSize } });
+		Draw16<Encoding::Transparent, Color::Darken, Depth::Read>(dst, src, length, 0, nullptr, mask, { zMin, { zb, zEnd, zSize } });
 	}
 
-	inline void FastBlitTransXlatAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
-		int zMin, std::uint16_t* zb, std::uint16_t* ab,
-		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
+	inline void FastBlitTransXlatAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
 	{
 		const DepthRow z{ zMin, { zb, zEnd, zSize } };
 		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
-
 		Draw16<Encoding::Transparent, Color::Alpha, Depth::Read>(dst, src, length, 0, xlat, 0, z, alpha);
 	}
 
-	inline void FastBlitTransXlatAlphaZReadWrite16(std::uint16_t* dst, const unsigned char* src, int length,
-		int zMin, std::uint16_t* zb, std::uint16_t* ab,
-		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const std::uint16_t* xlat, const std::uint16_t* aLUT)
+	inline void FastBlitTransXlatAlphaZReadWrite16(std::uint16_t* dst, const unsigned char* src, int length, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize, const std::uint16_t* xlat, const std::uint16_t* aLUT)
 	{
-		Draw16<Encoding::Transparent, Color::Alpha, Depth::Write>(
-			dst, src, length, 0, xlat, 0, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT });
+		Draw16<Encoding::Transparent, Color::Alpha, Depth::Write>(dst, src, length, 0, xlat, 0, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT });
 	}
 
-	inline void FastBlitTransLucentAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
-		int zMin, std::uint16_t* zb, std::uint16_t* ab,
-		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask, int pct)
+	inline void FastBlitTransLucentAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::Transparent, Color::Alpha, Depth::Read>(
-			dst, src, length, 0, xlat, mask, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT }, pct);
+		Draw16<Encoding::Transparent, Color::Alpha, Depth::Read>(dst, src, length, 0, xlat, mask, { zMin, { zb, zEnd, zSize } }, { { ab, aEnd, aSize }, aLUT }, pct);
 	}
 
-	inline void FastRLEBlitTransXlat16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, const std::uint16_t* xlat)
+	inline void FastRLEBlitTransXlat16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, const std::uint16_t* xlat)
 	{
 		Draw16<Encoding::RLE, Color::Translate>(dst, src, length, leadskip, xlat);
 	}
 
-	inline void FastRLEBlitTransDarken16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, std::uint16_t mask)
+	inline void FastRLEBlitTransDarken16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, std::uint16_t mask)
 	{
 		Draw16<Encoding::RLE, Color::Darken>(dst, src, length, leadskip, nullptr, mask);
 	}
 
-	inline void FastRLEBlitTransLucent16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, const std::uint16_t* xlat, std::uint16_t mask, int pct)
+	inline void FastRLEBlitTransLucent16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, const std::uint16_t* xlat, std::uint16_t mask, int pct)
 	{
 		Draw16<Encoding::RLE, Color::Translate>(dst, src, length, leadskip, xlat, mask, {}, {}, pct);
 	}
 
-	inline void FastRLEBlitTransXlatZRead16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
+	inline void FastRLEBlitTransXlatZRead16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
 		const signed char* zs, const std::uint16_t* xlat)
 	{
-		Draw16<Encoding::RLE, Color::Translate, Depth::Read>(
-			dst, src, length, leadskip, xlat, 0, { zMin, { zb, zEnd, zSize }, zs });
+		Draw16<Encoding::RLE, Color::Translate, Depth::Read>(dst, src, length, leadskip, xlat, 0, { zMin, { zb, zEnd, zSize }, zs });
 	}
 
-	inline void FastRLEBlitTransDarkenZRead16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
+	inline void FastRLEBlitTransDarkenZRead16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
 		const signed char* zs, std::uint16_t mask)
 	{
-		Draw16<Encoding::RLE, Color::Darken, Depth::Read>(
-			dst, src, length, leadskip, nullptr, mask, { zMin, { zb, zEnd, zSize }, zs });
+		Draw16<Encoding::RLE, Color::Darken, Depth::Read>(dst, src, length, leadskip, nullptr, mask, { zMin, { zb, zEnd, zSize }, zs });
 	}
 
-	inline void FastRLEBlitTransLucentZRead16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
+	inline void FastRLEBlitTransLucentZRead16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, int zMin, std::uint16_t* zb, std::uintptr_t zEnd, std::size_t zSize,
 		const signed char* zs, const std::uint16_t* xlat, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::RLE, Color::Translate, Depth::Read>(
-			dst, src, length, leadskip, xlat, mask, { zMin, { zb, zEnd, zSize }, zs }, {}, pct);
+		Draw16<Encoding::RLE, Color::Translate, Depth::Read>(dst, src, length, leadskip, xlat, mask, { zMin, { zb, zEnd, zSize }, zs }, {}, pct);
 	}
 
-	inline void FastRLEBlitTransXlatAlpha16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, std::uint16_t* ab, std::uintptr_t aEnd, std::size_t aSize,
+	inline void FastRLEBlitTransXlatAlpha16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, std::uint16_t* ab, std::uintptr_t aEnd, std::size_t aSize,
 		const std::uint16_t* xlat, const std::uint16_t* aLUT)
 	{
 		Draw16<Encoding::RLE, Color::Alpha>(dst, src, length, leadskip, xlat, 0, {}, { { ab, aEnd, aSize }, aLUT });
 	}
 
-	inline void FastRLEBlitTransLucentAlpha16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, std::uint16_t* ab, std::uintptr_t aEnd, std::size_t aSize,
+	inline void FastRLEBlitTransLucentAlpha16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, std::uint16_t* ab, std::uintptr_t aEnd, std::size_t aSize,
 		const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::RLE, Color::Alpha, Depth::None>(
-			dst, src, length, leadskip, xlat, mask, {}, { { ab, aEnd, aSize }, aLUT }, pct);
+		Draw16<Encoding::RLE, Color::Alpha, Depth::None>(dst, src, length, leadskip, xlat, mask, {}, { { ab, aEnd, aSize }, aLUT }, pct);
 	}
 
-	inline void FastRLEBlitTransXlatAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
-		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
+	inline void FastRLEBlitTransXlatAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize, const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
 	{
 		const DepthRow z{ zMin, { zb, zEnd, zSize }, zs };
 		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
-
 		Draw16<Encoding::RLE, Color::Alpha, Depth::Read>(dst, src, length, leadskip, xlat, 0, z, alpha);
 	}
 
-	inline void FastRLEBlitTransXlatAlphaZReadWrite16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
-		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
+	inline void FastRLEBlitTransXlatAlphaZReadWrite16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize, const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t tint = 0)
 	{
 		const DepthRow z{ zMin, { zb, zEnd, zSize }, zs };
 		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT, tint };
-
 		Draw16<Encoding::RLE, Color::Alpha, Depth::Write>(dst, src, length, leadskip, xlat, 0, z, alpha);
 	}
 
-	inline void FastRLEBlitTransLucentAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
-		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask, int pct)
+	inline void FastRLEBlitTransLucentAlphaZRead16(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize, const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, std::uint16_t mask, int pct)
 	{
-		Draw16<Encoding::RLE, Color::Alpha, Depth::Read>(
-			dst, src, length, leadskip, xlat, mask,
-			{ zMin, { zb, zEnd, zSize }, zs }, { { ab, aEnd, aSize }, aLUT }, pct);
+		Draw16<Encoding::RLE, Color::Alpha, Depth::Read>(dst, src, length, leadskip, xlat, mask, { zMin, { zb, zEnd, zSize }, zs }, { { ab, aEnd, aSize }, aLUT }, pct);
 	}
 
-	inline void FastRLEBlitTransLucentAlphaZRead16Fixed(std::uint16_t* dst, const unsigned char* src, int length,
-		int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
-		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize,
-		const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, int pct)
+	inline void FastRLEBlitTransLucentAlphaZRead16Fixed(std::uint16_t* dst, const unsigned char* src, int length, int leadskip, int zMin, std::uint16_t* zb, std::uint16_t* ab,
+		std::uintptr_t zEnd, std::size_t zSize, std::uintptr_t aEnd, std::size_t aSize, const signed char* zs, const std::uint16_t* xlat, const std::uint16_t* aLUT, int pct)
 	{
 		const DepthRow z{ zMin, { zb, zEnd, zSize }, zs };
 		const AlphaRow alpha{ { ab, aEnd, aSize }, aLUT };
-
-		Draw16<Encoding::RLE, Color::FixedAlpha, Depth::Read>(
-			dst, src, length, leadskip, xlat, 0, z, alpha, pct);
+		Draw16<Encoding::RLE, Color::FixedAlpha, Depth::Read>(dst, src, length, leadskip, xlat, 0, z, alpha, pct);
 	}
 
 	enum class BlitOp : std::uint8_t
@@ -4433,8 +4338,7 @@ namespace Performance
 		{
 			rows([&](auto* d, auto* s)
 			{
-				FastBlitTransLucentAlphaZRead16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
-					c.a_end, c.a_size, xlat, c.aLUT, c.mask, pct);
+				FastBlitTransLucentAlphaZRead16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size, c.a_end, c.a_size, xlat, c.aLUT, c.mask, pct);
 			});
 		};
 
@@ -4443,23 +4347,13 @@ namespace Performance
 			rows([&](auto* d, auto* s)
 			{
 				if constexpr (Z && Alpha)
-				{
-					FastRLEBlitTransLucentAlphaZRead16(d, s, n, skip, c.current_z, c.zb, c.ab,
-						c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.mask, pct);
-				}
+					FastRLEBlitTransLucentAlphaZRead16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.mask, pct);
 				else if constexpr (Z)
-				{
-					FastRLEBlitTransLucentZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end,
-						c.z_size, c.zs, xlat, c.mask, pct);
-				}
+					FastRLEBlitTransLucentZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end, c.z_size, c.zs, xlat, c.mask, pct);
 				else if constexpr (Alpha)
-				{
 					FastRLEBlitTransLucentAlpha16(d, s, n, skip, c.ab, c.a_end, c.a_size, xlat, c.aLUT, c.mask, pct);
-				}
 				else
-				{
 					FastRLEBlitTransLucent16(d, s, n, skip, xlat, c.mask, pct);
-				}
 			});
 		};
 
@@ -4467,8 +4361,7 @@ namespace Performance
 		{
 			rows([&](auto* d, auto* s)
 			{
-				FastRLEBlitTransLucentAlphaZRead16Fixed(d, s, n, skip, c.current_z, c.zb, c.ab,
-					c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, pct);
+				FastRLEBlitTransLucentAlphaZRead16Fixed(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, pct);
 			});
 		};
 
@@ -4481,27 +4374,13 @@ namespace Performance
 		case BlitOp::BitTransDarken:
 			return rows([&](auto* d, auto* s) { FastBlitTransDarken16(d, s, n, c.mask); });
 		case BlitOp::BitTransXlatZRead:
-			return rows([&](auto* d, auto* s)
-			{
-				FastBlitTransXlatZRead16(d, s, n, c.current_z, c.zb, c.z_end, c.z_size, xlat);
-			});
+			return rows([&](auto* d, auto* s) { FastBlitTransXlatZRead16(d, s, n, c.current_z, c.zb, c.z_end, c.z_size, xlat); });
 		case BlitOp::BitTransDarkenZRead:
-			return rows([&](auto* d, auto* s)
-			{
-				FastBlitTransDarkenZRead16(d, s, n, c.current_z, c.zb, c.z_end, c.z_size, c.mask);
-			});
+			return rows([&](auto* d, auto* s) { FastBlitTransDarkenZRead16(d, s, n, c.current_z, c.zb, c.z_end, c.z_size, c.mask); });
 		case BlitOp::BitTransXlatAlphaZRead:
-			return rows([&](auto* d, auto* s)
-			{
-				FastBlitTransXlatAlphaZRead16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
-					c.a_end, c.a_size, xlat, c.aLUT, c.tint);
-			});
+			return rows([&](auto* d, auto* s) { FastBlitTransXlatAlphaZRead16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size, c.a_end, c.a_size, xlat, c.aLUT, c.tint); });
 		case BlitOp::BitTransXlatAlphaZReadWrite:
-			return rows([&](auto* d, auto* s)
-			{
-				FastBlitTransXlatAlphaZReadWrite16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
-					c.a_end, c.a_size, xlat, c.aLUT);
-			});
+			return rows([&](auto* d, auto* s) { FastBlitTransXlatAlphaZReadWrite16(d, s, n, c.current_z, c.zb, c.ab, c.z_end, c.z_size, c.a_end, c.a_size, xlat, c.aLUT); });
 		case BlitOp::BitTransLucent75AlphaZRead: return bitLucent(75);
 		case BlitOp::BitTransLucent50AlphaZRead: return bitLucent(50);
 		case BlitOp::BitTransLucent25AlphaZRead: return bitLucent(25);
@@ -4513,38 +4392,21 @@ namespace Performance
 		case BlitOp::RleTransLucent50: return rleLucent.template operator()<false, false>(50);
 		case BlitOp::RleTransLucent25: return rleLucent.template operator()<false, false>(25);
 		case BlitOp::RleTransXlatZRead:
-			return rows([&](auto* d, auto* s)
-			{
-				FastRLEBlitTransXlatZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end, c.z_size, c.zs, xlat);
-			});
+			return rows([&](auto* d, auto* s) { FastRLEBlitTransXlatZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end, c.z_size, c.zs, xlat); });
 		case BlitOp::RleTransDarkenZRead:
-			return rows([&](auto* d, auto* s)
-			{
-				FastRLEBlitTransDarkenZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end, c.z_size, c.zs, c.mask);
-			});
+			return rows([&](auto* d, auto* s) { FastRLEBlitTransDarkenZRead16(d, s, n, skip, c.current_z, c.zb, c.z_end, c.z_size, c.zs, c.mask); });
 		case BlitOp::RleTransLucent75ZRead: return rleLucent.template operator()<true, false>(75);
 		case BlitOp::RleTransLucent50ZRead: return rleLucent.template operator()<true, false>(50);
 		case BlitOp::RleTransLucent25ZRead: return rleLucent.template operator()<true, false>(25);
 		case BlitOp::RleTransXlatAlpha:
-			return rows([&](auto* d, auto* s)
-			{
-				FastRLEBlitTransXlatAlpha16(d, s, n, skip, c.ab, c.a_end, c.a_size, xlat, c.aLUT);
-			});
+			return rows([&](auto* d, auto* s) { FastRLEBlitTransXlatAlpha16(d, s, n, skip, c.ab, c.a_end, c.a_size, xlat, c.aLUT); });
 		case BlitOp::RleTransLucent75Alpha: return rleLucent.template operator()<false, true>(75);
 		case BlitOp::RleTransLucent50Alpha: return rleLucent.template operator()<false, true>(50);
 		case BlitOp::RleTransLucent25Alpha: return rleLucent.template operator()<false, true>(25);
 		case BlitOp::RleTransXlatAlphaZRead:
-			return rows([&](auto* d, auto* s)
-			{
-				FastRLEBlitTransXlatAlphaZRead16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
-					c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.tint);
-			});
+			return rows([&](auto* d, auto* s) { FastRLEBlitTransXlatAlphaZRead16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.tint); });
 		case BlitOp::RleTransXlatAlphaZReadWrite:
-			return rows([&](auto* d, auto* s)
-			{
-				FastRLEBlitTransXlatAlphaZReadWrite16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size,
-					c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.tint);
-			});
+			return rows([&](auto* d, auto* s) { FastRLEBlitTransXlatAlphaZReadWrite16(d, s, n, skip, c.current_z, c.zb, c.ab, c.z_end, c.z_size, c.a_end, c.a_size, c.zs, xlat, c.aLUT, c.tint); });
 		case BlitOp::RleTransLucent75AlphaZRead:
 			return Phobos::Config::FixTransparencyBlitters ? rleLucentFixed(75) : rleLucent.template operator()<true, true>(75);
 		case BlitOp::RleTransLucent50AlphaZRead:
@@ -4611,9 +4473,7 @@ namespace Performance
 			cmd.height = height;
 			cmd.width = Read<int>(stack, Rle ? 0x74 : 0x54);
 			cmd.dbuffer = dbuffer;
-			cmd.sbuffer = Rle
-				? reinterpret_cast<const unsigned char*>(regs->EDI())
-				: Read<const unsigned char*>(stack, 0x60);
+			cmd.sbuffer = Rle ? reinterpret_cast<const unsigned char*>(regs->EDI()) : Read<const unsigned char*>(stack, 0x60);
 
 			if (cmd.width <= 0 || !cmd.dbuffer || !cmd.sbuffer)
 				return 0;
@@ -4661,12 +4521,8 @@ namespace Performance
 
 			if constexpr (Rle)
 			{
-				if ((flags & BlitLucent)
-					&& FxDedup.Contains(cmd.dbuffer, cmd.dstride, height)
-					&& FxDedup.ShouldSkip(
-						reinterpret_cast<std::uintptr_t>(cmd.sbuffer),
-						reinterpret_cast<std::uintptr_t>(cmd.xlat),
-						reinterpret_cast<std::uintptr_t>(cmd.dbuffer)))
+				if ((flags & BlitLucent) && FxDedup.Contains(cmd.dbuffer, cmd.dstride, height) &&
+					FxDedup.ShouldSkip(reinterpret_cast<std::uintptr_t>(cmd.sbuffer), reinterpret_cast<std::uintptr_t>(cmd.xlat), reinterpret_cast<std::uintptr_t>(cmd.dbuffer)))
 				{
 					return done;
 				}
@@ -4724,6 +4580,12 @@ namespace Performance
 		if (height <= 0)
 			return 0x00437EE0u;
 
+		// Tinted blits use a different vtable entry (+8) than the untinted
+		// entry (+4) selected below. Keep them on the retail tinted blitter
+		// until the fast path no longer loses the ForceShield animation tint.
+		if (Read<std::uint16_t>(R->ESP(), 0xB0) != 0)
+			return 0;
+
 		const Address blitter = Read<Address>(R->ESP(), 0x90);
 
 		if (!blitter || !Read<Address>(blitter))
@@ -4766,13 +4628,18 @@ namespace Performance
 
 	inline float RetailFastSqrtFromTable(std::uint32_t d2, const std::uint32_t* tab)
 	{
-		if (d2 == 0) return 0.0f;
+		if (d2 == 0)
+			return 0.0f;
+
 		float f = static_cast<float>(static_cast<double>(d2));
 		std::uint32_t bits;
 		std::memcpy(&bits, &f, sizeof(bits));
 		std::int16_t expo = static_cast<std::int16_t>((bits >> 23) - 127);
 		bits &= 0x007FFFFFu;
-		if (expo & 1) bits |= 0x00800000u;
+
+		if (expo & 1)
+			bits |= 0x00800000u;
+
 		expo >>= 1;
 		std::uint32_t const out = tab[bits >> 10] + (static_cast<std::uint32_t>(static_cast<int>(expo) + 127) << 23);
 		std::memcpy(&f, &out, sizeof(f));
@@ -4812,7 +4679,6 @@ namespace Performance
 	struct RegularPathNode
 	{
 		static constexpr std::uint32_t ParentMask = (std::uint32_t(1) << 18) - 1u;
-
 		std::uint32_t CellSlot = 0;
 		std::uint32_t Link = 0;
 		int PathLength = 0;
@@ -4821,15 +4687,12 @@ namespace Performance
 
 		static bool ValidLink(int parent, int height, unsigned face)
 		{
-			return parent >= -1 && parent < PathNodeLimit
-				&& height >= -512 && height <= 511 && face <= 8;
+			return parent >= -1 && parent < PathNodeLimit && height >= -512 && height <= 511 && face <= 8;
 		}
 
 		static std::uint32_t PackLink(int parent, int height, unsigned face)
 		{
-			return (parent < 0 ? 0u : static_cast<std::uint32_t>(parent + 1))
-				| (static_cast<std::uint32_t>(face) << 18)
-				| (static_cast<std::uint32_t>(height + 512) << 22);
+			return (parent < 0 ? 0u : static_cast<std::uint32_t>(parent + 1)) | (static_cast<std::uint32_t>(face) << 18) | (static_cast<std::uint32_t>(height + 512) << 22);
 		}
 
 		int parent() const
@@ -4903,31 +4766,48 @@ namespace Performance
 
 		void Push(float score, std::uint32_t idx)
 		{
-			if (ItemCount >= MaxNodes) return;
-			if (!Items) Clear();
-			if (!Items) return;
+			if (ItemCount >= MaxNodes)
+				return;
+
+			if (!Items)
+				Clear();
+
+			if (!Items)
+				return;
+
 			int pos = ++ItemCount;
+
 			while (pos > 1 && score < Items[pos / 2].score)
 			{
 				Items[pos] = Items[pos / 2];
 				pos /= 2;
 			}
+
 			Items[pos] = {score, idx};
 		}
 
 		int Pop()
 		{
-			if (Empty()) return -1;
+			if (Empty())
+				return -1;
+
 			int const result = static_cast<int>(Items[1].NodeIndex);
 			auto const tail = Items[ItemCount--];
-			if (!Empty()) SiftDown(tail);
+
+			if (!Empty())
+				SiftDown(tail);
+
 			return result;
 		}
 
 		int ReplaceOrPop(int candidateIndex, float candidateScore)
 		{
-			if (candidateIndex < 0) return Pop();
-			if (Empty() || candidateScore < Items[1].score) return candidateIndex;
+			if (candidateIndex < 0)
+				return Pop();
+
+			if (Empty() || candidateScore < Items[1].score)
+				return candidateIndex;
+
 			int const result = static_cast<int>(Items[1].NodeIndex);
 			SiftDown({candidateScore, static_cast<std::uint32_t>(candidateIndex)});
 			return result;
@@ -4940,14 +4820,21 @@ namespace Performance
 		void SiftDown(Item item)
 		{
 			int pos = 1;
+
 			while (pos * 2 <= ItemCount)
 			{
 				int child = pos * 2;
-				if (child < ItemCount && !(Items[child].score <= Items[child + 1].score)) ++child;
-				if (!(Items[child].score < item.score)) break;
+
+				if (child < ItemCount && !(Items[child].score <= Items[child + 1].score))
+					++child;
+
+				if (!(Items[child].score < item.score))
+					break;
+
 				Items[pos] = Items[child];
 				pos = child;
 			}
+
 			Items[pos] = item;
 		}
 	};
@@ -4981,7 +4868,8 @@ namespace Performance
 
 		bool Reset(int gridCells)
 		{
-			if (gridCells < 0) return false;
+			if (gridCells < 0)
+				return false;
 
 			if (!Nodes)
 			{
@@ -5000,14 +4888,10 @@ namespace Performance
 			return true;
 		}
 
-		int AllocNode(std::uint32_t CellSlot, int parent, int CellHeight, int PathLength,
-					  float MoveCost, float score, std::uint8_t StepFace)
+		int AllocNode(std::uint32_t CellSlot, int parent, int CellHeight, int PathLength, float MoveCost, float score, std::uint8_t StepFace)
 		{
-			if (ActiveNodes >= RegularMinHeap::MaxNodes
-				|| !RegularPathNode::ValidLink(parent, CellHeight, StepFace))
-			{
+			if (ActiveNodes >= RegularMinHeap::MaxNodes || !RegularPathNode::ValidLink(parent, CellHeight, StepFace))
 				return -1;
-			}
 
 			RegularPathNode node;
 			node.CellSlot = CellSlot;
@@ -5023,10 +4907,12 @@ namespace Performance
 		{
 			return Nodes[idx];
 		}
+
 		const RegularPathNode& Node(int idx) const
 		{
 			return Nodes[idx];
 		}
+
 		RegularMinHeap& Heap()
 		{
 			return MinHeap;
@@ -5058,8 +4944,7 @@ namespace Performance
 		Address astar;
 		Address foot;
 
-		AvoidanceGuard(Address search, Address unit, int avoidance)
-			: astar(search), foot(avoidance ? unit : 0)
+		AvoidanceGuard(Address search, Address unit, int avoidance) : astar(search), foot(avoidance ? unit : 0)
 		{
 			Toggle();
 		}
@@ -5087,14 +4972,19 @@ namespace Performance
 	DEFINE_HOOK(0x429A90, AStarClass_FindPathRegular_Fast, 0x7)
 	{
 		const Address astar = R->ECX();
-		if (!astar || !R->ESP()) return 0;
+
+		if (!astar || !R->ESP())
+			return 0;
+
 		const Address fromPtr = Read<Address>(R->ESP(), 4);
 		const Address toPtr = Read<Address>(R->ESP(), 8);
 		const Address foot = Read<Address>(R->ESP(), 12);
 		auto* const moves = Read<int*>(R->ESP(), 16);
 		int maxLoops = Read<int>(R->ESP(), 20);
 		bool const withHS = Read<unsigned char>(R->ESP(), 24) != 0;
-		if (!fromPtr || !toPtr || !foot || !moves) return 0;
+
+		if (!fromPtr || !toPtr || !foot || !moves)
+			return 0;
 
 		auto const* mapArray = Read<const Address*>(0x0087F924);
 		int const stride = Read<int>(0x0089C2DC);
@@ -5102,7 +4992,9 @@ namespace Performance
 		int const cellZoneCount = Read<int>(0x0087F854);
 		int const playWidth = Read<int>(0x0087F8DC);
 		int const playHeight = Read<int>(0x0087F8E0);
-		if (!mapArray || Read<int>(0x0087F928) < 0x40000 || stride <= 0 || stride > 1024 || !cellSubzones || cellZoneCount <= 0 || unsigned(cellZoneCount) > (UINTPTR_MAX - cellSubzones) / 10u || playWidth <= 0 || playWidth > 512 || playHeight <= 0 || playHeight > 512) return 0;
+
+		if (!mapArray || Read<int>(0x0087F928) < 0x40000 || stride <= 0 || stride > 1024 || !cellSubzones || cellZoneCount <= 0 || unsigned(cellZoneCount) > (UINTPTR_MAX - cellSubzones) / 10u || playWidth <= 0 || playWidth > 512 || playHeight <= 0 || playHeight > 512)
+			return 0;
 
 		auto const inMap = [](CellWord w)
 		{
@@ -5110,7 +5002,10 @@ namespace Performance
 		};
 		auto const fromCoords = Read<CellWord>(fromPtr);
 		auto const toCoords = Read<CellWord>(toPtr);
-		if (!inMap(fromCoords) || !inMap(toCoords)) return 0;
+
+		if (!inMap(fromCoords) || !inMap(toCoords))
+			return 0;
+
 		auto const* fromSlot = &mapArray[(fromCoords.y << 9) + fromCoords.x];
 		auto const* toSlot = &mapArray[(toCoords.y << 9) + toCoords.x];
 		Address const fromCell = *fromSlot, toCell = *toSlot;
@@ -5119,16 +5014,27 @@ namespace Performance
 			R->EAX(0);
 			return 0x0042A43Bu;
 		};
-		if (!fromCell || !toCell) return noPath();
-		if (fromCoords.x >= stride || fromCoords.y >= stride || toCoords.x >= stride || toCoords.y >= stride) return 0;
 
-		if (!Read<Address>(foot)) return 0;
+		if (!fromCell || !toCell)
+			return noPath();
+
+		if (fromCoords.x >= stride || fromCoords.y >= stride || toCoords.x >= stride || toCoords.y >= stride)
+			return 0;
+
+		if (!Read<Address>(foot))
+			return 0;
+
 		auto const queryRtti = Method<QueryInt>(foot, 0x2C);
 		auto const queryType = Method<QueryType>(foot, 0x84);
-		if (!queryRtti || !queryType) return 0;
+
+		if (!queryRtti || !queryType)
+			return 0;
+
 		int const rtti = queryRtti(foot);
 		Address const ttype = queryType(foot);
-		if (!ttype || Read<unsigned char>(ttype, 0xC94) != 0) return 0;
+
+		if (!ttype || Read<unsigned char>(ttype, 0xC94) != 0)
+			return 0;
 
 		int const destHeight = int(Read<signed char>(toCell, 0x11B)) + ((rtti == 2 || !(Read<std::uint32_t>(toCell, 0x140) & 0x100u)) ? 0 : 4);
 		int const startHeight = int(Read<signed char>(fromCell, 0x11B));
@@ -5138,7 +5044,9 @@ namespace Performance
 		Write<int>(astar, Read<int>(ttype, 0x67C), 0x2C);
 		Write<int>(astar, 0, 0x6C);
 		Write<CellWord>(astar, fromCoords, 0x70);
-		if (fromCoords.x == toCoords.x && fromCoords.y == toCoords.y && curHeight == destHeight) return noPath();
+
+		if (fromCoords.x == toCoords.x && fromCoords.y == toCoords.y && curHeight == destHeight)
+			return noPath();
 
 		auto* const regVis = Read<int*>(astar, 0x18);
 		auto* const brVis = Read<int*>(astar, 0x1C);
@@ -5150,24 +5058,37 @@ namespace Performance
 		int const avoidance = Read<int>(astar, 0x3C);
 		float const moveMul = Read<float>(astar, 0x04);
 		bool const useLoco = Read<unsigned char>(astar, 0x08) != 0;
-		if (!regVis || !brVis || !brCost || !regCost || (withHS && (!fineFinalIds || fineCount <= 0))) return 0;
+
+		if (!regVis || !brVis || !brCost || !regCost || (withHS && (!fineFinalIds || fineCount <= 0)))
+			return 0;
+
 		int const gridCells = stride * stride;
-		if (gridCells <= 0 || gridCells > 1048576) return 0;
+
+		if (gridCells <= 0 || gridCells > 1048576)
+			return 0;
 
 		using CanEnterCellFn = int(__thiscall*)(Address, Address, int, int, Address, bool);
 		using GetMoveCostFn = double(__thiscall*)(Address, Address, Address, bool, int, Address);
 		auto const canEnterFn = Method<CanEnterCellFn>(foot, 0x1AC);
 		auto const getCostFn = reinterpret_cast<GetMoveCostFn>(0x00429830);
-		if (!canEnterFn) return 0;
+
+		if (!canEnterFn)
+			return 0;
 
 		AvoidanceGuard guard(astar, foot, avoidance);
-		if (!RegularScratch.Reset(gridCells)) return 0;
+
+		if (!RegularScratch.Reset(gridCells))
+			return 0;
+
 		static RetailFastSqrtLut RegularSqrtLut;
 		auto const* sqrtTable = reinterpret_cast<const std::uint32_t*>(0x008650BCu);
 		int const dx0 = fromCoords.x - toCoords.x, dy0 = fromCoords.y - toCoords.y;
-		if (RegularScratch.AllocNode(reinterpret_cast<Address>(fromSlot), -1, curHeight, 1, 0.0f,
-									 RegularSqrtLut.Lookup(dx0 * dx0 + dy0 * dy0, sqrtTable), 0) < 0) return 0;
+
+		if (RegularScratch.AllocNode(reinterpret_cast<Address>(fromSlot), -1, curHeight, 1, 0.0f, RegularSqrtLut.Lookup(dx0 * dx0 + dy0 * dy0, sqrtTable), 0) < 0)
+			return 0;
+
 		int const startIndex = fromCoords.x + stride * fromCoords.y;
+
 		if (curHeight > startHeight)
 		{
 			brVis[startIndex] = uniqueId;
@@ -5181,7 +5102,10 @@ namespace Performance
 
 		Address const unitType = rtti == 1 ? Read<Address>(foot, 0x6C4) : 0;
 		bool const isPassive = unitType && Read<unsigned char>(unitType, 0xE0C) != 0;
-		if (maxLoops < 0) maxLoops = 0xFFF7;
+
+		if (maxLoops < 0)
+			maxLoops = 0xFFF7;
+
 		int facingOffsets[8] = {};
 		std::memcpy(facingOffsets, reinterpret_cast<const void*>(static_cast<Address>(0x0089A304)), sizeof(facingOffsets));
 		int const zoneStride = playWidth + playHeight + 1;
@@ -5192,13 +5116,20 @@ namespace Performance
 
 		int tries = 0;
 		int workingIndex = 0;
+
 		while (workingIndex >= 0 && tries < maxLoops)
 		{
 			auto const& working = RegularScratch.Node(workingIndex);
-			if (working.CellSlot == reinterpret_cast<Address>(toSlot) && working.CellHeight() == destHeight) break;
+
+			if (working.CellSlot == reinterpret_cast<Address>(toSlot) && working.CellHeight() == destHeight)
+				break;
+
 			auto const* workingFrom = reinterpret_cast<const Address*>(working.CellSlot);
 			Address const curCell = workingFrom[0];
-			if (!curCell) return noPath();
+
+			if (!curCell)
+				return noPath();
+
 			auto const curCoords = Read<CellWord>(curCell, 0x24);
 			int const fromIndex = curCoords.x + stride * curCoords.y;
 			int const fromHeight = int(Read<signed char>(curCell, 0x11B));
@@ -5207,57 +5138,91 @@ namespace Performance
 			int const faceLimit = (fromTube >= 0 && tubes) ? 9 : 8;
 			int tempIndex = -1;
 			float tempScore = 0.0f;
+
 			for (int face = 0; face < faceLimit; ++face)
 			{
 				const Address* neighborSlot;
+
 				if (face < 8)
 				{
-					if (static_cast<unsigned>(curCoords.x + AdjacentCellDx[face]) >= 512u || static_cast<unsigned>(curCoords.y + AdjacentCellDy[face]) >= 512u) continue;
+					if (static_cast<unsigned>(curCoords.x + AdjacentCellDx[face]) >= 512u || static_cast<unsigned>(curCoords.y + AdjacentCellDy[face]) >= 512u)
+						continue;
+
 					neighborSlot = workingFrom + offsets[face];
 				}
 				else
 				{
 					Address const tubeObj = tubes[fromTube];
-					if (!tubeObj) continue;
+
+					if (!tubeObj)
+						continue;
+
 					auto const exitCoords = Read<CellWord>(tubeObj, 0x28);
-					if (!inMap(exitCoords)) continue;
+
+					if (!inMap(exitCoords))
+						continue;
+
 					neighborSlot = &mapArray[(exitCoords.y << 9) + exitCoords.x];
 				}
 				Address const ncell = *neighborSlot;
-				if (!ncell) continue;
+
+				if (!ncell)
+					continue;
+
 				auto const nw = Read<CellWord>(ncell, 0x24);
-				if (!inMap(nw)) continue;
+
+				if (!inMap(nw))
+					continue;
+
 				int const NodeIndex = face < 8 ? fromIndex + facingOffsets[face] : nw.x + stride * nw.y;
-				if (static_cast<unsigned>(NodeIndex) >= static_cast<unsigned>(gridCells)) continue;
+
+				if (static_cast<unsigned>(NodeIndex) >= static_cast<unsigned>(gridCells))
+					continue;
+
 				std::uint32_t const nflags = Read<std::uint32_t>(ncell, 0x140);
 				int const nheight = int(Read<signed char>(ncell, 0x11B));
 				bool const baseLevel = !(nflags & 0x100u) || AbsValue(curHeight - nheight) <= 1;
 				bool const isDestSlot = neighborSlot == toSlot;
 				int* const visArr = baseLevel ? regVis : brVis;
+
 				// Only the destination can end the search on a repeat visit.
-				if (!isDestSlot && visArr[NodeIndex] == uniqueId) continue;
+				if (!isDestSlot && visArr[NodeIndex] == uniqueId)
+					continue;
 
 				const int zoneValue = nw.y * zoneStride + nw.x;
 				int const zoneIndex = zoneValue < 0 ? 0 : (zoneValue >= cellZoneCount ? cellZoneCount - 1 : zoneValue);
 				int const subzoneId = static_cast<int>(Read<std::uint16_t>(cellSubzones, static_cast<unsigned>(zoneIndex) * 10u));
-				if (withHS && baseLevel && (subzoneId >= fineCount || fineFinalIds[subzoneId] != uniqueId) && Read<unsigned char>(ncell, 0x122) == 0) continue;
+
+				if (withHS && baseLevel && (subzoneId >= fineCount || fineFinalIds[subzoneId] != uniqueId) && Read<unsigned char>(ncell, 0x122) == 0)
+					continue;
+
 				float* const costArr = baseLevel ? regCost : brCost;
-				if (visArr[NodeIndex] == uniqueId && working.MoveCost + 1.009 > double(costArr[NodeIndex])) continue;
+
+				if (visArr[NodeIndex] == uniqueId && working.MoveCost + 1.009 > double(costArr[NodeIndex]))
+					continue;
 
 				bool const flatGround = !fromUnderBridge && !(nflags & 0x100u) && fromTube < 0 && Read<short>(ncell, 0x116) < 0 && curHeight == fromHeight && curHeight == nheight && !isDestSlot && face < 8;
-				if (flatGround && RegularScratch.IsFlatBlocked(NodeIndex, curHeight)) continue;
+
+				if (flatGround && RegularScratch.IsFlatBlocked(NodeIndex, curHeight))
+					continue;
+
 				int const move = canEnterFn(foot, ncell, face, curHeight, curCell, useLoco);
+
 				if (move >= 7)
 				{
 					if (flatGround)
 						RegularScratch.MarkFlatBlocked(NodeIndex, curHeight);
 					else if (isDestSlot && !isPassive && AbsValue(curHeight - destHeight) <= 1)
 						goto breakout;
+
 					continue;
 				}
-				if (visArr[NodeIndex] == uniqueId) continue;
+
+				if (visArr[NodeIndex] == uniqueId)
+					continue;
 
 				float stepCost;
+
 				if (face == 8)
 				{
 					const int stepX = AbsValue(curCoords.x - nw.x);
@@ -5275,20 +5240,26 @@ namespace Performance
 								   moveMul +
 							   facingCosts[face];
 				}
+
 				int newHeight = nheight;
-				if ((nflags & 0x100u) && ((fromUnderBridge && working.CellHeight() == fromHeight + 4) || (!fromUnderBridge && AbsValue((nheight - working.CellHeight()) + 3) <= 1))) newHeight += 4;
+
+				if ((nflags & 0x100u) && ((fromUnderBridge && working.CellHeight() == fromHeight + 4) || (!fromUnderBridge && AbsValue((nheight - working.CellHeight()) + 3) <= 1)))
+					newHeight += 4;
 
 				float const newMoveCost = working.MoveCost + stepCost;
 				int const dx = nw.x - toCoords.x, dy = nw.y - toCoords.y;
 				float const newScore = newMoveCost + RegularSqrtLut.Lookup(dx * dx + dy * dy, sqrtTable);
-				int const newIndex = RegularScratch.AllocNode(reinterpret_cast<Address>(neighborSlot), workingIndex,
-															  newHeight, working.PathLength + 1, newMoveCost, newScore, static_cast<std::uint8_t>(face));
-				if (newIndex < 0) return noPath();
+				int const newIndex = RegularScratch.AllocNode(reinterpret_cast<Address>(neighborSlot), workingIndex, newHeight, working.PathLength + 1, newMoveCost, newScore, static_cast<std::uint8_t>(face));
+
+				if (newIndex < 0)
+					return noPath();
 
 				// Hold the lowest scoring neighbor for the next heap replacement.
 				if (tempIndex < 0 || newScore < tempScore)
 				{
-					if (tempIndex >= 0) RegularScratch.Heap().Push(tempScore, static_cast<std::uint32_t>(tempIndex));
+					if (tempIndex >= 0)
+						RegularScratch.Heap().Push(tempScore, static_cast<std::uint32_t>(tempIndex));
+
 					tempIndex = newIndex;
 					tempScore = newScore;
 				}
@@ -5296,9 +5267,11 @@ namespace Performance
 				{
 					RegularScratch.Heap().Push(newScore, static_cast<std::uint32_t>(newIndex));
 				}
+
 				visArr[NodeIndex] = uniqueId;
 				costArr[NodeIndex] = newMoveCost;
 				int const hidx = Read<int>(astar, 0x6C);
+
 				if (hidx >= 0 && hidx < 499 && subzoneId == int(hierPath0[hidx + 1]))
 				{
 					Write<int>(astar, hidx + 1, 0x6C);
@@ -5306,21 +5279,27 @@ namespace Performance
 				}
 			}
 			workingIndex = RegularScratch.Heap().ReplaceOrPop(tempIndex, tempScore);
+
 			if (workingIndex >= 0)
 			{
 				curHeight = RegularScratch.Node(workingIndex).CellHeight();
 				Write<int>(astar, curHeight, 0x30);
 			}
+
 			++tries;
 		}
 
 	breakout:
-		if (tries == 10000 || workingIndex < 0 || tries == maxLoops || RegularScratch.Node(workingIndex).PathLength < 2) return noPath();
+		if (tries == 10000 || workingIndex < 0 || tries == maxLoops || RegularScratch.Node(workingIndex).PathLength < 2)
+			return noPath();
 
 		auto const& fin = RegularScratch.Node(workingIndex);
 		int const plen = fin.PathLength;
 		int costIndex = static_cast<int>(fin.score);
-		if (costIndex == 0) costIndex = 1;
+
+		if (costIndex == 0)
+			costIndex = 1;
+
 		constexpr Address path = 0x0089A2D8u;
 		constexpr Address heights = 0x0089A324u;
 		Write<int>(path, costIndex, 4);
@@ -5329,21 +5308,28 @@ namespace Performance
 		Write<Address>(path, 0, 16);
 		Write<Address>(path, heights, 20);
 		Write<CellWord>(path, CellWord{0, 0}, 24);
-
 		auto* cellHeights = reinterpret_cast<std::uint32_t*>(heights);
 		int curIndex = workingIndex;
+
 		for (int i = plen - 2; i >= 0; --i)
 		{
 			auto const& cn = RegularScratch.Node(curIndex);
 			int const parentIndex = cn.parent();
+
 			if (parentIndex >= 0)
 			{
-				if (i < 2000) cellHeights[i] = static_cast<std::uint32_t>(RegularScratch.Node(parentIndex).CellHeight());
+				if (i < 2000)
+					cellHeights[i] = static_cast<std::uint32_t>(RegularScratch.Node(parentIndex).CellHeight());
+
 				moves[i] = static_cast<int>(cn.StepFace());
 			}
+
 			curIndex = parentIndex;
-			if (curIndex < 0) break;
+
+			if (curIndex < 0)
+				break;
 		}
+
 		moves[plen - 1] = -1;
 		Write<CellWord>(path, fromCoords, 0);
 		using PathPass = void(__thiscall*)(Address, Address, Address);
@@ -5585,21 +5571,16 @@ namespace Performance
 				const auto& slot = Levels[level][(index + probe) & (Slots - 1u)];
 
 				if (slot.epoch == keyEpoch && slot.LevelCount == LevelCount && slot.start == start && slot.end == end && slot.mzone == mzone)
-				{
 					return &slot;
-				}
 			}
 
 			return nullptr;
 		}
 
-		void Store(int level, std::uint64_t epoch, int LevelCount, int start, int end, int mzone,
-				   bool ok, const std::uint16_t* path, int count)
+		void Store(int level, std::uint64_t epoch, int LevelCount, int start, int end, int mzone, bool ok, const std::uint16_t* path, int count)
 		{
 			if (level < 0 || level >= 3 || LevelCount <= 0 || (ok && (!path || count <= 0 || count > 500)))
-			{
 				return;
-			}
 
 			Sync(epoch, LastFrame);
 			Entry* slots = Levels[level];
@@ -5655,7 +5636,9 @@ namespace Performance
 			if (ok)
 			{
 				for (int i = 0; i < count; ++i)
+				{
 					target->path[i] = path[i];
+				}
 			}
 		}
 
@@ -5756,7 +5739,9 @@ namespace Performance
 			if (SlotsData)
 			{
 				for (unsigned i = 0; i < Slots; ++i)
+				{
 					SlotsData[i].Unit = 0;
+				}
 			}
 
 			LastFrame = -1;
@@ -5784,8 +5769,7 @@ namespace Performance
 				entry->Unit = 0;
 		}
 
-		void Store(std::uintptr_t unit, int uniqueId, std::uint64_t epoch, int frame, std::uintptr_t navcom,
-				   std::uintptr_t house, short destX, short destY, int mzone, int speed,
+		void Store(std::uintptr_t unit, int uniqueId, std::uint64_t epoch, int frame, std::uintptr_t navcom, std::uintptr_t house, short destX, short destY, int mzone, int speed,
 				   short startX, short startY, const int* workpath, int maxLen)
 		{
 			SyncFrame(frame);
@@ -5844,8 +5828,7 @@ namespace Performance
 		}
 
 		template <class ValidateStep>
-		int TryTakeSegment(std::uintptr_t unit, int uniqueId, std::uint64_t epoch, int frame,
-						   std::uintptr_t navcom, std::uintptr_t house, short destX, short destY,
+		int TryTakeSegment(std::uintptr_t unit, int uniqueId, std::uint64_t epoch, int frame, std::uintptr_t navcom, std::uintptr_t house, short destX, short destY,
 						   int mzone, int speed, short curX, short curY, int* outPath24, ValidateStep validateStep)
 		{
 			SyncFrame(frame);
@@ -5861,10 +5844,8 @@ namespace Performance
 				return 0;
 			};
 
-			if (!outPath24 || entry.UniqueId != uniqueId || entry.Epoch != epoch || entry.Navcom != navcom
-				|| entry.House != house || entry.DestX != destX || entry.DestY != destY
-				|| entry.Mzone != mzone || entry.Speed != speed
-				|| static_cast<std::int64_t>(frame) - entry.LastFrame > 240)
+			if (!outPath24 || entry.UniqueId != uniqueId || entry.Epoch != epoch || entry.Navcom != navcom || entry.House != house || entry.DestX != destX || entry.DestY != destY
+				|| entry.Mzone != mzone || entry.Speed != speed || static_cast<std::int64_t>(frame) - entry.LastFrame > 240)
 			{
 				return reject();
 			}
@@ -5905,7 +5886,9 @@ namespace Performance
 			}
 
 			for (int k = 0; k < segment; ++k)
+			{
 				outPath24[k] = static_cast<int>(entry.Steps[match + k]);
+			}
 
 			outPath24[segment] = -1;
 			entry.Cursor = match;
@@ -6026,8 +6009,7 @@ namespace Performance
 		};
 
 		auto* outPath24 = reinterpret_cast<int*>(foot + 0x5E0u);
-		const int segLen = RouteCache.TryTakeSegment(foot, Read<int>(foot, 0x10), MapTopologyEpoch,
-			Read<int>(0x00A8ED84), Read<Address>(foot, 0x5A4), Read<Address>(foot, 0x21C),
+		const int segLen = RouteCache.TryTakeSegment(foot, Read<int>(foot, 0x10), MapTopologyEpoch, Read<int>(0x00A8ED84), Read<Address>(foot, 0x5A4), Read<Address>(foot, 0x21C),
 			dest.x, dest.y, mzone, speed, startX, startY, outPath24, validateStep);
 
 		if (segLen <= 0)
@@ -6085,14 +6067,12 @@ namespace Performance
 
 		const auto path1Start = Read<CellWord>(R->ESP(), 0x4C);
 		const int* workpath = reinterpret_cast<const int*>(R->ESP() + 0x6Cu);
-		RouteCache.Store(foot, Read<int>(foot, 0x10), MapTopologyEpoch, Read<int>(0x00A8ED84),
-			Read<Address>(foot, 0x5A4), Read<Address>(foot, 0x21C),
+		RouteCache.Store(foot, Read<int>(foot, 0x10), MapTopologyEpoch, Read<int>(0x00A8ED84), Read<Address>(foot, 0x5A4), Read<Address>(foot, 0x21C),
 			dest.x, dest.y, mzone, speed, path1Start.x, path1Start.y, workpath, path1Len);
 		return 0;
 	}
 
-	int SearchHierLevel(const HierLevel& level, const HierLevel* coarser, int lvl, Address nodePool,
-						int uniqueId, const int* passTable, Address house, double threatAvoidance)
+	int SearchHierLevel(const HierLevel& level, const HierLevel* coarser, int lvl, Address nodePool, int uniqueId, const int* passTable, Address house, double threatAvoidance)
 	{
 		static constexpr float passScore[8] = {1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f};
 		using QueryThreat = int(__thiscall*)(Address, Address, int, int, int);
@@ -6143,19 +6123,13 @@ namespace Performance
 					const int parentSub = Read<std::uint16_t>(toTr, 0x18);
 
 					if (static_cast<unsigned>(parentSub) >= static_cast<unsigned>(coarser->EntryCount) || coarser->FinalIds[parentSub] != uniqueId)
-					{
 						continue;
-					}
 				}
 
 				int threat = 0;
 
 				if (threatAvoidance > 0.00001)
-				{
-					threat = static_cast<int>(reinterpret_cast<QueryThreat>(0x00585F40)(
-												  0x0087F7E8, house, lvl, fromSub, toSub) *
-											  threatAvoidance);
-				}
+					threat = static_cast<int>(reinterpret_cast<QueryThreat>(0x00585F40)(0x0087F7E8, house, lvl, fromSub, toSub) * threatAvoidance);
 
 				const double extra = Read<unsigned char>(connection, 4) ? 0.001 : 0.0;
 				const float score = static_cast<float>(passScore[pass] + top.score + double(threat) + extra);
@@ -6165,8 +6139,7 @@ namespace Performance
 					if (nodeCount >= HierNodeLimit)
 						break;
 
-					Write(nodePool + nodeCount * sizeof(HierNode),
-						  HierNode{static_cast<int>(top.NodeIndex), toSub, score, nextDepth});
+					Write(nodePool + nodeCount * sizeof(HierNode), HierNode{static_cast<int>(top.NodeIndex), toSub, score, nextDepth});
 					heap.Push(score, static_cast<std::uint32_t>(nodeCount));
 					level.WorkingIds[toSub] = uniqueId;
 					level.costs[toSub] = score;
@@ -6270,9 +6243,7 @@ namespace Performance
 			level.bound = trackCount < level.EntryCount ? trackCount : level.EntryCount;
 
 			if (!level.FinalIds || !level.WorkingIds || !level.costs || !level.TrackVec || level.start >= level.bound || level.end >= level.bound)
-			{
 				return 0;
-			}
 		}
 
 		const auto epoch = MapTopologyEpoch;
@@ -6390,9 +6361,7 @@ namespace Performance
 		if (!pThis->Items)
 			return 0;
 
-		const int index = FastFindPtr32(
-			reinterpret_cast<const DWORD*>(pThis->Items), pThis->Count,
-			reinterpret_cast<DWORD>(*pTarget));
+		const int index = FastFindPtr32(reinterpret_cast<const DWORD*>(pThis->Items), pThis->Count, reinterpret_cast<DWORD>(*pTarget));
 		R->EAX(index);
 		return 0x4E0573;
 	}
@@ -6409,6 +6378,10 @@ namespace Performance
 
 		using DetachFn = void(__thiscall*)(DWORD, DWORD, bool);
 		int count = *Make_Pointer<int>(0x00B0F5C8);
+
+		if (count <= 0)
+			return 0x725A47;
+
 		const DWORD* vec = *Make_Pointer<const DWORD*>(0x00B0F5BC);
 
 		if (!vec)
@@ -6502,16 +6475,11 @@ namespace Performance
 			if (all && Read<Address>(obj, 0x118))
 				return true;
 
-			if (Read<unsigned char>(obj, 0x1D8) || Read<Address>(obj, 0x274) || Read<Address>(obj, 0x294)
-				|| Read<Address>(obj, 0x2BC) || Read<Address>(obj, 0x2D0))
-			{
+			if (Read<unsigned char>(obj, 0x1D8) || Read<Address>(obj, 0x274) || Read<Address>(obj, 0x294) || Read<Address>(obj, 0x2BC) || Read<Address>(obj, 0x2D0))
 				return true;
-			}
 
-			if (matches(0x11C) || matches(0x12C) || matches(0x130) || matches(0x1CC) || matches(0x1D0)
-				|| matches(0x1D4) || matches(0x218) || matches(0x21C) || matches(0x278) || matches(0x2A8)
-				|| matches(0x2AC) || matches(0x2B0) || matches(0x2B4) || matches(0x2B8) || matches(0x2C0)
-				|| matches(0x2C8) || matches(0x2CC) || matches(0x2D4) || matches(0x2DC) || matches(0x2E0)
+			if (matches(0x11C) || matches(0x12C) || matches(0x130) || matches(0x1CC) || matches(0x1D0) || matches(0x1D4) || matches(0x218) || matches(0x21C) || matches(0x278) || matches(0x2A8)
+				|| matches(0x2AC) || matches(0x2B0) || matches(0x2B4) || matches(0x2B8) || matches(0x2C0) || matches(0x2C8) || matches(0x2CC) || matches(0x2D4) || matches(0x2DC) || matches(0x2E0)
 				|| matches(0x2E4) || matches(0x324) || matches(0x428) || matches(0x434) || matches(0x500))
 			{
 				return true;
@@ -6531,8 +6499,7 @@ namespace Performance
 			if (technoNeeds() || Read<Address>(obj, 0x694))
 				return true;
 
-			return matches(0x5A4) || matches(0x5A8) || matches(0x5C8) || matches(0x5CC)
-				|| matches(0x5D4) || matches(0x5D8) || vecContains(0x588) || vecContains(0x5AC);
+			return matches(0x5A4) || matches(0x5A8) || matches(0x5C8) || matches(0x5CC) || matches(0x5D4) || matches(0x5D8) || vecContains(0x588) || vecContains(0x5AC);
 		};
 
 		switch (detachFn)
@@ -6544,8 +6511,7 @@ namespace Performance
 		case 0x425150u:
 			return objBase() || matches(0xC8) || matches(0xCC) || matches(0x17C) || matches(0x180);
 		case 0x62FE90u:
-			return objBase() || matches(0xAC) || matches(0xE0) || matches(0xE4)
-				|| (rtti == 22 && Read<int>(obj, 0xCC) > 0);
+			return objBase() || matches(0xAC) || matches(0xE0) || matches(0xE4) || (rtti == 22 && Read<int>(obj, 0xCC) > 0);
 		case 0x51AA10u:
 			return footNeeds() || matches(0x6C0);
 		case 0x7446E0u:
@@ -6557,10 +6523,8 @@ namespace Performance
 			if (technoNeeds())
 				return true;
 
-			return matches(0x520) || matches(0x524) || matches(0x540) || matches(0x548)
-				|| matches(0x57C) || matches(0x584) || matches(0x5EC) || matches(0x5F0)
-				|| matches(0x5F4) || matches(0x600) || matches(0x614)
-				|| vecContains(0x66C) || vecContains(0x684);
+			return matches(0x520) || matches(0x524) || matches(0x540) || matches(0x548) || matches(0x57C) || matches(0x584) || matches(0x5EC) || matches(0x5F0)
+				|| matches(0x5F4) || matches(0x600) || matches(0x614) || vecContains(0x66C) || vecContains(0x684);
 		default:
 			return true;
 		}
@@ -6654,9 +6618,7 @@ namespace Performance
 		{
 			detachMatching(list, [&](Address obj)
 			{
-				return !first
-					|| Read<Address>(obj, first) == target
-					|| Read<Address>(obj, second) == target;
+				return !first || Read<Address>(obj, first) == target || Read<Address>(obj, second) == target;
 			});
 		};
 
@@ -6744,11 +6706,8 @@ namespace Performance
 		if (!object || !RetailTechnoTable(object) || Method<Address>(object, 0x3C) != 0x6F9DC0)
 			return invalid;
 
-		if (Read<int>(object, 0x94) != 2 || Read<unsigned char>(object, 0x81) != 0
-			|| Read<int>(object, 0x6C) <= 0 || Read<unsigned char>(object, 0x3D5) == 0)
-		{
+		if (Read<int>(object, 0x94) != 2 || Read<unsigned char>(object, 0x81) != 0 || Read<int>(object, 0x6C) <= 0 || Read<unsigned char>(object, 0x3D5) == 0)
 			return { -1, object, 0, 0, 0, 0, 0 };
-		}
 
 		const std::uint8_t rtti = GroundRTTI(object);
 
@@ -6770,10 +6729,7 @@ namespace Performance
 		if (Read<unsigned char>(object, 0x41A) || Read<unsigned char>(object, 0x41B))
 			flags |= 2u;
 
-		return {
-			index, object, Read<int>(object, 0x9C), Read<int>(object, 0xA0),
-			static_cast<std::uint8_t>(owner), rtti, flags
-		};
+		return { index, object, Read<int>(object, 0x9C), Read<int>(object, 0xA0), static_cast<std::uint8_t>(owner), rtti, flags };
 	}
 
 	// Cached ground-target list for the current frame, including per-owner tile masks.
@@ -6819,8 +6775,7 @@ namespace Performance
 
 		bool Matches(int frame, int count, Address vec, Address first, Address mid, Address last) const
 		{
-			return Valid && CachedFrame == frame && CachedCount == count && CachedVec == vec
-				&& CachedFirst == first && CachedMid == mid && CachedLast == last;
+			return Valid && CachedFrame == frame && CachedCount == count && CachedVec == vec && CachedFirst == first && CachedMid == mid && CachedLast == last;
 		}
 
 		void Invalidate()
@@ -6851,8 +6806,7 @@ namespace Performance
 
 			if (count > ScratchCapacity)
 			{
-				GroundFrameEntry* scratch = static_cast<GroundFrameEntry*>(
-					std::realloc(Scratch, static_cast<std::size_t>(count) * sizeof(GroundFrameEntry)));
+				GroundFrameEntry* scratch = static_cast<GroundFrameEntry*>(std::realloc(Scratch, static_cast<std::size_t>(count) * sizeof(GroundFrameEntry)));
 
 				if (!scratch)
 					return false;
@@ -6914,8 +6868,7 @@ namespace Performance
 			ty0 = ty0 < 0 ? 0 : (ty0 > 31 ? 31 : ty0);
 			ty1 = ty1 < 0 ? 0 : (ty1 > 31 ? 31 : ty1);
 
-			const std::uint32_t rowMask = static_cast<std::uint32_t>(
-				((std::uint64_t(1) << (tx1 - tx0 + 1)) - 1) << tx0);
+			const std::uint32_t rowMask = static_cast<std::uint32_t>(((std::uint64_t(1) << (tx1 - tx0 + 1)) - 1) << tx0);
 
 			for (; ownerMask; ownerMask &= ownerMask - 1)
 			{
@@ -7072,8 +7025,7 @@ namespace Performance
 
 		static bool KeyEqual(const GroundTileKey& a, const GroundTileKey& b)
 		{
-			return a.House == b.House && a.Tclass == b.Tclass && a.Method == b.Method
-				&& a.Mask == b.Mask && a.Zone == b.Zone && a.Range == b.Range
+			return a.House == b.House && a.Tclass == b.Tclass && a.Method == b.Method && a.Mask == b.Mask && a.Zone == b.Zone && a.Range == b.Range
 				&& a.Tx == b.Tx && a.Ty == b.Ty && a.EnemyOnly == b.EnemyOnly && a.Spiral == b.Spiral;
 		}
 
@@ -7098,8 +7050,7 @@ namespace Performance
 				return nullptr;
 
 			const GroundTileSlot& slot = Slots[Index(key)];
-			return slot.Count > 0 && slot.Snapshot == snapshot && frame >= slot.Frame
-				&& static_cast<std::int64_t>(frame) - slot.Frame <= maxAge
+			return slot.Count > 0 && slot.Snapshot == snapshot && frame >= slot.Frame && static_cast<std::int64_t>(frame) - slot.Frame <= maxAge
 				&& KeyEqual(slot.Key, key) ? &slot : nullptr;
 		}
 
@@ -7167,8 +7118,7 @@ namespace Performance
 		{
 			CheckRtti = (Mask & 2) == 0;
 			const Address attackerHouse = Read<Address>(Attacker, 0x21C);
-			RequireDiscovered = Read<int>(0x00A8B238) == 0 && attackerHouse
-				&& reinterpret_cast<bool(__thiscall*)(Address)>(0x0050B6F0)(attackerHouse);
+			RequireDiscovered = Read<int>(0x00A8B238) == 0 && attackerHouse && reinterpret_cast<bool(__thiscall*)(Address)>(0x0050B6F0)(attackerHouse);
 			CheckZone = Zone >= 0 && AttackerTclass;
 			AttackerMzone = CheckZone ? Read<int>(AttackerTclass, 0x5B4) : -1;
 
@@ -7207,8 +7157,7 @@ namespace Performance
 				return true;
 
 			using HumanPlayer = bool(__thiscall*)(Address);
-			return !reinterpret_cast<HumanPlayer>(0x50B730)(Read<Address>(Attacker, 0x21C))
-				&& Performance::Method<QueryInt>(Attacker, 0x2C)(Attacker) == 15
+			return !reinterpret_cast<HumanPlayer>(0x50B730)(Read<Address>(Attacker, 0x21C)) && Performance::Method<QueryInt>(Attacker, 0x2C)(Attacker) == 15
 				&& Read<unsigned char>(Read<Address>(Attacker, 0x6C0), 0xEC3) != 0;
 		}
 
@@ -7264,11 +7213,8 @@ namespace Performance
 		int value = 0;
 		using CanTarget = bool(__thiscall*)(Address, int, int, int, Address, int&, int, Address);
 
-		if (!reinterpret_cast<CanTarget>(0x6F7CA0)(scan.Attacker, scan.Method, scan.Mask,
-			scan.Range, object, value, scan.Zone, scan.Coord))
-		{
+		if (!reinterpret_cast<CanTarget>(0x6F7CA0)(scan.Attacker, scan.Method, scan.Mask, scan.Range, object, value, scan.Zone, scan.Coord))
 			return;
-		}
 
 		if (value > scan.BestScore)
 		{
@@ -7338,11 +7284,8 @@ namespace Performance
 			if (entry.Object == scan.Attacker)
 				return false;
 
-			if (spiral && (AbsValue((entry.X >> 8) - cx) > padRadius
-				|| AbsValue((entry.Y >> 8) - cy) > padRadius))
-			{
+			if (spiral && (AbsValue((entry.X >> 8) - cx) > padRadius || AbsValue((entry.Y >> 8) - cy) > padRadius))
 				return false;
-			}
 
 			if (scan.CheckRtti && entry.Rtti && ((1u << entry.Rtti) & static_cast<unsigned>(scan.Mask)) == 0)
 				return false;
@@ -7361,19 +7304,16 @@ namespace Performance
 
 		auto current = [&](const GroundFrameEntry& entry)
 		{
-			return unchanged()
-				&& Read<Address>(vec, static_cast<unsigned>(entry.Index) * 4u) == entry.Object;
+			return unchanged() && Read<Address>(vec, static_cast<unsigned>(entry.Index) * 4u) == entry.Object;
 		};
 
 		auto live = [](Address object)
 		{
-			return Read<int>(object, 0x6C) > 0 && Read<unsigned char>(object, 0x81) == 0
-				&& Read<unsigned char>(object, 0x3D5) != 0;
+			return Read<int>(object, 0x6C) > 0 && Read<unsigned char>(object, 0x81) == 0 && Read<unsigned char>(object, 0x3D5) != 0;
 		};
 
 		const int session = Read<int>(0x00A8B238);
-		const bool useTile = (session == 0 || session == 5) && scan.AttackerTclass
-			&& !Read<unsigned char>(scan.AttackerTclass, 0x6B0) && (spiral || scan.BestObject == 0);
+		const bool useTile = (session == 0 || session == 5) && scan.AttackerTclass && !Read<unsigned char>(scan.AttackerTclass, 0x6B0) && (spiral || scan.BestObject == 0);
 		GroundTileKey tileKey{};
 		GroundTileTop tileTop{};
 		const std::uint64_t snapshot = GroundCache.PublishedGeneration();
@@ -7407,11 +7347,8 @@ namespace Performance
 				{
 					const GroundFrameEntry* entry = GroundCache.EntryAt(hit->Indices[i]);
 
-					if (!entry || entry->Object != hit->Targets[i]
-						|| !(owners & (std::uint32_t(1) << entry->Owner)) || !eligible(*entry))
-					{
+					if (!entry || entry->Object != hit->Targets[i] || !(owners & (std::uint32_t(1) << entry->Owner)) || !eligible(*entry))
 						continue;
-					}
 
 					if (!current(*entry))
 					{
@@ -7434,11 +7371,8 @@ namespace Performance
 				const int vhpScan = Read<int>(scan.AttackerTclass, 0x394);
 				const Address bestObject = scan.BestObject;
 
-				if (bestObject && scan.BestScore > previousScore
-					&& (vhpScan == 0 || Read<int>(bestObject, 0x70) > 0))
-				{
+				if (bestObject && scan.BestScore > previousScore && (vhpScan == 0 || Read<int>(bestObject, 0x70) > 0))
 					return spiral ? scan.Finish() : scan.Resume(r, count);
-				}
 
 				scan.BestObject = previousObject;
 				scan.BestScore = previousScore;
@@ -7502,12 +7436,12 @@ namespace Performance
 		if (!R->ESI() || !R->ESP() || R->EBX() != 0 || GroundScanBusy)
 			return 0;
 
-		if (!RetailTechnoTable(R->ESI()))
-			return 0;
-
 		const int count = Read<int>(GroundTechnosAddress, 0x10);
 
 		if (count <= 0)
+			return 0;
+
+		if (!RetailTechnoTable(R->ESI()))
 			return 0;
 
 		GroundScanGuard guard;
@@ -7557,11 +7491,8 @@ namespace Performance
 			const Address rules = Read<Address>(0x008871E0);
 			const int diff = Read<int>(house, 0x184);
 
-			if (!rules || static_cast<unsigned>(diff) >= 3u
-				|| Read<unsigned char>(rules, 0x1581u + static_cast<unsigned>(diff) * 0x50u) != 0)
-			{
+			if (!rules || static_cast<unsigned>(diff) >= 3u || Read<unsigned char>(rules, 0x1581u + static_cast<unsigned>(diff) * 0x50u) != 0)
 				return 0;
-			}
 		}
 
 		const int frame = Read<int>(0x00A8ED84);
