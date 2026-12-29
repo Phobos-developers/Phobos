@@ -163,6 +163,7 @@ This page lists all the individual contributions to the project by their author.
   - Modify ammo on impact
   - Tiberium ramp expansion support
   - Fix crashes and freezes caused by Tiberium growth and spread
+  - Fix the bug where Tiberium can't spread properly
   - Fix Tiberium types not supporting overrides in map and game mode INIs
   - Tiberium veins overlay palette fix
   - Fix desyncs caused by non-vehicle parasites reading `Parasite.AllowWaterExit` from invalid memory

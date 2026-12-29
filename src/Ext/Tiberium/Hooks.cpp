@@ -1,4 +1,5 @@
 #include "Body.h"
+#include <Ext/Rules/Body.h>
 
 #include <CellClass.h>
 #include <MapClass.h>
@@ -50,10 +51,9 @@ namespace
 		if (slopeIndex > MaxCardinalRampIndex)
 			return false;
 
-		if (pTib)
+		if (const auto pExt = TiberiumExt::TryFetch(pTib))
 		{
-			const auto pExt = TiberiumExt::TryFetch(pTib);
-			if (pExt && pExt->AllowRamps && HasRampArt(pTib))
+			if (pExt->AllowRamps && HasRampArt(pTib))
 			{
 				if (pTib->NumSlopes < RequiredRampOverlays)
 					pTib->NumSlopes = RequiredRampOverlays;
@@ -247,10 +247,13 @@ DEFINE_HOOK(0x722586, TiberiumClass_Spread_RequeueGuard, 0x6)
 
 DEFINE_HOOK(0x722574, TiberiumClass_Spread_StallFix, 0x5)
 {
+	if (!RulesExt::Global()->TiberiumSpreadFix)
+		return 0;
+
 	enum { Requeue = 0x722586, Finish = 0x722657 };
 
 	const bool spreadSuccess = (R->AL() != 0);
-	GET(int, eligibleNeighbors, EBP);
+	GET(const int, eligibleNeighbors, EBP);
 
 	// Replicate stolen instructions that increment loop counter
 	const int loopCount = R->Stack<int>(0x10) + 1;
@@ -267,8 +270,11 @@ DEFINE_HOOK(0x722574, TiberiumClass_Spread_StallFix, 0x5)
 
 DEFINE_HOOK(0x7225AB, TiberiumClass_Spread_RequeueScore, 0x8)
 {
-	GET(DWORD, nodesBase, ECX);
-	GET(DWORD, nodeIndex, EAX);
+	if (!RulesExt::Global()->TiberiumSpreadFix)
+		return 0;
+
+	GET(const DWORD, nodesBase, ECX);
+	GET(const DWORD, nodeIndex, EAX);
 
 	const int delay = ScenarioClass::Instance
 		? ScenarioClass::Instance->Random.RandomRanged(1, 50)
@@ -469,7 +475,7 @@ DEFINE_HOOK(0x4873A7, CellClass_IncreaseTiberium_RampStageSupport, 0x11)
 	enum { Disallow = 0x48761E, ContinueGrowth = 0x4873B8 };
 
 	GET(CellClass*, pThis, ESI);
-	GET(int, tibIndex, EAX);
+	GET(const int, tibIndex, EAX);
 
 	const auto pTib = TiberiumClass::Array.GetItemOrDefault(tibIndex);
 	R->EAX(pTib);
@@ -485,7 +491,7 @@ DEFINE_HOOK(0x47F87D, CellClass_DrawOverlay_DivZeroGuard, 0x9)
 	enum { DrawFlat = 0x47F8D7, DrawRamp = 0x47F888 };
 
 	const BYTE slopeIndex = static_cast<BYTE>(R->CL());
-	GET(int, tibIndex, EAX);
+	GET(const int, tibIndex, EAX);
 
 	const auto pTib = TiberiumClass::Array.GetItemOrDefault(tibIndex);
 	R->EBX(pTib);

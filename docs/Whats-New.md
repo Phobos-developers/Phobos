@@ -2085,6 +2085,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed the bug that computer player record cannot be log normally in non English mode (by NetsuNegi)
 - Observer can see IvanBomb that's attached by any house (by NetsuNegi)
 - Fixed crashes and freezes caused by Tiberium growth and spread (by FS-21)
+- Fixed the bug where Tiberium can't spread properly (by FS-21)
 - Fixed Tiberium types not supporting overrides in map and game mode INIs (by FS-21)
 - [Sidebar radar horizontal offset](User-Interface.md#sidebar-radar-horizontal-offset) (by TwinkleStar)
 - Fixed `HealBase` crates causing full-health objects to scatter (by Noble_Fish)
