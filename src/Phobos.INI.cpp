@@ -59,6 +59,7 @@ bool Phobos::Config::RealTimeTimers = false;
 bool Phobos::Config::RealTimeTimers_Adaptive = false;
 int Phobos::Config::CampaignDefaultGameSpeed = 2;
 bool Phobos::Config::SkirmishUnlimitedColors = false;
+bool Phobos::Config::FixTransparencyBlitters = true;
 bool Phobos::Config::ShowDesignatorRange = false;
 bool Phobos::Config::ShowPowerPlantEnhancerRange = false;
 bool Phobos::Config::SaveVariablesOnScenarioEnd = false;
@@ -297,7 +298,8 @@ DEFINE_HOOK(0x52D21F, InitRules_ThingsThatShouldntBeSerailized, 0x6)
 			Phobos::Misc::CustomGS_ChangeInterval[i] = temp;
 	}
 
-	if (pINI_RULESMD->ReadBool(GameStrings::General, "FixTransparencyBlitters", true))
+	Phobos::Config::FixTransparencyBlitters = pINI_RULESMD->ReadBool(GameStrings::General, "FixTransparencyBlitters", true);
+	if (Phobos::Config::FixTransparencyBlitters)
 		BlittersFix::Apply();
 
 	Phobos::Config::SkirmishUnlimitedColors = pINI_RULESMD->ReadBool(GameStrings::General, "SkirmishUnlimitedColors", false);

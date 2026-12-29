@@ -24,6 +24,42 @@ DEFINE_JUMP(VTABLE, 0x7F5CF4, 0x741490) // UnitClass_GetTechnoType -> UnitClass_
 
 #pragma endregion
 
+#pragma region GetWeapon
+
+// TechnoClass::GetWeapon (0x70E140) spends most of its calls going through
+// Ares' hooks on TechnoTypeClass::GetWeapon/GetEliteWeapon for ordinary slots.
+// Read the retail 18 slots directly and fall back to the hooked functions for
+// extra slots (or when the elite slot is empty), preserving every answer.
+WeaponStruct* __fastcall GetWeaponFast(TechnoClass* pThis, void*, int slot)
+{
+	if (slot == -1)
+		return nullptr;
+
+	auto const pType = pThis->GetTechnoType();
+
+	if (slot >= TechnoTypeClass::MaxWeapons)
+	{
+		if (pThis->Veterancy.IsElite())
+		{
+			auto const pElite = pType->GetEliteWeapon(slot);
+
+			if (pElite && pElite->WeaponType)
+				return pElite;
+		}
+
+		return pType->GetWeapon(slot);
+	}
+
+	if (pThis->Veterancy.IsElite() && pType->EliteWeapon[slot].WeaponType)
+		return &pType->EliteWeapon[slot];
+
+	return &pType->Weapon[slot];
+}
+
+DEFINE_FUNCTION_JUMP(LJMP, 0x70E140, GetWeaponFast);
+
+#pragma endregion
+
 #pragma region Update
 
 // Early, before ObjectClass_AI
