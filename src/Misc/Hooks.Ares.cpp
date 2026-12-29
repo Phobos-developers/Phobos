@@ -442,7 +442,7 @@ static void __fastcall BuildingExt_Infiltrate(BuildingClass** pExt, void*, House
 	AresInfiltrateTemp::Owner = nullptr;
 }
 
-static void __fastcall BuildingExt_Infiltrate_RevealRadar_Exist(void*, void*, int)
+static void __fastcall BuildingExt_Infiltrate_RevealRadar_Immediate(void*, void*, int)
 {
 	if (AresInfiltrateTemp::Owner->IsControlledByCurrentPlayer())
 	{
@@ -450,7 +450,7 @@ static void __fastcall BuildingExt_Infiltrate_RevealRadar_Exist(void*, void*, in
 		auto const pTypeExt = BuildingTypeExt::Fetch(pBuilding->Type);
 		auto const pHouse = pBuilding->Owner;
 
-		if (pTypeExt->SpyEffect_RevealRadar_Exist)
+		if (pTypeExt->SpyEffect_RevealRadar_Immediate)
 		{
 			for (auto const pTechno : TechnoClass::Array)
 			{
@@ -598,7 +598,7 @@ void Apply_Ares3_0_Patches()
 
 	// Enhanced Ares' ability to infiltrate radar buildings as a spy.
 	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x15E54, GET_OFFSET(BuildingExt_Infiltrate));
-	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x12D60, GET_OFFSET(BuildingExt_Infiltrate_RevealRadar_Exist));
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x12D60, GET_OFFSET(BuildingExt_Infiltrate_RevealRadar_Immediate));
 }
 
 void Apply_Ares3_0p1_Patches()
@@ -734,5 +734,5 @@ void Apply_Ares3_0p1_Patches()
 
 	// Enhanced Ares' ability to infiltrate radar buildings as a spy.
 	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x164E4, GET_OFFSET(BuildingExt_Infiltrate));
-	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x12C9A, GET_OFFSET(BuildingExt_Infiltrate_RevealRadar_Exist));
+	Patch::Apply_CALL(AresHelper::AresBaseAddress + 0x12C9A, GET_OFFSET(BuildingExt_Infiltrate_RevealRadar_Immediate));
 }

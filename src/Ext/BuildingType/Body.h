@@ -60,7 +60,7 @@ public:
 	Valueable<bool> SpyEffect_Custom;
 	ValueableIdx<SuperWeaponTypeClass> SpyEffect_VictimSuperWeapon;
 	ValueableIdx<SuperWeaponTypeClass> SpyEffect_InfiltratorSuperWeapon;
-	Valueable<bool> SpyEffect_RevealRadar_Exist;
+	Valueable<bool> SpyEffect_RevealRadar_Immediate;
 
 	Nullable<bool> ConsideredVehicle;
 	Valueable<bool> ZShapePointMove_OnBuildup;
@@ -208,7 +208,7 @@ public:
 		, SpyEffect_Custom { false }
 		, SpyEffect_VictimSuperWeapon {}
 		, SpyEffect_InfiltratorSuperWeapon {}
-		, SpyEffect_RevealRadar_Exist { false }
+		, SpyEffect_RevealRadar_Immediate { true }
 		, ConsideredVehicle {}
 		, ZShapePointMove_OnBuildup { false }
 		, SellBuildupLength { 23 }

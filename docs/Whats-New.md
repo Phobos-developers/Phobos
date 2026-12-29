@@ -2133,6 +2133,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Allowed TerrainType to use `Foundation=Custom` (by Noble_Fish)
 - Fixed deployed infantry above the ground taking zero damage from ordinary warheads when using Ares (by TTopoo)
 - Allowed `SW.AllowAI` to be defined based on AI's difficulties (by Ollerus)
+- Enhanced Ares' ability to infiltrate radar buildings as a spy (by FlyStar)
 ```
 
 ### 0.5
@@ -2568,9 +2569,6 @@ PreserveCSFWhitespace=false      ; boolean
 ```{dropdown} Pre-release changes
 
 #### TBD
-
-#### New:
-- Enhanced Ares' ability to infiltrate radar buildings as a spy (by FlyStar)
 
 ##### Vanilla fixes:
 - Fixed the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation (by NetsuNegi)

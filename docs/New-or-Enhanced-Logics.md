@@ -890,15 +890,16 @@ RoofProductionAnimPoweredSpecial=  ; boolean, defaults to ProductionAnimPoweredS
 - Additional espionage bonuses can be toggled with `SpyEffect.Custom`.
   - `SpyEffect.VictimSuperWeapon` instantly launches a Super Weapon for the owner of the infiltrated building at building's coordinates.
   - `SpyEffect.InfiltratorSuperWeapon` behaves the same as above, with the Super Weapon's owner being the owner of the spying unit.
-  - `SpyEffect.RevealRadar.Exist` allows a spy to gain line of sight immediately after infiltrating a radar building with `SpyEffect.RevealRadar`, without having to wait for the owner of the infiltrated building to refresh their line of sight.
+  - `SpyEffect.RevealRadar.Immediate` allows a spy to gain line of sight immediately after infiltrating a radar building with `SpyEffect.RevealRadar`, without having to wait for the owner of the infiltrated building to refresh their line of sight.
+    - This is default to true to match the intention of this feature. Set it to false to restore the Ares behavior.
 
 In `rulesmd.ini`:
 ```ini
-[SOMEBUILDING]                     ; BuildingType
-SpyEffect.Custom=false             ; boolean
-SpyEffect.VictimSuperWeapon=       ; SuperWeaponType
-SpyEffect.InfiltratorSuperWeapon=  ; SuperWeaponType
-SpyEffect.RevealRadar.Exist=false  ; boolean
+[SOMEBUILDING]                        ; BuildingType
+SpyEffect.Custom=false                ; boolean
+SpyEffect.VictimSuperWeapon=          ; SuperWeaponType
+SpyEffect.InfiltratorSuperWeapon=     ; SuperWeaponType
+SpyEffect.RevealRadar.Immediate=true  ; boolean
 ```
 
 ## Infantry
