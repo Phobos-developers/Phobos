@@ -1078,6 +1078,18 @@ DEFINE_HOOK(0x41915D, AircraftClass_ReceiveCommand_QueryPreparedness, 0x8)
 	return 0;
 }
 
+// An aircraft that dies as a member of a team is told to go idle while it is being removed from the team. If it is out of
+// ammo it then tries to land, but docks can not establish radio contact with something that has no health left. They order
+// it to move closer instead, upon which it asks to land again, and so on until the game crashes with a stack overflow.
+DEFINE_HOOK(0x417B16, AircraftClass_EnterIdleMode_NoDockingWhenDead, 0x5)
+{
+	enum { SkipDocking = 0x417B34 };
+
+	GET(AircraftClass*, pThis, ESI);
+
+	return pThis->Health <= 0 ? SkipDocking : 0;
+}
+
 // Fix tileset parsing to not reset certain tileset indices for Lunar theater if the fix is enabled.
 DEFINE_HOOK(0x546C95, IsometricTileTypeClass_ReadINI_LunarFixes, 0x6)
 {
