@@ -168,6 +168,7 @@ public:
 	Nullable<int> OpenTransport_RangeBonus;
 	Nullable<float> OpenTransport_DamageMultiplier;
 	Nullable<bool> OpenTransport_FireWhileMoving;
+	Valueable<Leptons> WaterRangeBonus;
 
 	Valueable<bool> AutoTargetOwnPosition;
 	Valueable<bool> AutoTargetOwnPosition_Self;
@@ -646,6 +647,7 @@ public:
 		, OpenTransport_RangeBonus {}
 		, OpenTransport_DamageMultiplier {}
 		, OpenTransport_FireWhileMoving {}
+		, WaterRangeBonus { Leptons(0) }
 
 		, AutoTargetOwnPosition { false }
 		, AutoTargetOwnPosition_Self { false }

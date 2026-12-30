@@ -2574,6 +2574,16 @@ In `rulesmd.ini`:
 RadarInvisibleToHouse=               ; Affected House Enumeration (none|owner/self|allies/ally|team|enemies/enemy|neutral|all), default to enemy if RadarInvisible=true, none otherwise
 ```
 
+### Range bonus for water target
+
+- Now you can set `WaterRangeBonus` to define the extra range vs target on water.
+
+In `rulesmd.ini`:
+```ini
+[SOMETECHNO]              ; TechnoType
+WaterRangeBonus=0         ; floating point value, distance in cells
+```
+
 ### Stop immediately if the target enters the range during ApproachTarget
 
 - In vanilla, the ApproachTarget will simply exit and do nothing if the target is in range. This will cause your units to approach the target unnecessarily. Now you can change this behavior by the following flag.

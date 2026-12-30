@@ -869,6 +869,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix wrong house check of `DisguiseBlinkingVisibility` and animation's `VisibleTo`
   - Allow `SW.AllowAI` to be defined based on AI's difficulties
   - Allow to cancel planning nodes setting when entering a transport
+  - Range bonus for water target
 - **NaotoYuuki** - Vertical & meteor trajectory projectile prototypes
 - **handama**:
   - AI script action to `16005 Jump Back To Previous Script`
