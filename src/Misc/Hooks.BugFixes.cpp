@@ -1217,8 +1217,14 @@ DEFINE_HOOK(0x718279, TeleportLocomotionClass_MakeRoom, 0x5)
 		}
 		else
 		{
-			if (absObject == AbstractType::Terrain && TerrainTypeExt::Fetch(static_cast<TerrainClass*>(pObject)->Type)->IsPassable)
-				continue;
+			if (absObject == AbstractType::Terrain)
+			{
+				const auto pTerrainType = static_cast<TerrainClass*>(pObject)->Type;
+				const auto pTerrainTypeExt = TerrainTypeExt::Fetch(static_cast<TerrainClass*>(pObject)->Type);
+
+				if (pTerrainTypeExt->IsPassable.Get(pTerrainType->SpawnsTiberium ? RulesExt::Global()->Tibtree_IsPassable : RulesExt::Global()->Terrain_IsPassable))
+					continue;
+			}
 
 			shouldNearby = true;
 		}
