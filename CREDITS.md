@@ -1063,3 +1063,6 @@ This page lists all the individual contributions to the project by their author.
 - **TTopoo** - Fix zero damage to elevated deployed infantry when using Ares
 - **MiaoGua** - Fix an out of bound crash during the update of threat values
 - **Roborto** - Fix a crash when an aircraft without ammo was destroyed while it was a member of a team
+- **KenosisM**:
+  - Skill system (`Self`, `Target`, `Production`, `Factory`, multi-instance charge channels, container `Occupy.Skills` / `Passenger.Skills` with auto-FLH matching)
+  - SkillUI command bar, dynamic collector/passenger panels, and sidebar override framework
