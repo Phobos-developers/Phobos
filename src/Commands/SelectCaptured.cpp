@@ -3,6 +3,7 @@
 #include <Utilities/GeneralUtils.h>
 #include <Utilities/Debug.h>
 #include <Ext/Techno/Body.h>
+#include <Misc/ZoomManager.h>
 
 const char* SelectCapturedCommandClass::GetName() const
 {
@@ -46,7 +47,8 @@ void SelectCapturedCommandClass::Execute(WWKey eInput) const
 			const Point2D coordInScreen = pTactical->CoordsToScreen(pTechno->GetCoords()) - pTactical->TacticalPos;
 			RectangleStruct screenArea = DSurface::Composite->GetRect();
 
-			if (screenArea.Width >= coordInScreen.X && screenArea.Height >= coordInScreen.Y && coordInScreen.X >= 0 && coordInScreen.Y >= 0 && // the unit is in the current screen
+			if (ZoomManager::IsPointInVisibleArea(coordInScreen)
+				&& screenArea.Width >= coordInScreen.X && screenArea.Height >= coordInScreen.Y && coordInScreen.X >= 0 && coordInScreen.Y >= 0 && // the unit is in the current screen
 				pTechno->IsMindControlled() && pTechno->IsSelectable() && !pTechno->MindControlledByAUnit) // the unit is mc by non-perma mc, and selectable.
 			{
 				if (!capturedPresent)

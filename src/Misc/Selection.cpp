@@ -1,5 +1,6 @@
 #include <Utilities/AresHelper.h>
 #include <Ext/Techno/Body.h>
+#include <Misc/ZoomManager.h>
 
 class ExtSelection
 {
@@ -44,6 +45,9 @@ public:
 		{
 			const int nLocalX = selectable.X - pThis->TacticalPos.X;
 			const int nLocalY = selectable.Y - pThis->TacticalPos.Y;
+
+			if (!ZoomManager::IsPointInVisibleArea(Point2D { nLocalX, nLocalY }))
+				return false;
 
 			if ((nLocalX >= pRect->Left && nLocalX < pRect->Right + pRect->Left)
 				&& (nLocalY >= pRect->Top && nLocalY < pRect->Bottom + pRect->Top))
