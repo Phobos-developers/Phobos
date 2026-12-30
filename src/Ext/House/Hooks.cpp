@@ -5,6 +5,8 @@
 #include "Ext/Techno/Body.h"
 #include "Ext/Building/Body.h"
 #include <Ext/Event/Body.h>
+#include <Ext/Skill/SkillStatus.h>
+#include <Ext/Skill/SkillUI.h>
 
 #include <BeaconManagerClass.h>
 
@@ -192,6 +194,9 @@ DEFINE_HOOK(0x6F6D85, TechnoClass_Unlimbo_RemoveTracking, 0x6)
 			ScenarioExt::Global()->AutoDeathObjects.push_back(pExt);
 	}
 
+	if (auto const pSkill = pExt->GetOrCreateSkillStatus())
+		pSkill->OnPut(nullptr, DirType::North);
+
 	return 0;
 }
 
@@ -340,6 +345,15 @@ DEFINE_HOOK(0x7015C9, TechnoClass_Captured_UpdateTracking, 0x6)
 
 	if (pNewOwnerTypeExt->AttachEffects_AttachOnOwnerChange.Get(RulesExt::Global()->AttachEffects_AttachOnOwnerChange))
 		AttachEffectClass::Attach(pThis, pNewOwner, pThis, pThis, pNewOwnerTypeExt->AttachEffects, false, true);
+
+	if (pThis->Owner != pNewOwner)
+	{
+		if (auto const pSkill = pExt->TryGetSkillStatus())
+			pSkill->OnOwnerChanged(pThis->Owner, pNewOwner);
+		SkillUIManager::NotifyHouseInventoryChanged(pThis->Owner);
+		SkillUIManager::NotifyHouseInventoryChanged(pNewOwner);
+		SkillUIManager::EnqueueSkillUiEvent(SkillUiEventType::UnitOwnerChanged, pThis, pThis->Owner, pNewOwner);
+	}
 
 	return 0;
 }

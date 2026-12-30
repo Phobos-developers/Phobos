@@ -8,6 +8,7 @@
 #include <Ext/Foot/Body.h>
 #include <Ext/UnitType/Body.h>
 #include <Ext/WeaponType/Body.h>
+#include <Ext/Skill/SkillIni.h>
 
 #include <Utilities/AresHelper.h>
 
@@ -1457,6 +1458,20 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	// Ares 3.0
 	this->Unsellable.Read(exINI, pSection, "Unsellable");
 	this->KeepAlive.Read(exINI, pSection, "KeepAlive");
+
+	// Skill + SkillUI
+	{
+		SkillIni::SectionReader skillReader(pINI, pSection);
+		if (skillReader.Valid())
+		{
+			this->Skills = skillReader.GetStringList("Skills", this->Skills);
+			this->CommandSets = skillReader.GetStringList("UI.CommandSets", this->CommandSets);
+			this->OccupySkills = skillReader.GetStringList("Occupy.Skills", this->OccupySkills);
+			this->OccupyEliteSkills = skillReader.GetStringList("Occupy.EliteSkills", this->OccupyEliteSkills);
+			this->PassengerSkills = skillReader.GetStringList("Passenger.Skills", this->PassengerSkills);
+			this->PassengerEliteSkills = skillReader.GetStringList("Passenger.EliteSkills", this->PassengerEliteSkills);
+		}
+	}
 }
 
 template <typename T>
@@ -1897,6 +1912,14 @@ void TechnoTypeExt::Serialize(T& Stm)
 		// Ares 3.0
 		.Process(this->Unsellable)
 		.Process(this->KeepAlive)
+
+		// Skill + SkillUI
+		.Process(this->Skills)
+		.Process(this->CommandSets)
+		.Process(this->OccupySkills)
+		.Process(this->OccupyEliteSkills)
+		.Process(this->PassengerSkills)
+		.Process(this->PassengerEliteSkills)
 		;
 }
 void TechnoTypeExt::LoadFromStream(PhobosStreamReader& Stm)

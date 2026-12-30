@@ -236,6 +236,26 @@
     <ClCompile Include="src\Ext\WeaponType\Hooks.cpp" />
     <ClCompile Include="src\Ext\WeaponType\Hooks.Bomb.cpp" />
     <ClCompile Include="src\Ext\WeaponType\Hooks.DiskLaserRadius.cpp" />
+    <!-- src\Ext\Skill -->
+    <ClCompile Include="src\Ext\Skill\CommandUI.cpp" />
+    <ClCompile Include="src\Ext\Skill\OriginalSidebar.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillBuildingCombat.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillCastEvent.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillPlacement.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillStatus.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillStatusAutoCast.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillStatusCast.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillStatusContainer.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillStatusProduction.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillTypeData.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillUI.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillUIGadgets.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillUILayout.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillUIOverlay.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillUITargeting.cpp" />
+    <ClCompile Include="src\Ext\Skill\SkillValidate.cpp" />
+    <!-- src\Hooks -->
+    <ClCompile Include="src\Hooks\SkillUIHook.cpp" />
     <!-- src\Interop -->
     <ClCompile Include="src\Interop\AttachEffect.cpp" />
     <ClCompile Include="src\Interop\BulletExt.cpp" />
@@ -400,6 +420,25 @@
     <ClInclude Include="src\Ext\VoxelAnimType\Body.h" />
     <ClInclude Include="src\Ext\WarheadType\Body.h" />
     <ClInclude Include="src\Ext\WeaponType\Body.h" />
+    <!-- src\Ext\Skill -->
+    <ClInclude Include="src\Ext\Skill\CommandUI.h" />
+    <ClInclude Include="src\Ext\Skill\OriginalSidebar.h" />
+    <ClInclude Include="src\Ext\Skill\SkillAdapter.h" />
+    <ClInclude Include="src\Ext\Skill\SkillApi.h" />
+    <ClInclude Include="src\Ext\Skill\SkillCastEvent.h" />
+    <ClInclude Include="src\Ext\Skill\SkillFilterData.h" />
+    <ClInclude Include="src\Ext\Skill\SkillIni.h" />
+    <ClInclude Include="src\Ext\Skill\SkillLogicCore.h" />
+    <ClInclude Include="src\Ext\Skill\SkillPlacement.h" />
+    <ClInclude Include="src\Ext\Skill\SkillRuntime.h" />
+    <ClInclude Include="src\Ext\Skill\SkillStatus.h" />
+    <ClInclude Include="src\Ext\Skill\SkillStatusInternal.h" />
+    <ClInclude Include="src\Ext\Skill\SkillTypeData.h" />
+    <ClInclude Include="src\Ext\Skill\SkillUI.h" />
+    <ClInclude Include="src\Ext\Skill\SkillUiBus.h" />
+    <ClInclude Include="src\Ext\Skill\SkillUIInternal.h" />
+    <ClInclude Include="src\Ext\Skill\SkillValidate.h" />
+    <ClInclude Include="src\Ext\Skill\SkillValidateCore.h" />
     <!-- src\Interop -->
     <ClInclude Include="src\Interop\AttachEffect.h" />
     <ClInclude Include="src\Interop\BulletExt.h" />

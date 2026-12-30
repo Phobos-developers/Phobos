@@ -21,6 +21,7 @@
 #include <CCINIClass.h>
 
 #include <Ext/Sidebar/SWSidebar/SWSidebarClass.h>
+#include <Ext/Skill/OriginalSidebar.h>
 #include <Misc/MessageColumn.h>
 
 DEFINE_HOOK(0x533066, CommandClassCallback_Register, 0x6)
@@ -107,6 +108,9 @@ DEFINE_HOOK(0x777998, Game_WndProc_ScrollMouseWheel, 0x6)
 {
 	GET(const WPARAM, WParam, ECX);
 
+	if (OriginalSidebar::HandleMouseWheel(WParam))
+		return 0;
+
 	if (WParam & 0x80000000u)
 		MouseWheelDownCommand();
 	else
@@ -117,7 +121,7 @@ DEFINE_HOOK(0x777998, Game_WndProc_ScrollMouseWheel, 0x6)
 
 static inline bool CheckSkipScrollSidebar()
 {
-	return MessageColumnClass::Instance.IsHovering();
+	return MessageColumnClass::Instance.IsHovering() || OriginalSidebar::ShouldSkipNativeWheelScroll();
 }
 
 DEFINE_HOOK(0x533F50, Game_ScrollSidebar_Skip, 0x5)

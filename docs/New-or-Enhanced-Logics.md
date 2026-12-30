@@ -4066,3 +4066,243 @@ CanTargetVeterancy=all      ; List of Affected Veterancy Enumeration (none|rooki
 ```{note}
 `CanTarget` explicitly requires either `all` or `empty` to be listed for the weapon to be able to fire at cells containing no TechnoTypes.
 ```
+
+### Skill system
+
+- TechnoTypes can now own modular, multi-stage active/passive skills (`Self`, `Target`, `Ground`, `Object`, `Production`, `Factory`) paired with the [SkillUI command bar and panel system](User-Interface.md#skill-command-bar-and-panels-skillui).
+- **Reference-on-demand sections**: Any INI section referenced in `Skills=`, `Occupy.Skills=`, `Occupy.EliteSkills=`, `Passenger.Skills=`, `Passenger.EliteSkills=`, `Skill.Next=`, or `UI.Skill=` is registered automatically without a global type list.
+- **Multi-instance duplicate skill channels**: Listing the same skill section multiple times (e.g. `Skills=Salvo,Salvo` or combining vehicle base skills with boarding passengers' `Passenger.Skills=`) creates parallel cooldown/recharge channels under a single stacked UI button.
+- **Container member skills & automatic FLH slot matching**:
+  - Infantry entering a garrisonable building grant `Occupy.Skills` (or `Occupy.EliteSkills` when elite, switching dynamically upon promotion) as individual channels on the building, allowing heterogeneous weapon ranges per occupant without vanilla range normalization. Manual target orders, force-fire on ground, and `Stop` (`S`) orders on the garrisoned building integrate directly with occupant skill channels.
+  - Passengers boarding a transport grant `Passenger.Skills` (`Passenger.EliteSkills` when elite) to the transport.
+  - When a stage weapon leaves `FireFLH=0,0,0`, channel firing origins automatically resolve by container slot: garrison `MuzzleFlashN` -> transport `AlternateFLH0..N` -> primary weapon FLH.
+- **Native Phobos `AttachEffectType` integration**:
+  - Stage `StartAttachEffects`, `EndAttachEffects`, `AttachEffects`, `SpawnAttachEffects`, `Production.AttachEffects`, and `Factory.AttachEffects` attach Phobos `[AttachEffectTypes]` entries (with the caster/factory as invoker).
+  - Stage `RemoveEffects` detaches matching Phobos `AttachEffectType` names or `Groups=` names.
+  - `Skill.RequireAE` / `With(out)AttachEffects` match active Phobos `AttachEffectType` names on the techno, while `Skill.RequireMark` / `With(out)Marks` / `OnlyAffectMarks` / `NotAffectMarks` match active Phobos `AttachEffectType` `Groups=` names.
+- **Three-stage execution pipeline (`Windup` -> `Channel` -> `Cast`)**:
+  - Supports per-stage infantry `Seq` / vehicle custom frame sequences, weapons (start, periodic, end), Phobos AttachEffects, unit/building spawns (with foundation preview and automatic eviction of friendly mobile units on the target foundation), house tech-stack mutations (`GrantTech` / `RemoveTech`), engineer/spy `BuildingEffect`, `OwnerTransfer`, and `TeleportDistance`.
+- **Chaining, queues, recorded points, Production & Factory**:
+  - `Skill.Next` chains skills either immediately (`Next.Mode=Auto`) or via stored ready tickets (`Next.Mode=Ready` for `Production` -> placement chains), sharing a per-caster queue capped by `[General] -> QueueLimit`.
+  - `RecordClickPoint` / `UseRecordedPoint` / `UseRecordedPointForRange` enable two-click vector/origin-to-target skills (with directional SHP or shard-line previews).
+  - `Skill.Type=Production` supports `Upfront` or `PerStep` credit payment, shared `QueueName` FIFO queues, right-click pause/cancel/refund, `Shift`+click batching (x5), and `Building` placement mode.
+  - `Skill.Type=Factory` rolls out `Factory.UnitType` directly from `Factory.SpawnCell=X,Y[,Height]` to `Factory.ExitFLH` over `MoveTime` frames (with optional parabolic `ArcHeight`, `Ground`/`Air` under/over door animations, `CreatePointAnim`, and `RallyPointAnim`).
+- A complete standalone sample configuration (`samples/rulesmodstupid.ini`) and dedicated full-tag manuals in English (`samples/Skill-Manual-Phobos-EN.md`) and Chinese (`samples/Skill-Manual-Phobos-CN.md`) are included in the `samples/` directory.
+
+In `rulesmd.ini`:
+```ini
+[General]
+QueueLimit=5                                      ; integer, max queued skill entries per caster (0 disables queueing)
+
+[SOMETECHNO]                                      ; TechnoType
+Skills=                                           ; List of Skill section names (duplicate entries create parallel channels)
+Occupy.Skills=                                    ; List of Skill section names granted to a building while garrisoned
+Occupy.EliteSkills=                               ; List of Skill section names granted when the garrisoned infantry is elite
+Passenger.Skills=                                 ; List of Skill section names granted to a transport while carried
+Passenger.EliteSkills=                            ; List of Skill section names granted when the carried passenger is elite
+
+[SOMESKILL]                                       ; Skill section (<Stage> = Windup | Channel | Cast)
+Skill.Name=                                       ; string, display/fallback name (defaults to section name)
+Skill.Description=                                ; string, documentation note
+Skill.Type=Self                                   ; Self | Target | Ground | Object | Production | Factory
+Skill.SelectCaster=All                            ; All | Nearest
+Skill.Range=0                                     ; integer (cells) or GLOBAL (<=0 means unlimited)
+Skill.MinRange=0                                  ; integer (cells)
+Skill.ApproachTarget=false                        ; boolean
+Skill.OpportunityFire=false                       ; boolean
+Skill.SetTarget=false                             ; boolean
+
+; Target filtering & terrain/designator constraints (Target / Ground / Object)
+Skill.Target.AllowGround=false                    ; boolean (defaults to true when Skill.Type=Ground)
+Skill.Target.AllowAir=true                        ; boolean
+Skill.Target.AllowGroundTarget=true               ; boolean
+Skill.UseOnSelf=false                             ; boolean
+Skill.Target.AffectTypes=                         ; List of TechnoTypes
+Skill.Target.NotAffectTypes=                      ; List of TechnoTypes
+Skill.Target.OnlyAffectMarks=                     ; List of AttachEffectType Groups
+Skill.Target.NotAffectMarks=                      ; List of AttachEffectType Groups
+Skill.Target.AffectsOwner=true                    ; boolean
+Skill.Target.AffectsAllies=true                   ; boolean
+Skill.Target.AffectsEnemies=true                  ; boolean
+Skill.Target.AffectsCivilian=true                 ; boolean
+Skill.Target.AffectBuilding=true                  ; boolean
+Skill.Target.AffectInfantry=true                  ; boolean
+Skill.Target.AffectUnit=true                      ; boolean
+Skill.Target.AffectAircraft=true                  ; boolean
+Skill.Versus=1,1,1,1,1,1,1,1,1,1,1                ; 11 booleans/integers (0 blocks armor, non-zero allows)
+Skill.Versus.<ArmorName>=1                        ; integer (0 or 1) for custom armor types
+Skill.SubjectToCliffs=false                       ; boolean
+Skill.SubjectToWalls=false                        ; boolean
+Skill.NotAffectLands=                             ; List of LandTypes (Clear,Road,Water,Rock,Wall,Tiberium,Beach,Rough,Ice,Railroad,Tunnel,Weeds)
+Skill.DesignatorRange=                            ; integer (cells, unset disables check)
+Skill.Designators=                                ; List of TechnoTypes
+Skill.AnyDesignator=false                         ; boolean
+Skill.Designator.Houses=owner                     ; List of owner | allies | team | enemy | neutral
+Skill.InhibitorRange=                             ; integer (cells, unset disables check)
+Skill.Inhibitors=                                 ; List of TechnoTypes
+Skill.AnyInhibitor=false                          ; boolean
+Skill.Inhibitor.Houses=enemy                      ; List of owner | allies | team | enemy | neutral
+Skill.Adjacent=                                   ; integer (cells, base-node adjacency check; unset disables)
+
+; Costs, cooldowns & charges
+Skill.Cost.Money=0                                ; integer (negative refunds/grants) or DYNAMIC
+Skill.Cost.Health=0                               ; integer (negative heals)
+Skill.Cost.Ammo=0                                 ; integer
+Skill.InitialCooldown=0                           ; integer (frames)
+Skill.Cooldown=0                                  ; integer (frames)
+Skill.MaxCharges=0                                ; integer (0 disables charge system & order cap)
+Skill.InitialCharges=                             ; integer (defaults to MaxCharges)
+Skill.ChargeTime=0                                ; integer (frames per recharged stack)
+
+; Availability, prerequisites & Phobos AttachEffect/Group conditions
+; (<Cond> = Hide | Disable | Enable)
+Skill.Default=Available                           ; Available | Disable | Hide
+Skill.Prerequisite=                               ; List of BuildingTypes or generic prerequisites (POWER,FACTORY,BARRACKS,RADAR,TECH,PROC)
+Skill.Prerequisite.Lists=0                        ; integer, additional OR-ed prerequisite lists (List0..ListN)
+Skill.PrerequisiteOverride=                       ; List of BuildingTypes / generic prerequisites
+Skill.Prerequisite.Negative=                      ; List of BuildingTypes / generic prerequisites
+Skill.RequireAE=                                  ; List of AttachEffectTypes
+Skill.RequireMark=                                ; List of AttachEffectType Groups
+Skill.RequireMode=All                             ; All | Any
+Skill.OnFail=Hide                                 ; Hide | Disable
+Skill.<Cond>.WithTech=                            ; List of house tech keys
+Skill.<Cond>.WithoutTech=                         ; List of house tech keys
+Skill.<Cond>.WithTechStacks=                      ; List of integers
+Skill.<Cond>.WithoutTechStacks=                   ; List of integers
+Skill.<Cond>.WithPrerequisite=                    ; List of TechnoTypes (total owned incl. queued/limbo)
+Skill.<Cond>.WithoutPrerequisite=                 ; List of TechnoTypes
+Skill.<Cond>.WithOwnedTypes=                      ; List of TechnoTypes (in-play count)
+Skill.<Cond>.WithOwnedTypesNums=                  ; List of integers
+Skill.<Cond>.WithoutOwnedTypes=                   ; List of TechnoTypes
+Skill.<Cond>.WithoutOwnedTypesNums=               ; List of integers
+Skill.<Cond>.WithAttachEffects=                   ; List of AttachEffectTypes
+Skill.<Cond>.WithoutAttachEffects=                ; List of AttachEffectTypes
+Skill.<Cond>.WithMarks=                           ; List of AttachEffectType Groups
+Skill.<Cond>.WithoutMarks=                        ; List of AttachEffectType Groups
+Skill.<Cond>.BelowVeteran=false                   ; boolean
+Skill.<Cond>.BelowElite=false                     ; boolean
+
+; Stage timing, animations, effects & previews (<Stage> = Windup | Channel | Cast)
+Skill.<Stage>.Duration=0                          ; integer (frames; -1 on Channel means infinite)
+Skill.<Stage>.SetTarget=                          ; boolean (defaults to Skill.SetTarget)
+Skill.<Stage>.Seq=                                ; StartFrame,Count,FacingMultiplier (infantry)
+Skill.<Stage>.StartFrame=0                        ; integer (vehicle)
+Skill.<Stage>.FramesPerFacing=0                   ; integer (vehicle)
+Skill.<Stage>.Facings=0                           ; integer (vehicle, 0 uses unit facings)
+Skill.<Stage>.FrameRate=1                         ; integer
+Skill.<Stage>.Loop=false                          ; boolean
+Skill.<Stage>.StartWeapons=                       ; List of WeaponTypes
+Skill.<Stage>.StartAttachEffects=                 ; List of AttachEffectTypes
+Skill.<Stage>.EndWeapons=                         ; List of WeaponTypes
+Skill.<Stage>.EndAttachEffects=                   ; List of AttachEffectTypes
+Skill.<Stage>.Weapons=                            ; List of WeaponTypes
+Skill.<Stage>.WeaponIntervals=0                   ; List of integers (frames; <=0 fires once at stage start)
+Skill.<Stage>.AttachEffects=                      ; List of AttachEffectTypes
+Skill.<Stage>.AttachEffectIntervals=0             ; List of integers (frames; <=0 attaches once at stage start)
+Skill.<Stage>.RemoveEffects=                      ; List of AttachEffectTypes or Groups
+Skill.<Stage>.RemoveEffectIntervals=0             ; List of integers (frames; <=0 detaches once at stage end)
+Skill.<Stage>.SpawnTypes=                         ; List of TechnoTypes (Skill.Cast.SpawnType supported as single-item alias)
+Skill.<Stage>.SpawnIntervals=0                    ; List of integers (frames; <=0 spawns once at stage end)
+Skill.<Stage>.SpawnAttachEffects=                 ; List of AttachEffectTypes
+Skill.<Stage>.SpawnForceMissions=                 ; List of Missions
+Skill.<Stage>.Spawn.ForceMission=None             ; Mission
+Skill.<Stage>.GrantTech=                          ; List of house tech keys
+Skill.<Stage>.GrantTechStacks=                    ; List of integers
+Skill.<Stage>.RemoveTech=                         ; List of house tech keys
+Skill.<Stage>.RemoveTechStacks=                   ; List of integers
+Skill.<Stage>.BuildingEffect=                     ; EngineerCapture | SpyInfiltrate
+Skill.<Stage>.OwnerTransfer=                      ; ToCaster | ToTarget
+Skill.<Stage>.TeleportDistance=                   ; integer (-1 teleports directly to target cell)
+Skill.<Stage>.KillOccupying=false                 ; boolean
+Skill.<Stage>.SpawnOnTerrains=Default             ; Default | Amphibious | Navy | Everywhere
+Skill.Cast.PlacementWaitFrames=0                  ; integer (frames, max wait while evicting units from building foundation)
+Skill.<Stage>.WeaponTargetType=Auto               ; Auto | Target | Self
+Skill.<Stage>.Weapon.IsOnTurret=false             ; boolean
+Skill.<Stage>.Weapon.OmniFire=false               ; boolean
+Skill.<Stage>.Weapon.FireFLH=0,0,0                ; F,L,H (leptons; 0,0,0 auto-matches container slot FLH when applicable)
+Skill.<Stage>.Weapon.TargetFLH=0,0,0              ; F,L,H (leptons)
+Skill.<Stage>.Weapon.FireToTarget=false           ; boolean
+Skill.<Stage>.AttachEffectTargetType=Auto         ; Auto | Self | Target
+Skill.<Stage>.PreviewSHP=                         ; SHP filename
+Skill.<Stage>.PreviewShards=                      ; SHP filename (shard line mode)
+Skill.<Stage>.PreviewPalette=                     ; PAL filename
+Skill.<Stage>.PreviewBuilding=                    ; BuildingType
+Skill.<Stage>.PreviewBuildingOnTerrains=          ; Default | Amphibious | Navy | Everywhere
+Skill.<Stage>.PreviewSHPOpacity=75                ; 0 | 25 | 50 | 75
+Skill.<Stage>.PreviewBuildingOpacity=75           ; 0 | 25 | 50 | 75
+Skill.<Stage>.PreviewLow=0                        ; integer
+Skill.<Stage>.PreviewHigh=0                       ; integer
+Skill.<Stage>.PreviewFacings=1                    ; integer (1..128)
+Skill.<Stage>.PreviewAnimLength=1                 ; integer
+Skill.<Stage>.AnimRate=1                          ; integer
+Skill.<Stage>.PreviewShardSpacing=1               ; integer (leptons)
+Skill.<Stage>.PreviewOrigin=Cursor                ; Cursor | Unit | Record
+
+; Chaining, recorded points, cursors, range circles & autocast
+Skill.Next=                                       ; Skill section name
+Skill.Next.Count=1                                ; integer
+Skill.Next.Delay=0                                ; integer (frames)
+Skill.Next.Mode=Auto                              ; Auto | Ready (Production only)
+Skill.Next.Target=Keep                            ; Keep | Retarget | Self
+Skill.Queueable=false                             ; boolean
+Skill.DrawIndicatorLine=false                     ; boolean
+Skill.RecordClickPoint=false                      ; boolean
+Skill.UseRecordedPoint=false                      ; boolean
+Skill.UseRecordedPointForRange=false              ; boolean
+Skill.FireOnce=false                              ; boolean
+Skill.Repeat=false                                ; boolean
+Skill.Cursor.InRange=Attack                       ; MouseCursor name or index
+Skill.Cursor.OutOfRange=AttackOutOfRange          ; MouseCursor name or index
+Skill.Cursor.NoCast=NoMove                        ; MouseCursor name or index
+Skill.PreviewRange=0                              ; integer (cells)
+Skill.RangeCircle=false                           ; boolean
+Skill.RangeCircle.Combine=false                   ; boolean
+Skill.FailSound=                                  ; Voc entry
+Skill.FailEva=                                    ; Vox entry
+Skill.AutoCast=false                              ; boolean
+Skill.AutoCast.DefaultEnabled=true                ; boolean
+Skill.AutoCastForAI=false                         ; boolean
+Skill.AutoCast.Range=0                            ; integer (cells; 0 falls back to Skill.Range, <0 full map)
+Skill.AutoCast.Interval=15                        ; integer (frames)
+Skill.AutoCast.AffectsOwner=false                 ; boolean
+Skill.AutoCast.AffectsAllies=false                ; boolean
+Skill.AutoCast.AffectsEnemies=true                ; boolean
+Skill.AutoCast.AffectsCivilian=false              ; boolean
+Skill.AutoCast.AffectTypes=                       ; List of TechnoTypes
+Skill.AutoCast.NotAffectTypes=                    ; List of TechnoTypes
+Skill.AutoCast.AffectBuilding=true                ; boolean
+Skill.AutoCast.AffectInfantry=true                ; boolean
+Skill.AutoCast.AffectUnit=true                    ; boolean
+Skill.AutoCast.AffectAircraft=true                ; boolean
+Skill.AutoCast.OnlyAffectMarks=                   ; List of AttachEffectType Groups
+Skill.AutoCast.NotAffectMarks=                    ; List of AttachEffectType Groups
+
+; Production & Factory modes
+Skill.Production.Duration=0                       ; integer (frames) or GLOBAL
+Skill.Production.BuildTimeMultiplier=1.0          ; floating point value
+Skill.Production.Payment=Upfront                  ; Upfront | PerStep
+Skill.Production.Mode=Effect                      ; Effect | Building
+Skill.Production.BuildingType=                    ; BuildingType (falls back to Skill.Cast.SpawnType)
+Skill.Production.AttachEffects=                   ; List of AttachEffectTypes
+Skill.QueueName=                                  ; string (defaults to skill section name)
+Skill.Factory.UnitType=                           ; non-building TechnoType
+Skill.Factory.SpawnCell=0,0                       ; X,Y or X,Y,Height (cell offset from factory top-left + optional lepton Z height)
+Skill.Factory.ExitFLH=0,0,0                       ; F,L,H (leptons relative to spawned unit)
+Skill.Factory.MoveTime=0                          ; integer (frames)
+Skill.Factory.SpawnInitialDelay=0                 ; integer (frames)
+Skill.Factory.SpawnFacing=E                       ; N|NE|E|SE|S|SW|W|NW, 0..255, or NONE/DEFAULT/-1
+Skill.Factory.MoveToExit=true                     ; boolean
+Skill.Factory.ArcHeight=0                         ; integer (leptons)
+Skill.Factory.ArcPeakPercent=50.0                 ; floating point value (0..100)
+Skill.Factory.DoorTime=1                          ; integer (frames)
+Skill.Factory.Door=Auto                           ; Auto | Ground | Air
+Skill.Factory.HideIdleAnim=false                  ; boolean
+Skill.Factory.AttachEffects=                      ; List of AttachEffectTypes
+Skill.Factory.CreateAtRally=false                 ; boolean
+Skill.Factory.CreatePointAnim=                    ; AnimType
+Skill.Factory.RallyPointAnim=                     ; AnimType
+Skill.Factory.<Group>.<Layer>.Anim=               ; AnimType (<Group>=Ground|Air, <Layer>=Under|Over)
+Skill.Factory.<Group>.<Layer>.AnimDamaged=        ; AnimType
+Skill.Factory.<Group>.<Layer>.ZAdjust=0           ; integer
+Skill.Factory.<Group>.<Layer>.YSort=0             ; integer
+```

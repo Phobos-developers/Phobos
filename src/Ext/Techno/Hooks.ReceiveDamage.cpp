@@ -4,6 +4,7 @@
 #include <Ext/TEvent/Body.h>
 #include <Ext/WarheadType/Body.h>
 #include <Ext/WeaponType/Body.h>
+#include <Ext/Skill/SkillApi.h>
 #include <Utilities/AresHelper.h>
 
 namespace ReceiveDamageTemp
@@ -228,14 +229,15 @@ DEFINE_HOOK(0x702819, TechnoClass_ReceiveDamage_Decloak, 0xA)
 
 DEFINE_HOOK(0x701DFF, TechnoClass_ReceiveDamage_FlyingStrings, 0x7)
 {
-	if (!Phobos::DisplayDamageNumbers)
-		return 0;
-
 	GET(TechnoClass* const, pThis, ESI);
 	GET(int* const, pDamage, EBX);
 
 	if (*pDamage)
-		GeneralUtils::DisplayDamageNumberString(*pDamage, DamageDisplayType::Regular, pThis->GetRenderCoords(), TechnoExt::Fetch(pThis)->DamageNumberOffset);
+	{
+		SkillApi::OnHealthChanged(pThis, pThis->Health + *pDamage, pThis->Health);
+		if (Phobos::DisplayDamageNumbers)
+			GeneralUtils::DisplayDamageNumberString(*pDamage, DamageDisplayType::Regular, pThis->GetRenderCoords(), TechnoExt::Fetch(pThis)->DamageNumberOffset);
+	}
 
 	return 0;
 }

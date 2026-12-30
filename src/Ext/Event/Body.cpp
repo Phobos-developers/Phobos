@@ -3,6 +3,7 @@
 
 #include <Ext/House/Body.h>
 #include <Ext/Rules/Body.h>
+#include <Ext/Skill/SkillCastEvent.h>
 
 #include <Helpers/Macro.h>
 #include <ShapeButtonClass.h>
@@ -21,6 +22,12 @@ void EventExt::RespondEvent()
 		break;
 	case EventTypeExt::TogglePlayerAutoRepair:
 		this->RespondToTogglePlayerAutoRepair();
+		break;
+	case EventTypeExt::SkillCast:
+		SkillCastEvent::Respond(this);
+		break;
+	case EventTypeExt::SkillCommand:
+		SkillCommandEvent::Respond(this);
 		break;
 	default:
 		break;
@@ -45,6 +52,10 @@ size_t EventExt::GetDataSize(EventTypeExt type)
 		return sizeof(EventExt::ApproachObject);
 	case EventTypeExt::TogglePlayerAutoRepair:
 		return sizeof(EventExt::TogglePlayerAutoRepair);
+	case EventTypeExt::SkillCast:
+		return sizeof(SkillCastEvent::EventData);
+	case EventTypeExt::SkillCommand:
+		return sizeof(SkillCommandEvent::EventData);
 	default:
 		break;
 	}

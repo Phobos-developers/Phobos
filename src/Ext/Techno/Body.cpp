@@ -7,6 +7,7 @@
 #include <Ext/Scenario/Body.h>
 #include <Ext/WeaponType/Body.h>
 #include <Ext/Event/Body.h>
+#include <Ext/Skill/SkillStatus.h>
 
 #include <Utilities/AresFunctions.h>
 #include <Utilities/AresHelper.h>
@@ -63,6 +64,28 @@ TechnoExt::~TechnoExt()
 
 	if (this->FallingDownTracked)
 		ScenarioExt::Global()->FallingDownTracker.Remove(pThis);
+
+	if (this->SkillState)
+	{
+		this->SkillState->Destroy();
+		this->SkillState.reset();
+	}
+}
+
+void SkillStatusDeleter::operator()(SkillStatus* ptr) const noexcept
+{
+	delete ptr;
+}
+
+SkillStatus* TechnoExt::GetOrCreateSkillStatus()
+{
+	if (!this->SkillState)
+	{
+		this->SkillState.reset(new SkillStatus());
+		this->SkillState->BindOwner(this->OwnerObject());
+		this->SkillState->Awake();
+	}
+	return this->SkillState.get();
 }
 
 bool TechnoExt::IsActive(TechnoClass* pThis)
@@ -1442,6 +1465,8 @@ void TechnoExt::Serialize(T& Stm)
 		.Process(this->AutoDeathFlag)
 		.Process(this->PreventCrewEscape)
 		.Process(this->OriginVeterancy)
+		.Process(this->SkillState)
+		.Process(this->ForcePlaced)
 		;
 }
 
@@ -1455,6 +1480,8 @@ void TechnoExt::LoadFromStream(PhobosStreamReader& Stm)
 {
 	RadioExt::LoadFromStream(Stm);
 	this->Serialize(Stm);
+	if (this->SkillState)
+		this->SkillState->BindOwner(this->OwnerObject());
 }
 
 void TechnoExt::SaveToStream(PhobosStreamWriter& Stm)

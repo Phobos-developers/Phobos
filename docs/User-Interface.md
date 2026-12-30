@@ -1160,3 +1160,102 @@ In `RA2MD.INI`:
 [Phobos]
 ToolTipBlur=false  ; boolean, whether the blur effect of tooltips will be enabled.
 ```
+
+## Skill Command Bar and Panels (SkillUI)
+
+- Companion UI framework for the [Skill system](New-or-Enhanced-Logics.md#skill-system), providing floating screen-anchored or unit-anchored command bars, dynamic tag-based `Collector` panels, dynamic transport/garrison passenger bars (`UI.ShowPassenger`), and native sidebar tab hijacking (`UI.OverrideOriginal`).
+- **Panel grouping & focus cycling**:
+  - TechnoTypes bind one or more `CommandSet` sections via `UI.CommandSets=`. Sets sharing the same `UI.Group` merge into one panel; when multiple local panels are active simultaneously, pressing `[SkillUI] -> UI.FocusKey` (defaults to `192` / `~`) cycles between them, while `UI.IsGlobal=true` panels remain permanently visible.
+  - Pressing `ESC` exits active skill targeting or building placement preview cleanly without clearing unit selection.
+- **Dynamic Collectors & native sidebar hijacking**:
+  - Setting `UI.Collect=true` dynamically populates a panel with all registered `CastSkill` buttons matching `UI.CollectTags` (sorted by descending `UI.CollectPriority`) that are visible on at least one member unit.
+  - Setting `UI.OverrideOriginal=true` on a global `Collector` or its matching `[Group]` section replaces the native sidebar cameos with SkillUI buttons mapped to tabs `0..3` (`UI.OriginalTab` / `UI.OverrideGoTo`), supporting mouse-wheel row scrolling and `Q`/`W`/`E`/`R` tab hotkeys (automatically entering placement/targeting mode when a production skill on that tab has a `Ready` item).
+- **Dynamic Passenger / Occupant Eject Panel (`UI.ShowPassenger=true`)**:
+  - Can be attached per-TechnoType or globally via `[General]` / `[SkillUI] -> DefaultPassengerSet=`.
+  - Activates automatically when single-selecting a non-empty transport or garrisoned building, keeping its panel anchor fixed to the container's maximum capacity so adding/removing members does not shift button positions.
+  - Clicking a member's button ejects that specific passenger or building occupant immediately (supporting moving vehicle ejection and mid-air parachute drop with automatic `Guard` mission reset).
+- **Customizable Panel & Per-Button Backgrounds**:
+  - Panels can render a custom SHP (`UI.Background` + `UI.Palette`) or disable the default system dark box (`UI.DrawBackground=false` or `UI.Background=none`).
+  - Individual buttons can also specify their own background SHP (`UI.Background`, `UI.BackgroundFrame`, `UI.BackgroundPalette`) or disable their default dark slot fill (`UI.DrawBackground=false`).
+- Full-tag reference manuals in English (`samples/Skill-Manual-Phobos-EN.md`) and Chinese (`samples/Skill-Manual-Phobos-CN.md`), alongside a standalone pure-Phobos sample configuration (`samples/rulesmodstupid.ini`), are available in `samples/`.
+
+In `rulesmd.ini`:
+```ini
+[General]
+DefaultPassengerSet=                  ; List of CommandSet sections (aliases: DefaultPassengerSets, UI.PassengerSet, UI.PassengerSets)
+
+[SkillUI]
+UI.FocusKey=192                       ; integer (1..255 virtual-key code, default 192 = '~')
+UI.ButtonWidth=60                     ; integer (16..128 pixels, global default)
+UI.ButtonHeight=48                    ; integer (16..128 pixels, global default)
+UI.Spacing=4                          ; integer (0..32 pixels, global default)
+UI.DrawBackground=true                ; boolean (global default for system dark panel background)
+DefaultPassengerSet=                  ; List of CommandSet sections
+
+[SOMETECHNO]                          ; TechnoType
+UI.CommandSets=                       ; List of CommandSet sections
+
+[SOMECOMMANDSET]                      ; CommandSet section
+UI.Group=                             ; string, panel group ID (also optional [Group] section name)
+UI.IsGlobal=false                     ; boolean
+UI.RevealToAll=false                  ; boolean, allow read-only local panel inspection on non-owned selected units
+UI.Priority=0                         ; integer
+UI.Combine=false                      ; boolean
+UI.StackMode=Replace                  ; Replace | Add
+UI.StackOffset=0,0                    ; X,Y (pixels)
+UI.Buttons=                           ; List of CommandButton sections
+UI.Slot1=                             ; List of candidate CommandButton sections (UI.Slot1 .. UI.Slot32)
+UI.Collect=false                      ; boolean, enable tag-based dynamic button collection
+UI.CollectTags=                       ; List of tag strings (empty collects all CastSkill buttons)
+UI.ShowPassenger=false                ; boolean, dynamic single-selected transport/garrison eject bar
+UI.Anchor=Screen                      ; Screen | Unit
+UI.ScreenAnchor=BottomRight           ; TopLeft | TopRight | BottomLeft | BottomRight | TopCenter | BottomCenter | MiddleLeft
+UI.X=-8                               ; integer (pixels)
+UI.Y=-8                               ; integer (pixels)
+UI.Layout=Grid                        ; Grid | Horizontal | Vertical
+UI.Columns=0                          ; integer (0 = single row)
+UI.ButtonWidth=60                     ; integer (16..128 pixels)
+UI.ButtonHeight=48                    ; integer (16..128 pixels)
+UI.Spacing=4                          ; integer (0..32 pixels)
+UI.Background=                        ; SHP filename, or none/no to disable default background
+UI.DrawBackground=true                ; boolean, draw system dark panel background when no Background SHP is set
+UI.Palette=                           ; PAL filename (defaults to palette.pal)
+UI.Cloak=gclock2.shp                  ; SHP filename for cooldown/production clock overlay
+UI.Darken=darken.shp                  ; SHP filename for disabled button overlay
+UI.MaxRows=0                          ; integer (Collector / [Group] viewport row limit; 0 = unlimited)
+UI.MaxColumns=0                       ; integer (Collector / [Group] viewport column limit; 0 = unlimited)
+UI.ScrollMode=None                    ; None | Rows | Columns (Collector / [Group])
+UI.ScrollStep=1                       ; integer (Collector / [Group])
+UI.OverrideOriginal=false             ; boolean (Collector / [Group], hijack native sidebar tabs)
+UI.OriginalTab=-1                     ; -1 | 0..3 | STRUCTURES | DEFENSES | INFANTRY | UNITS
+
+[SOMEGROUP]                           ; Optional group settings section matching UI.Group
+UI.OverrideOriginal=false             ; boolean
+UI.OriginalTab=-1                     ; -1 | 0..3 | STRUCTURES | DEFENSES | INFANTRY | UNITS
+UI.MaxRows=0                          ; integer
+UI.MaxColumns=0                       ; integer
+UI.ScrollMode=None                    ; None | Rows | Columns
+UI.ScrollStep=1                       ; integer
+
+[SOMECOMMANDBUTTON]                   ; CommandButton section
+UI.Action=CastSkill                   ; CastSkill | OpenSet | Back | Cancel | Nothing
+UI.Skill=                             ; Skill section name (for CastSkill)
+UI.CommandSet=                        ; CommandSet section name (for OpenSet)
+UI.Tags=                              ; List of collector tag strings
+UI.CollectPriority=0                  ; integer (descending sort order in Collector panels)
+UI.Icon=                              ; SHP filename (drawn with cameo.pal)
+UI.IconFrame=0                        ; integer
+UI.IconPCX=                           ; PCX filename (fallback when UI.Icon is empty)
+UI.Background=                        ; SHP filename, per-button background drawn beneath the icon
+UI.BackgroundFrame=0                  ; integer
+UI.BackgroundPalette=                 ; PAL filename (defaults to palette.pal)
+UI.DrawBackground=true                ; boolean, draw default dark button slot fill
+UI.UIName=                            ; CSF entry key
+UI.Text=                              ; literal fallback tooltip title
+UI.Hotkey=                            ; A-Z | 0-9 | F1-F12 | Space | Tab | Enter | Esc
+UI.RequireAE=                         ; List of AttachEffectTypes
+UI.RequireMark=                       ; List of AttachEffectType Groups
+UI.RequireMode=All                    ; All | Any
+UI.OnFail=Hide                        ; Hide | Disable
+UI.OverrideGoTo=-1                    ; -1 | 0..3 | STRUCTURES | DEFENSES | INFANTRY | UNITS
+```
