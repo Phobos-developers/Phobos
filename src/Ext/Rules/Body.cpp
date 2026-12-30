@@ -18,6 +18,9 @@
 #include <New/Type/SelectBoxTypeClass.h>
 #include <TiberiumClass.h>
 #include <Ext/Tiberium/Body.h>
+#include <Ext/Skill/CommandUI.h>
+#include <Ext/Skill/SkillIni.h>
+#include <Ext/Skill/SkillTypeData.h>
 
 std::unique_ptr<RulesExt::ExtData> RulesExt::Data = nullptr;
 
@@ -33,6 +36,19 @@ void RulesExt::Remove(RulesClass* pThis)
 
 void RulesExt::LoadFromINIFile(RulesClass* pThis, CCINIClass* pINI)
 {
+	if (pINI == CCINIClass::INI_Rules)
+	{
+		SkillIni::ClearAdditions();
+		SkillTypeRegistry::Clear();
+		CommandSetRegistry::Clear();
+	}
+	else if (pINI)
+	{
+		SkillIni::RecordAddition(pINI);
+		SkillTypeRegistry::Clear();
+		CommandSetRegistry::Clear();
+	}
+
 	Data->LoadFromINI(pINI);
 
 	for (const auto pTib : TiberiumClass::Array)
@@ -101,6 +117,21 @@ void RulesExt::ExtData::LoadFromINIFile(CCINIClass* pINI)
 	this->LeptonMindControlOffset.Read(exINI, GameStrings::AudioVisual, "LeptonMindControlOffset");
 	this->MindControlRingOffset.Read(exINI, GameStrings::AudioVisual, "MindControlRingOffset");
 	this->Anim_ShouldUseCellDrawer.Read(exINI, GameStrings::AudioVisual, "Anim.ShouldUseCellDrawer");
+
+	if (pINI == CCINIClass::INI_Rules)
+	{
+		this->SkillQueueLimit = 5;
+		this->DefaultPassengerSets.clear();
+	}
+	SkillIni::SectionReader generalReader(pINI, GameStrings::General);
+	if (generalReader.Valid())
+	{
+		this->SkillQueueLimit = std::max(0, generalReader.Get("QueueLimit", this->SkillQueueLimit));
+		this->DefaultPassengerSets = generalReader.GetStringList("DefaultPassengerSet", this->DefaultPassengerSets);
+		this->DefaultPassengerSets = generalReader.GetStringList("DefaultPassengerSets", this->DefaultPassengerSets);
+		this->DefaultPassengerSets = generalReader.GetStringList("UI.PassengerSet", this->DefaultPassengerSets);
+		this->DefaultPassengerSets = generalReader.GetStringList("UI.PassengerSets", this->DefaultPassengerSets);
+	}
 }
 
 void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
@@ -1203,6 +1234,8 @@ void RulesExt::ExtData::Serialize(T& Stm)
 		.Process(this->AI_BasePlan_Rebuild)
 		.Process(this->ExtendedHealthBarDrawing)
 		.Process(this->Passengers_KeepPlanningNode)
+		.Process(this->SkillQueueLimit)
+		.Process(this->DefaultPassengerSets)
     ;
 }
 

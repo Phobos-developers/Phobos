@@ -8,6 +8,7 @@
 #include <Ext/Surface/Body.h>
 #include <Ext/House/Body.h>
 #include <Ext/Sidebar/SWSidebar/SWSidebarClass.h>
+#include <Ext/Skill/SkillUI.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -330,6 +331,20 @@ DEFINE_HOOK(0x4AE51E, DisplayClass_GetToolTip_HelpText, 0x6)
 			R->EAX(0);
 			return ApplyToolTip;
 		}
+	}
+
+	if (SkillButton* skillBtn = SkillUIManager::Instance.GetCurrentButton())
+	{
+		if (skillBtn->Button)
+		{
+			R->EAX(skillBtn->GetTooltipText());
+			return ApplyToolTip;
+		}
+	}
+	if (SkillUIManager::Instance.IsMouseOver())
+	{
+		R->EAX(0);
+		return ApplyToolTip;
 	}
 
 	return 0;

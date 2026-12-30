@@ -1,4 +1,5 @@
 #include "Body.h"
+#include <Ext/Skill/SkillApi.h>
 
 #pragma region Drawing
 
@@ -7,6 +8,9 @@ DEFINE_HOOK(0x73C7AC, UnitClass_DrawAsSHP_DrawTurret_TintFix, 0x6)
 	enum { SkipDrawCode = 0x73CE00 };
 
 	GET(UnitClass*, pThis, EBP);
+
+	if (const int customFrame = SkillApi::TryGetSHPBodyFrame(pThis); customFrame >= 0)
+		R->EBX(customFrame);
 
 	const auto pThisType = pThis->Type;
 	const VoxelStruct barrelVoxel = pThisType->BarrelVoxel;

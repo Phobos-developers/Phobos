@@ -11,6 +11,9 @@
 #include "Utilities/Parser.h"
 
 #include <Ext/Rules/Body.h>
+#include <Ext/Skill/SkillPlacement.h>
+#include <Ext/Skill/SkillStatus.h>
+#include <Ext/Skill/SkillUI.h>
 #include <TiberiumClass.h>
 #include <algorithm>
 
@@ -259,6 +262,9 @@ DEFINE_HOOK(0x52F639, _YR_CmdLineParse, 0x5)
 DEFINE_HOOK(0x67E44D, LoadGame_SetFlag, 0x5)
 {
 	Phobos::IsLoadingSaveGame = true;
+	SkillPlacement::Clear();
+	SkillStatus::ClearReportCaches();
+	SkillUIManager::Instance.OnLoadGameStart();
 	return 0;
 }
 
@@ -266,6 +272,7 @@ DEFINE_HOOK(0x67E68A, LoadGame_UnsetFlag, 0x5)
 {
 	Phobos::IsLoadingSaveGame = false;
 	Phobos::ApplyOptimizations();
+	SkillUIManager::Instance.OnLoadGameEnd();
 	return 0;
 }
 

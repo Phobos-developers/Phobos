@@ -32,6 +32,13 @@
 #include <New/Type/SelectBoxTypeClass.h>
 #include <New/Type/InsigniaTypeClass.h>
 
+#include <Ext/Skill/CommandUI.h>
+#include <Ext/Skill/SkillIni.h>
+#include <Ext/Skill/SkillPlacement.h>
+#include <Ext/Skill/SkillStatus.h>
+#include <Ext/Skill/SkillTypeData.h>
+#include <Ext/Skill/SkillUI.h>
+
 #include <Utilities/Detach.h>
 
 #include <utility>
@@ -345,7 +352,15 @@ DEFINE_HOOK(0x7258D0, AnnounceInvalidPointer, 0x6)
 	if (removed)
 	{
 		if (auto const pObject = abstract_cast<ObjectClass*>(static_cast<AbstractClass*>(pInvalid)))
+		{
 			WeaponTypeExt::OnObjectRemoved(pObject);
+			if (auto const pTechno = abstract_cast<TechnoClass*>(pObject))
+			{
+				SkillPlacement::OnObjectRemoved(pTechno);
+				SkillStatus::OnObjectRemoved(pTechno);
+				SkillUIManager::NotifyUnitRemoved(pTechno);
+			}
+		}
 	}
 
 	return 0;
@@ -353,6 +368,12 @@ DEFINE_HOOK(0x7258D0, AnnounceInvalidPointer, 0x6)
 
 DEFINE_HOOK(0x685659, Scenario_ClearClasses, 0xa)
 {
+	SkillUIManager::Instance.DetachReferences();
+	SkillStatus::ClearReportCaches();
+	SkillIni::ClearAdditions();
+	SkillTypeRegistry::Clear();
+	CommandSetRegistry::Clear();
+	SkillPlacement::Clear();
 	PhobosTypeRegistry::Clear();
 	return 0;
 }
@@ -364,6 +385,8 @@ DEFINE_HOOK(0x685659, Scenario_ClearClasses, 0xa)
 DEFINE_HOOK(0x67D32C, SaveGame_Phobos, 0x5)
 {
 	GET(IStream*, pStm, ESI);
+
+	SkillPlacement::Flush();
 
 	if (!PhobosTypeRegistry::SaveGlobals(pStm) || !PhobosTypeRegistry::SaveExtensions(pStm))
 		Debug::FatalErrorAndExit("SaveGame - Failed to save Phobos data!\n");

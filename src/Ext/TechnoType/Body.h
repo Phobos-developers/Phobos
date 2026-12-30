@@ -553,6 +553,14 @@ public:
 	Nullable<bool> Unsellable;
 	Nullable<bool> KeepAlive;
 
+	// Skill + SkillUI
+	std::vector<std::string> Skills;
+	std::vector<std::string> CommandSets;
+	std::vector<std::string> OccupySkills;
+	std::vector<std::string> OccupyEliteSkills;
+	std::vector<std::string> PassengerSkills;
+	std::vector<std::string> PassengerEliteSkills;
+
 	TechnoTypeExt(TechnoTypeClass* OwnerObject) : ObjectTypeExt(OwnerObject)
 		, Array {}
 
@@ -989,6 +997,14 @@ public:
 		// Ares 3.0
 		, Unsellable {}
 		, KeepAlive {}
+
+		// Skill + SkillUI
+		, Skills {}
+		, CommandSets {}
+		, OccupySkills {}
+		, OccupyEliteSkills {}
+		, PassengerSkills {}
+		, PassengerEliteSkills {}
 	{ }
 
 	virtual ~TechnoTypeExt() = default;

@@ -14,9 +14,11 @@ enum class EventTypeExt : uint8_t
 
 	ApproachObject = 0x40,
 	TogglePlayerAutoRepair = 0x41,
+	SkillCast = 0x42,
+	SkillCommand = 0x43,
 
 	FIRST = ApproachObject,
-	LAST = TogglePlayerAutoRepair
+	LAST = SkillCommand
 };
 
 #pragma pack(push, 1)

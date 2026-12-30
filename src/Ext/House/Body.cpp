@@ -2,6 +2,8 @@
 
 #include <Ext/SWType/Body.h>
 #include <Ext/Techno/Body.h>
+#include <Ext/Skill/SkillIni.h>
+#include <Ext/Skill/SkillUiBus.h>
 
 #include <limits>
 
@@ -674,6 +676,48 @@ void HouseExt::SetForceEnemyIndex(int EnemyIndex)
 		this->ForceEnemyIndex = EnemyIndex;
 }
 
+int HouseExt::GetTechStack(const std::string& tech) const
+{
+	const std::string key = SkillStr::Upper(SkillStr::TrimCopy(tech));
+	if (key.empty())
+		return 0;
+	auto it = this->TechStacks.find(key);
+	return it != this->TechStacks.end() ? it->second : 0;
+}
+
+bool HouseExt::HasTech(const std::string& tech) const
+{
+	return this->GetTechStack(tech) > 0;
+}
+
+void HouseExt::GrantTech(const std::string& tech, int amount)
+{
+	if (amount <= 0)
+		return;
+	const std::string key = SkillStr::Upper(SkillStr::TrimCopy(tech));
+	if (key.empty())
+		return;
+	this->TechStacks[key] += amount;
+	SkillUiBus::PublishHouseTechChanged(this->OwnerObject());
+}
+
+void HouseExt::RevokeTech(const std::string& tech, int amount)
+{
+	if (amount <= 0)
+		return;
+	const std::string key = SkillStr::Upper(SkillStr::TrimCopy(tech));
+	if (key.empty())
+		return;
+	auto it = this->TechStacks.find(key);
+	if (it == this->TechStacks.end())
+		return;
+	if (it->second <= amount)
+		this->TechStacks.erase(it);
+	else
+		it->second -= amount;
+	SkillUiBus::PublishHouseTechChanged(this->OwnerObject());
+}
+
 void HouseExt::CalculatePowerSurplus(HouseClass* pThis)
 {
 	CalculatePowerSurplus(pThis, pThis->PowerDrain);
@@ -769,6 +813,7 @@ void HouseExt::Serialize(T& Stm)
 		.Process(this->Common)
 		.Process(this->Combat)
 		.Process(this->AIPowerDelta)
+		.Process(this->TechStacks)
 		;
 }
 

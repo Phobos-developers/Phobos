@@ -9,6 +9,7 @@
 #include <Ext/Building/Body.h>
 #include <Ext/WeaponType/Body.h>
 #include <Ext/WarheadType/Body.h>
+#include <Ext/Skill/SkillStatus.h>
 #include <Utilities/Helpers.Alex.h>
 #include <Utilities/AresHelper.h>
 #include <Utilities/AresFunctions.h>
@@ -304,6 +305,7 @@ void TechnoExt::InitializeState(TechnoTypeClass* pType)
 	this->InitializeAttachEffects();
 	this->InitializeDisplayInfo(pType);
 	this->InitializeLaserTrails();
+	this->GetOrCreateSkillStatus();
 
 	if (!this->AE.HasTint) // already updated when initializing attach effect
 		this->UpdateTintValues();
@@ -393,6 +395,9 @@ DEFINE_HOOK(0x6F6AC4, TechnoClass_Limbo, 0x5)
 
 	if (pExt->Shield)
 		pExt->Shield->KillAnim();
+
+	if (pExt->SkillState)
+		pExt->SkillState->OnRemove();
 
 	return 0;
 }

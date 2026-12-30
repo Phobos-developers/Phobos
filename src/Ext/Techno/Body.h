@@ -11,6 +11,12 @@
 
 class AirstrikeClass;
 class BulletClass;
+class SkillStatus;
+
+struct SkillStatusDeleter
+{
+	void operator()(SkillStatus* ptr) const noexcept;
+};
 
 class TechnoExt : public RadioExt, public Detach::Listener<AirstrikeClass>
 {
@@ -91,6 +97,9 @@ public:
 
 	double OriginVeterancy;
 
+	std::unique_ptr<SkillStatus, SkillStatusDeleter> SkillState;
+	bool ForcePlaced;
+
 	TechnoExt(TechnoClass* OwnerObject) : RadioExt(OwnerObject)
 		, TypeExtData { nullptr }
 		, RandomFactor { 0 }
@@ -142,6 +151,8 @@ public:
 		, DropCrateType { Powerup::Money }
 		, PreventCrewEscape { false }
 		, OriginVeterancy { 0.0 }
+		, SkillState {}
+		, ForcePlaced { false }
 	{ }
 
 	void OnEarlyUpdate();
@@ -189,6 +200,9 @@ public:
 	void UpdateTintValues();
 	void UpdateLastTargetCrd();
 	int GetSight();
+
+	SkillStatus* GetOrCreateSkillStatus();
+	SkillStatus* TryGetSkillStatus() const noexcept { return this->SkillState.get(); }
 
 	static bool CanReceiveEvent(TechnoClass* pThis, HouseClass* pHouse);
 

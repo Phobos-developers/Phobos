@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <bitset>
+#include <deque>
 
 #include <FileSystem.h>
 #include <FileFormats/SHP.h>
@@ -322,16 +323,16 @@ namespace Savegame
 		}
 	};
 
-	template <typename T>
-	struct Savegame::PhobosStreamObject<std::unique_ptr<T>>
+	template <typename T, typename D>
+	struct Savegame::PhobosStreamObject<std::unique_ptr<T, D>>
 	{
-		bool ReadFromStream(PhobosStreamReader& Stm, std::unique_ptr<T>& Value, bool RegisterForChange) const
+		bool ReadFromStream(PhobosStreamReader& Stm, std::unique_ptr<T, D>& Value, bool RegisterForChange) const
 		{
 			Value.reset(RestoreObject<T>(Stm, RegisterForChange));
 			return true;
 		}
 
-		bool WriteToStream(PhobosStreamWriter& Stm, const std::unique_ptr<T>& Value) const
+		bool WriteToStream(PhobosStreamWriter& Stm, const std::unique_ptr<T, D>& Value) const
 		{
 			return PersistObject(Stm, Value.get());
 		}
@@ -412,6 +413,37 @@ namespace Savegame
 		}
 	};
 
+	template <typename T>
+	struct Savegame::PhobosStreamObject<std::deque<T>>
+	{
+		bool ReadFromStream(PhobosStreamReader& Stm, std::deque<T>& Value, bool RegisterForChange) const
+		{
+			Value.clear();
+			size_t Count = 0;
+			if (!Stm.Load(Count))
+				return false;
+
+			Value.resize(Count);
+			for (auto ix = 0u; ix < Count; ++ix)
+			{
+				if (!Savegame::ReadPhobosStream(Stm, Value[ix], RegisterForChange))
+					return false;
+			}
+			return true;
+		}
+
+		bool WriteToStream(PhobosStreamWriter& Stm, const std::deque<T>& Value) const
+		{
+			Stm.Save(Value.size());
+			for (const auto& item : Value)
+			{
+				if (!Savegame::WritePhobosStream(Stm, item))
+					return false;
+			}
+			return true;
+		}
+	};
+
 	template <typename TKey, typename TValue>
 	struct Savegame::PhobosStreamObject<std::map<TKey, TValue>>
 	{
@@ -419,22 +451,38 @@ namespace Savegame
 		{
 			Value.clear();
 			static_assert(!std::is_pointer_v<TKey> && !std::is_pointer_v<TValue>);
-			static_assert(std::is_trivially_constructible_v<TKey> && std::is_trivially_constructible_v<TValue>);
-			static_assert(std::is_trivially_destructible_v<TKey> && std::is_trivially_destructible_v<TValue>);
 			size_t Count = 0;
 			if (!Stm.Load(Count))
 			{
 				return false;
 			}
 
-			for (auto ix = 0u; ix < Count; ++ix)
+			if constexpr (std::is_trivially_constructible_v<TKey> && std::is_trivially_constructible_v<TValue>
+				&& std::is_trivially_destructible_v<TKey> && std::is_trivially_destructible_v<TValue>)
 			{
-				std::pair<TKey, TValue> buffer;
-				if (!Savegame::ReadPhobosStream(Stm, buffer, RegisterForChange))
+				for (auto ix = 0u; ix < Count; ++ix)
 				{
-					return false;
+					std::pair<TKey, TValue> buffer;
+					if (!Savegame::ReadPhobosStream(Stm, buffer, RegisterForChange))
+					{
+						return false;
+					}
+					Value.insert(buffer);
 				}
-				Value.insert(buffer);
+			}
+			else
+			{
+				for (auto ix = 0u; ix < Count; ++ix)
+				{
+					TKey key {};
+					TValue val {};
+					if (!(Savegame::ReadPhobosStream(Stm, key, RegisterForChange)
+						&& Savegame::ReadPhobosStream(Stm, val, RegisterForChange)))
+					{
+						return false;
+					}
+					Value.emplace(std::move(key), std::move(val));
+				}
 			}
 
 			return true;
@@ -444,11 +492,25 @@ namespace Savegame
 		{
 			Stm.Save(Value.size());
 
-			for (const auto& item : Value)
+			if constexpr (std::is_trivially_constructible_v<TKey> && std::is_trivially_constructible_v<TValue>
+				&& std::is_trivially_destructible_v<TKey> && std::is_trivially_destructible_v<TValue>)
 			{
-				if (!Savegame::WritePhobosStream(Stm, item))
+				for (const auto& item : Value)
 				{
-					return false;
+					if (!Savegame::WritePhobosStream(Stm, item))
+					{
+						return false;
+					}
+				}
+			}
+			else
+			{
+				for (const auto& [key, val] : Value)
+				{
+					if (!(Savegame::WritePhobosStream(Stm, key) && Savegame::WritePhobosStream(Stm, val)))
+					{
+						return false;
+					}
 				}
 			}
 			return true;

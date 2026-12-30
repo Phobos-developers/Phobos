@@ -14,6 +14,8 @@
 #include <Ext/Script/Body.h>
 #include <Ext/TerrainType/Body.h>
 #include <Ext/OverlayType/Body.h>
+#include <Ext/Skill/SkillApi.h>
+#include <Ext/Skill/SkillPlacement.h>
 
 #include <Utilities/AresHelper.h>
 #include <Utilities/AresFunctions.h>
@@ -3369,6 +3371,8 @@ DEFINE_HOOK(0x55B5FF, LogicClass_AI_UpdateObjects, 0x5)
 	}
 
 	updateIdx = -1;
+	SkillApi::OnLateLogicUpdate();
+	SkillPlacement::Update();
 	return SkipGameCode;
 }
 

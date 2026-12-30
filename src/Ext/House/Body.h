@@ -105,6 +105,7 @@ public:
 	HouseExt::PlacingBuildingStruct Common;
 	HouseExt::PlacingBuildingStruct Combat;
 	std::int64_t AIPowerDelta;
+	std::map<std::string, int> TechStacks;
 
 	HouseExt(HouseClass* OwnerObject) : AbstractExt(OwnerObject)
 		, PowerPlantEnhancers {}
@@ -146,6 +147,7 @@ public:
 		, Common {}
 		, Combat {}
 		, AIPowerDelta { 0 }
+		, TechStacks {}
 	{ }
 
 	bool OwnsLimboDeliveredBuilding(BuildingClass* pBuilding) const;
@@ -158,6 +160,14 @@ public:
 
 	int GetForceEnemyIndex();
 	void SetForceEnemyIndex(int EnemyIndex);
+
+	int GetTechStack(const std::string& tech) const;
+	bool HasTech(const std::string& tech) const;
+	void GrantTech(const std::string& tech, int amount = 1);
+	void RevokeTech(const std::string& tech, int amount = 1);
+	void Grant(const std::string& tech, int amount = 1) { GrantTech(tech, amount); }
+	void Revoke(const std::string& tech, int amount = 1) { RevokeTech(tech, amount); }
+	static HouseExt* Get(const HouseClass* pThis) { return TryFetch(pThis); }
 
 	virtual ~HouseExt() = default;
 

@@ -585,6 +585,9 @@ public:
 
 		Valueable<bool> Passengers_KeepPlanningNode;
 
+		int SkillQueueLimit;
+		std::vector<std::string> DefaultPassengerSets;
+
 		ExtData(RulesClass* OwnerObject) : Extension<RulesClass>(OwnerObject)
 			, Storage_TiberiumIndex { -1 }
 			, HarvesterDumpAmount { 0.0f }
@@ -1102,6 +1105,8 @@ public:
 			, AI_BasePlan_Rebuild { true }
 
 			, Passengers_KeepPlanningNode { true }
+			, SkillQueueLimit { 5 }
+			, DefaultPassengerSets {}
 		{ }
 
 		virtual ~ExtData() = default;

@@ -5,6 +5,9 @@
 #include <Ext/Foot/Body.h>
 #include <Ext/House/Body.h>
 #include <Ext/WeaponType/Body.h>
+#include <Ext/Skill/SkillApi.h>
+#include <Ext/Skill/SkillStatus.h>
+#include <Ext/Skill/SkillUiBus.h>
 #include <Misc/FlyingStrings.h>
 #include <Utilities/AresFunctions.h>
 #include <New/Type/Affiliated/TypeConvertGroup.h>
@@ -25,6 +28,9 @@ void TechnoExt::OnEarlyUpdate()
 
 	if (this->CheckDeathConditions())
 		return;
+
+	if (this->SkillState)
+		this->SkillState->OnUpdate();
 
 	this->ApplyInterceptor();
 }
@@ -697,8 +703,10 @@ void TechnoExt::ApplyGainedSelfHeal(TechnoClass* pThis)
 				amount = healthDeficit;
 
 			const bool wasDamaged = pThis->GetHealthPercentage() <= RulesClass::Instance->ConditionYellow;
+			const int oldHealth = pThis->Health;
 
 			pThis->Health += amount;
+			SkillApi::OnHealthChanged(pThis, oldHealth, pThis->Health);
 
 			if (wasDamaged && (pThis->GetHealthPercentage() > RulesClass::Instance->ConditionYellow
 				|| pThis->GetHeight() < -10))
@@ -982,11 +990,13 @@ void TechnoExt::UpdateAttachEffects()
 
 			if (shouldDiscard && attachEffect->ResetIfRecreatable())
 			{
+				SkillUiBus::PublishUnitAvailabilityChanged(pThis, SkillAvailabilityChangeReason::AttachEffect);
 				++it;
 				continue;
 			}
 
 			it = this->AttachedEffects.erase(it);
+			SkillUiBus::PublishUnitAvailabilityChanged(pThis, SkillAvailabilityChangeReason::AttachEffect);
 		}
 		else
 		{
