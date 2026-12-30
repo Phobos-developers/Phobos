@@ -4087,7 +4087,7 @@ CanTargetVeterancy=all      ; List of Affected Veterancy Enumeration (none|rooki
   - `RecordClickPoint` / `UseRecordedPoint` / `UseRecordedPointForRange` enable two-click vector/origin-to-target skills (with directional SHP or shard-line previews).
   - `Skill.Type=Production` supports `Upfront` or `PerStep` credit payment, shared `QueueName` FIFO queues, right-click pause/cancel/refund, `Shift`+click batching (x5), and `Building` placement mode.
   - `Skill.Type=Factory` rolls out `Factory.UnitType` directly from `Factory.SpawnCell=X,Y[,Height]` to `Factory.ExitFLH` over `MoveTime` frames (with optional parabolic `ArcHeight`, `Ground`/`Air` under/over door animations, `CreatePointAnim`, and `RallyPointAnim`).
-- A complete standalone sample configuration (`samples/rulesmodstupid.ini`) and a dedicated Chinese full-tag manual (`samples/Skill-Manual-Phobos-CN.md`) are included in the `samples/` directory.
+- A complete standalone sample configuration (`samples/rulesmodstupid.ini`) and dedicated full-tag manuals in English (`samples/Skill-Manual-Phobos-EN.md`) and Chinese (`samples/Skill-Manual-Phobos-CN.md`) are included in the `samples/` directory.
 
 In `rulesmd.ini`:
 ```ini

@@ -1177,6 +1177,7 @@ ToolTipBlur=false  ; boolean, whether the blur effect of tooltips will be enable
 - **Customizable Panel & Per-Button Backgrounds**:
   - Panels can render a custom SHP (`UI.Background` + `UI.Palette`) or disable the default system dark box (`UI.DrawBackground=false` or `UI.Background=none`).
   - Individual buttons can also specify their own background SHP (`UI.Background`, `UI.BackgroundFrame`, `UI.BackgroundPalette`) or disable their default dark slot fill (`UI.DrawBackground=false`).
+- Full-tag reference manuals in English (`samples/Skill-Manual-Phobos-EN.md`) and Chinese (`samples/Skill-Manual-Phobos-CN.md`), alongside a standalone pure-Phobos sample configuration (`samples/rulesmodstupid.ini`), are available in `samples/`.
 
 In `rulesmd.ini`:
 ```ini
