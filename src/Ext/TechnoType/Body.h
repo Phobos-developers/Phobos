@@ -545,6 +545,9 @@ public:
 	Valueable<int> NoAmmoWeapon;
 	Valueable<int> NoAmmoAmount;
 
+	// Ares 0.E
+	Valueable<bool> Chronoshift_Crushable;
+
 	// Ares 2.0
 	Valueable<bool> Passengers_BySize;
 	Valueable<TechnoTypeClass*> Convert_Deploy;
@@ -981,6 +984,9 @@ public:
 		// Ares 0.C
 		, NoAmmoWeapon { -1 }
 		, NoAmmoAmount { 0 }
+
+		// Ares 0.E
+		, Chronoshift_Crushable { true }
 
 		// Ares 2.0
 		, Passengers_BySize { true }

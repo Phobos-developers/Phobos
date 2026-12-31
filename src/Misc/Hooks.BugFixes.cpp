@@ -1191,9 +1191,83 @@ DEFINE_HOOK(0x743664, UnitClass_ReadFromINI_Follower3, 0x6)
 
 #pragma endregion
 
+DEFINE_PATCH(0x718275, 0x8D, 0x44, 0x24, 0x3C) // Disable Ares hook `TeleportLocomotionClass_MakeRoom`
+DEFINE_HOOK(0x718279, TeleportLocomotionClass_MakeRoom, 0x5)
+{
+	enum { SkipGameCode = 0x7184CE };
+
+	GET(TeleportLocomotionClass*, pLoco, EBP);
+	GET(CoordStruct*, pCoords, EAX);
+	REF_STACK(bool, shouldNearby, STACK_OFFSET(0x38, 0x10));
+	const auto pCell = MapClass::Instance.GetCellAt(*pCoords);
+	const auto pLinkedTo = pLoco->LinkedTo;
+	const auto pInfantry = abstract_cast<InfantryClass*, true>(pLinkedTo);
+	const auto pLinkedCell = pLinkedTo->GetCell();
+
+	shouldNearby = false;
+	R->EBX(pCell->OverlayTypeIndex);
+	R->EDI(0);
+
+	auto pObject = pCell->GetContent();
+
+	while (pObject)
+	{
+		const auto pTechno = abstract_cast<TechnoClass*, true>(pObject);
+		const auto absObject = pObject->WhatAmI();
+		const auto pNextObject = pObject->NextObject;
+
+		if ((!RulesExt::Global()->ChronoInfantryCrush && pInfantry && absObject != AbstractType::Infantry)
+			|| pObject->IsIronCurtained()
+			|| (pTechno && !TechnoExt::Fetch(pTechno)->TypeExtData->Chronoshift_Crushable))
+		{
+			if (pLinkedTo)
+			{
+				int applyDamage = pLinkedTo->GetType()->Strength;
+				pLinkedTo->ReceiveDamage(&applyDamage, 0, RulesClass::Instance->C4Warhead, nullptr, true, false, nullptr);
+			}
+		}
+		else if (pTechno && (pTechno->AbstractFlags & AbstractFlags::Foot))
+		{
+			if (absObject == AbstractType::Infantry && pInfantry && pObject->GetCoords() != *pCoords)
+			{
+				pObject = pNextObject;
+				continue;
+			}
+
+			int applyDamage = pObject->GetType()->Strength;
+			pObject->ReceiveDamage(&applyDamage, 0, RulesClass::Instance->C4Warhead, nullptr, true, false, nullptr);
+		}
+		else
+		{
+			if (absObject == AbstractType::Terrain)
+			{
+				const auto pTerrainType = static_cast<TerrainClass*>(pObject)->Type;
+				const auto pTerrainTypeExt = TerrainTypeExt::Fetch(pTerrainType);
+
+				if (pTerrainTypeExt->IsPassable.Get(pTerrainType->SpawnsTiberium ? RulesExt::Global()->Tibtree_IsPassable : RulesExt::Global()->Terrain_IsPassable))
+				{
+					pObject = pNextObject;
+					continue;
+				}
+			}
+
+			shouldNearby = true;
+		}
+
+		pObject = pNextObject;
+	}
+
+	if ((pCell->Flags & (CellFlags::BridgeHead | CellFlags::Unknown_200)) == CellFlags::BridgeHead)
+		shouldNearby = true;
+
+	R->Stack(STACK_OFFSET(0x38, -0x18), pLinkedCell);
+	R->EAX(1);
+	return SkipGameCode;
+}
+
 DEFINE_HOOK(0x7184CE, TeleportLocomotionClass_MakeRoom_GetMovement_CellFix, 0x7)
 {
-	REF_STACK(CoordStruct, coords, STACK_OFFSET(0x5C, 0x4));
+	REF_STACK(CoordStruct, coords, STACK_OFFSET(0x38, 0x4));
 
 	R->Stack(STACK_OFFSET(0x38, -0x18), MapClass::Instance.GetCellAt(coords));
 	return 0;

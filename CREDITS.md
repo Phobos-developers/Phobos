@@ -609,6 +609,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
   - Fix the bug that techno cannot use correct palette when disguise as terrain or overlay
   - Fix the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead)
+  - Fix the bug that chrono warp superweapon don't consider `IsPassable` terrains
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons
