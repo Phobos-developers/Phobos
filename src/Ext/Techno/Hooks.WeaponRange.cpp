@@ -128,6 +128,30 @@ static bool IsPrefiring(TechnoClass* pThis, WeaponTypeClass* pWeapon)
 	}
 }
 
+static inline bool IsTargetOnWater(AbstractClass* pTarget)
+{
+	if (!pTarget)
+		return false;
+
+	auto isWaterCell = [](CellClass* pCell)
+	{
+		return (pCell->LandType == LandType::Water || pCell->LandType == LandType::Beach) && !pCell->ContainsBridge();
+	};
+
+	if (auto const pCell = abstract_cast<CellClass*, true>(pTarget))
+		return isWaterCell(pCell);
+
+	if (auto const pObject = abstract_cast<ObjectClass*, true>(pTarget))
+	{
+		if (pObject->IsInAir() || pObject->OnBridge)
+			return false;
+
+		return isWaterCell(pObject->GetCell());
+	}
+
+	return false;
+}
+
 DEFINE_HOOK(0x6F7248, TechnoClass_InRange_WeaponRange, 0x6)
 {
 	enum { SkipGameCode = 0x6F724E };
@@ -154,8 +178,9 @@ DEFINE_HOOK(0x6F7248, TechnoClass_InRange_WeaponRange, 0x6)
 			if (prefiringExtraRange && IsPrefiring(pThis, pWeapon))
 				range += prefiringExtraRange;
 
+			const auto pType = pThis->GetTechnoType();
 			const auto targetMovingExtraRange = pExt->ExtraRange_TargetMoving.isset()
-				? pExt->ExtraRange_TargetMoving.Get() : (!RulesExt::Global()->ExtraRange_TargetMoving_CloseRangeOnly || pThis->GetTechnoType()->CloseRange
+				? pExt->ExtraRange_TargetMoving.Get() : (!RulesExt::Global()->ExtraRange_TargetMoving_CloseRangeOnly || pType->CloseRange
 				? RulesExt::Global()->ExtraRange_TargetMoving : Leptons(0));
 
 			if (targetMovingExtraRange && IsChasing(pThis, pTarget))
@@ -165,12 +190,36 @@ DEFINE_HOOK(0x6F7248, TechnoClass_InRange_WeaponRange, 0x6)
 
 			if (firerMovingExtraRange && IsMovingFire(pThis))
 				range += firerMovingExtraRange;
+
+			const auto waterRangeBonus = TechnoTypeExt::Fetch(pType)->WaterRangeBonus.Get();
+
+			if (waterRangeBonus && IsTargetOnWater(pTarget))
+				range += waterRangeBonus;
 		}
 	}
 
 	R->EDI(range);
 
 	return SkipGameCode;
+}
+
+DEFINE_HOOK(0x6F912E, TechnoClass_GreatestThreat_WaterRangeBonus, 0x6)
+{
+	GET(TechnoTypeClass*, pType, EAX);
+
+	int bonus = pType->AirRangeBonus;
+
+	if (const int waterBonus = TechnoTypeExt::Fetch(pType)->WaterRangeBonus.Get())
+	{
+		if (waterBonus > bonus)
+			bonus = waterBonus;
+
+		if (bonus < 0)
+			bonus = 0;
+	}
+
+	R->EAX(bonus);
+	return 0x6F9134;
 }
 
 DEFINE_HOOK(0x6F7294, TechnoClass_InRange_OccupyRange, 0x5)
