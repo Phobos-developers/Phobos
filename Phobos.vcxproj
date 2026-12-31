@@ -114,6 +114,7 @@
     <!-- src\Ext\HouseType -->
     <ClCompile Include="src\Ext\HouseType\Body.cpp" />
     <ClCompile Include="src\Ext\HouseType\Hooks.cpp" />
+    <ClCompile Include="src\Ext\HouseType\Hooks.InitialElite.cpp" />
     <!-- src\Ext\Infantry -->
     <ClCompile Include="src\Ext\Infantry\Body.cpp" />
     <ClCompile Include="src\Ext\Infantry\Hooks.cpp" />
