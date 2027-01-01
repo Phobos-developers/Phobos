@@ -2105,6 +2105,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Tooltips with empty or whitespace-only text are no longer drawn (by Trsdy)
 - Properly fixed Retint trigger actions corrupting light sources, double-scaling non-white maps, and leaking unused terrain `LightConvertClass` drawers (by Trsdy)
   - Removed the obsolete `[AudioVisual] -> UseRetintFix` toggle.
+- Fixed a stack overflow when an aircraft without ammo was destroyed while it was a member of a team and an airfield had a free dock (by Roborto)
 - Cleaned leftover type list after finishing the previous mission (by Ollerus)
 
 #### Phobos fixes:
@@ -2135,6 +2136,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Allowed TerrainType to use `Foundation=Custom` (by Noble_Fish)
 - Fixed deployed infantry above the ground taking zero damage from ordinary warheads when using Ares (by TTopoo)
 - Allowed `SW.AllowAI` to be defined based on AI's difficulties (by Ollerus)
+- Enhanced Ares' ability to infiltrate radar buildings as a spy (by FlyStar)
 ```
 
 ### 0.5
@@ -2581,6 +2583,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed buildings mind-controlled by the `123 Mind Control Base of...` trigger action reverting to their original owner when undeployed and crashing when deployed again (by Noble_Fish)
 - Fixed the bug where the building-level custom `BunkerROFMultiplier` was read from `BunkerROFMultMultiplier` (by Noble_Fish)
 - Fixed an issue where the `SpyEffect.RevealRadar` effect was broken (by FlyStar)
+- Fixed the bug that chrono warp superweapon don't consider `IsPassable` terrains (by NetsuNegi)
 
 #### 0.5-alpha3
 

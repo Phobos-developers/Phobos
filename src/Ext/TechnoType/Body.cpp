@@ -1450,6 +1450,9 @@ void TechnoTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->NoAmmoWeapon.Read(exINI, pSection, "NoAmmoWeapon");
 	this->NoAmmoAmount.Read(exINI, pSection, "NoAmmoAmount");
 
+	// Ares 0.E
+	this->Chronoshift_Crushable.Read(exINI, pSection, "Chronoshift.Crushable");
+
 	// Ares 2.0
 	this->Passengers_BySize.Read(exINI, pSection, "Passengers.BySize");
 	this->Convert_Deploy.Read(exINI, pSection, "Convert.Deploy");
@@ -1889,6 +1892,9 @@ void TechnoTypeExt::Serialize(T& Stm)
 		// Ares 0.C
 		.Process(this->NoAmmoWeapon)
 		.Process(this->NoAmmoAmount)
+
+		// Ares 0.E
+		.Process(this->Chronoshift_Crushable)
 
 		// Ares 2.0
 		.Process(this->Passengers_BySize)

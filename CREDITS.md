@@ -468,6 +468,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix an issue where vehicles affected by warheads with `IsLocomotor=yes` would have their effects interrupted when deactivated or reactivated
   - Fix an issue where Engineers and Spies might not be able to enter target buildings properly when executing vanilla's attack script
   - AI script action to `10105 Reapir Building at Waypoint`
+  - Enhanced Ares' ability to infiltrate radar buildings as a spy
 - **NetsuNegi**:
   - Forbidding parallel AI queues by type
   - Jumpjet crash speed fix when crashing onto building
@@ -608,6 +609,7 @@ This page lists all the individual contributions to the project by their author.
   - Fix the bug that `IsLocomotor` warhead won't consider deploying units or moving jumpjet units on detonation
   - Fix the bug that techno cannot use correct palette when disguise as terrain or overlay
   - Fix the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead)
+  - Fix the bug that chrono warp superweapon don't consider `IsPassable` terrains
 - **Apollo** - Translucent SHP drawing patches
 - **ststl**:
   - Customizable `ShowTimer` priority of superweapons
@@ -1062,3 +1064,4 @@ This page lists all the individual contributions to the project by their author.
 - **GreyVacuum** - Fix the save list of the "Load Game" dialog opened from the mission-failure retry dialog being misplaced because its position was calculated in screen coordinates instead of the dialog's client coordinates
 - **TTopoo** - Fix zero damage to elevated deployed infantry when using Ares
 - **MiaoGua** - Fix an out of bound crash during the update of threat values
+- **Roborto** - Fix a crash when an aircraft without ammo was destroyed while it was a member of a team

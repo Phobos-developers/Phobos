@@ -728,6 +728,9 @@ void RulesExt::ExtData::LoadBeforeTypeData(RulesClass* pThis, CCINIClass* pINI)
 	this->ExtendedBuildingPlacing.Read(exINI, GameStrings::General, "ExtendedBuildingPlacing");
 	this->AI_Power_AffectedByEnhancers.Read(exINI, GameStrings::AI, "AI.Power.AffectedByEnhancers");
 	this->AI_BasePlan_Rebuild.Read(exINI, GameStrings::AI, "AI.BasePlan.Rebuild");
+
+	// Ares 0.E
+	this->ChronoInfantryCrush.Read(exINI, GameStrings::General, "ChronoInfantryCrush");
 }
 
 // this should load everything that TypeData is not dependant on
@@ -1203,6 +1206,8 @@ void RulesExt::ExtData::Serialize(T& Stm)
 		.Process(this->AI_BasePlan_Rebuild)
 		.Process(this->ExtendedHealthBarDrawing)
 		.Process(this->Passengers_KeepPlanningNode)
+		// Ares 0.E
+		.Process(this->ChronoInfantryCrush)
     ;
 }
 

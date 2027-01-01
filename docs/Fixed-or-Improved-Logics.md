@@ -351,6 +351,7 @@ This page describes all ingame logics that are fixed or improved in Phobos witho
 - Fixed incorrect lighting after loading a saved game.
 - When entering a transport, the passengers' planning nodes won't be cleared and can follow its order after unloading. This can now be prevented by setting `[General] -> Passengers.KeepPlanningNode` to false.
 - Fixed the bug that spawns won't stop attack when spawner has stopped by some reason (etc. temporal warhead).
+- Fixed a stack overflow when an aircraft without ammo was destroyed while it was a member of a team and an airfield had a free dock.
 
 ## Fixes / interactions with other extensions
 
