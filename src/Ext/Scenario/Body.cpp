@@ -28,42 +28,12 @@ void ScenarioExt::ClearScenarioTypeLists()
 {
 	// Scenario-scoped global type lists are not cleared by native Clear_Scenario.
 	// Delete dependents before the types they reference.
+	ClearTypeArray(TagTypeClass::Array);
 	ClearTypeArray(TriggerTypeClass::Array);
 	ClearTypeArray(AITriggerTypeClass::Array);
 	ClearTypeArray(TeamTypeClass::Array);
 	ClearTypeArray(TaskForceClass::Array);
-
-	// Rules-level AI scripts persist across scenarios and are referenced by
-	// RulesExt::AIScriptsLists; only remove map-local ScriptTypes.
-	auto const pRules = RulesExt::Global();
-
-	for (int i = ScriptTypeClass::Array.Count - 1; i >= 0; --i)
-	{
-		auto const pScript = ScriptTypeClass::Array.GetItem(i);
-		bool isRuleScript = false;
-
-		for (auto const& list : pRules->AIScriptsLists)
-		{
-			for (auto const pRuleScript : list)
-			{
-				if (pRuleScript == pScript)
-				{
-					isRuleScript = true;
-					break;
-				}
-			}
-
-			if (isRuleScript)
-				break;
-		}
-
-		if (!isRuleScript)
-		{
-			ScriptTypeClass::Array.RemoveItem(i);
-			delete pScript;
-		}
-	}
-
+	ClearTypeArray(ScriptTypeClass::Array);
 	ScenarioExt::CellParsed = false;
 }
 
