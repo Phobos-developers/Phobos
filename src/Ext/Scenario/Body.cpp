@@ -4,7 +4,6 @@
 #include <TriggerTypeClass.h>
 
 #include <Ext/House/Body.h>
-#include <Ext/Rules/Body.h>
 
 std::unique_ptr<ScenarioExt::ExtData> ScenarioExt::Data = nullptr;
 
@@ -27,7 +26,7 @@ namespace
 void ScenarioExt::ClearScenarioTypeLists()
 {
 	// Scenario-scoped global type lists are not cleared by native Clear_Scenario.
-	// Delete dependents before the types they reference.
+	// Delete dependents before the types they reference. The order should be fixed like below.
 	ClearTypeArray(TagTypeClass::Array);
 	ClearTypeArray(TriggerTypeClass::Array);
 	ClearTypeArray(AITriggerTypeClass::Array);
