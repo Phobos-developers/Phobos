@@ -2136,6 +2136,8 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed deployed infantry above the ground taking zero damage from ordinary warheads when using Ares (by TTopoo)
 - Allowed `SW.AllowAI` to be defined based on AI's difficulties (by Ollerus)
 - Enhanced Ares' ability to infiltrate radar buildings as a spy (by FlyStar)
+- `SW.AITargeting=PsychicDominator` superweapons now ignore `Insignificant=true` as well as owned by `MultiplayPassive=true` house targets (by Starkku)
+- [Additional customizations for certain AI superweapon targeting modes](New-or-Enhanced-Logics.md#ai-superweapon-targeting-customizations) (by Starkku)
 ```
 
 ### 0.5
@@ -2649,7 +2651,6 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed a bug caused by spotlights and transports interacting (by Noble_Fish)
 
 #### 0.5-alpha1
-
 ```
 
 ### 0.4.0.3
