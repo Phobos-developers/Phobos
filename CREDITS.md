@@ -316,6 +316,7 @@ This page lists all the individual contributions to the project by their author.
   - Berzerk duration stacking behaviour customization
   - Attached animation draw offset customizations
   - `Arcing` weapon rangefinding fix
+  - `MultiWeapon` per weapon turret
 - **Morton (MortonPL)**:
   - `XDrawOffset` for animations
   - Shield passthrough & absorption
