@@ -1,12 +1,39 @@
 #include "Body.h"
 
 #include <VeinholeMonsterClass.h>
+#include <TriggerTypeClass.h>
 
 #include <Ext/House/Body.h>
 
 std::unique_ptr<ScenarioExt::ExtData> ScenarioExt::Data = nullptr;
 
 bool ScenarioExt::CellParsed = false;
+
+namespace
+{
+	template <typename T>
+	void ClearTypeArray(DynamicVectorClass<T*>& array)
+	{
+		for (int i = array.Count - 1; i >= 0; --i)
+		{
+			auto const pItem = array.GetItem(i);
+			array.RemoveItem(i);
+			delete pItem;
+		}
+	}
+}
+
+void ScenarioExt::ClearScenarioTypeLists()
+{
+	// Scenario-scoped global type lists are not cleared by native Clear_Scenario.
+	// Delete dependents before the types they reference. The order should be fixed like below.
+	ClearTypeArray(TagTypeClass::Array);
+	ClearTypeArray(TriggerTypeClass::Array);
+	ClearTypeArray(AITriggerTypeClass::Array);
+	ClearTypeArray(TeamTypeClass::Array);
+	ClearTypeArray(TaskForceClass::Array);
+	ClearTypeArray(ScriptTypeClass::Array);
+}
 
 void ScenarioExt::ExtData::SetVariableToByID(bool bIsGlobal, int nIndex, char bState)
 {

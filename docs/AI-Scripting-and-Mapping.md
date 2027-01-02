@@ -18,6 +18,7 @@ This page describes all AI scripting and mapping related additions and changes i
 - Restored the ScriptType action#24 `Play speech` from Tiberian Sun.
 - Fixed Tiberium types not supporting overrides in map and game mode INIs.
 - Fixed briefing out of bound due to fixed window size.
+- Cleaned leftover type list after finishing the previous missionn. This can prevent some settings from affecting the next mission unwantedly.
 
 ### Dynamic Team Delays
 
