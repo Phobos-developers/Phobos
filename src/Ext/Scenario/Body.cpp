@@ -33,7 +33,6 @@ void ScenarioExt::ClearScenarioTypeLists()
 	ClearTypeArray(TeamTypeClass::Array);
 	ClearTypeArray(TaskForceClass::Array);
 	ClearTypeArray(ScriptTypeClass::Array);
-	ScenarioExt::CellParsed = false;
 }
 
 void ScenarioExt::ExtData::SetVariableToByID(bool bIsGlobal, int nIndex, char bState)
