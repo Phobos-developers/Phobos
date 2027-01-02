@@ -614,6 +614,9 @@ DEFINE_HOOK(0x469AA4, BulletClass_Logics_Extras, 0x5)
 				&& pTarget && pTarget->AbstractFlags & AbstractFlags::Object)
 			{
 				pTechno->SetTarget(pTarget);
+				pTechno->QueueMission(pTechnoExt->OldMission, false);
+				pTechno->NextMission();
+				pTechnoExt->OldMission = Mission::None;
 			}
 			else
 			{

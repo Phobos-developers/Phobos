@@ -627,6 +627,7 @@ namespace UnlimboDetonateFireTemp
 	BulletClass* Bullet;
 	bool InSelected;
 	bool InLimbo;
+	Mission CurrentMission;
 }
 
 DEFINE_HOOK(0x6FE562, TechnoClass_Fire_SetContext, 0x6)
@@ -637,6 +638,7 @@ DEFINE_HOOK(0x6FE562, TechnoClass_Fire_SetContext, 0x6)
 	UnlimboDetonateFireTemp::Bullet = pBullet;
 	UnlimboDetonateFireTemp::InSelected = pThis->IsSelected;
 	UnlimboDetonateFireTemp::InLimbo = pThis->InLimbo;
+	UnlimboDetonateFireTemp::CurrentMission = pThis->CurrentMission;
 
 	return 0;
 }
@@ -652,9 +654,10 @@ DEFINE_HOOK(0x6FF7FF, TechnoClass_Fire_UnlimboDetonate, 0x6)
 	if (pThis->IsAlive && pThis->Health > 0 && pBullet
 		&& !UnlimboDetonateFireTemp::InLimbo && !pWH->Parasite && pWHExt->UnlimboDetonate)
 	{
+		const auto pExt = TechnoExt::Fetch(pThis);
+
 		if (pWHExt->UnlimboDetonate_KeepSelected)
 		{
-			const auto pExt = TechnoExt::Fetch(pThis);
 			pExt->IsSelected = UnlimboDetonateFireTemp::InSelected;
 
 			auto& vec = ScenarioExt::Global()->LimboLaunchers;
@@ -665,6 +668,7 @@ DEFINE_HOOK(0x6FF7FF, TechnoClass_Fire_UnlimboDetonate, 0x6)
 		}
 
 		pBullet->Owner = pThis;
+		pExt->OldMission = UnlimboDetonateFireTemp::CurrentMission;
 	}
 
 	return 0;
