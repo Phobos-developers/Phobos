@@ -2583,6 +2583,7 @@ PreserveCSFWhitespace=false      ; boolean
 - Fixed the bug where the building-level custom `BunkerROFMultiplier` was read from `BunkerROFMultMultiplier` (by Noble_Fish)
 - Fixed an issue where the `SpyEffect.RevealRadar` effect was broken (by FlyStar)
 - Fixed the bug that chrono warp superweapon don't consider `IsPassable` terrains (by NetsuNegi)
+- Fixed an issue where `UnlimboDetonate.KeepTarget` lost the projectile owner's current mission (by FlyStar)
 
 #### 0.5-alpha3
 

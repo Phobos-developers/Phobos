@@ -65,6 +65,7 @@ public:
 	AirstrikeClass* AirstrikeTargetingMe;
 
 	bool IsSelected;
+	Mission OldMission;
 
 	// cache tint values
 	int TintColorOwner;
@@ -125,6 +126,7 @@ public:
 		, CurrentDelayedFireAnim { nullptr }
 		, AttachedEffectInvokerCount { 0 }
 		, IsSelected { false }
+		, OldMission { Mission::None }
 		, TintColorOwner { 0 }
 		, TintColorAllies { 0 }
 		, TintColorEnemies { 0 }
